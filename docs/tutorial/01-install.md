@@ -38,6 +38,10 @@ aflt --version
 
 aflt --version --json
 # {"version":"1.5.0"}
+
+aflt engine              # print default engine + source (env / config / builtin)
+aflt engine cursor       # or: aflt engine copilot | aflt engine opencode — persist defaultEngine
+aflt doctor --strict     # preflight: engines, home, optional --loop FILE; exit 1 on any failed check
 ```
 
 ## Machine setup (preview vs apply)
@@ -102,12 +106,14 @@ Completes `aflt`, `af`, and `agentfleet`.
 
 ## Try it
 
-Projects created with aflt init record a **space** in `.agentfleet.json`. For
-day-to-day loop commands you can omit `--space` and AGENTFLEET_HOME as long as
-you run from the project folder (or pass a loop path under it): **loop run**,
-**loop status**, **loop resume**, and **loop approve** apply that space
-automatically, the same way loop init does. An explicit AGENTFLEET_HOME still wins
-over the recorded space; when both conflict, the CLI prints a warning.
+Projects created with `aflt init` record a **space** in `.agentfleet.json`. When
+`AGENTFLEET_HOME` is unset and you did not pass `--space`, these commands apply
+that space automatically (same as `aflt loop init`): **loop run**, **loop
+start**, **loop status**, **loop resume**, and **loop approve**. **loop pause**
+and **loop stop** do not — pass `--space <name>` (or `AFLT_SPACE`) when the loop
+lives in a named space. An explicit `AGENTFLEET_HOME` still wins over the
+recorded space; when both conflict, the CLI prints a warning. `unset
+AGENTFLEET_HOME` in your shell when you want `--space` / auto-space to work.
 
 For tutorials, use a throwaway space so doctor/setup inspect that home, not your
 default — **unset `AGENTFLEET_HOME`** unless you mean to override:

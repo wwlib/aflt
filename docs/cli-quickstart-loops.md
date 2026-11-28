@@ -7,9 +7,11 @@ Self-improve loop (worktree + verify tiers): [self-improve-runbook.md](self-impr
 ## 1. Install aflt
 
 ```bash
-git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt
-cd ~/github/wwlib/aflt
-npm link
+# npm install -g aflt → 404 until publish; use GitHub:
+npm install -g github:wwlib/aflt
+
+# Contributors:
+# git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt && cd … && npm link
 # or: npm install -g .
 # or: ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/{aflt,af,agentfleet}
 ```
@@ -19,6 +21,8 @@ Ensure the npm global bin dir and `~/.local/bin` are on `PATH` (`which aflt`).
 ```bash
 aflt --version
 aflt setup --apply
+aflt engine              # default engine + source
+aflt doctor --strict     # preflight before a long loop run
 ```
 
 ## 2. Install and sign in to an engine
@@ -95,12 +99,17 @@ holds only the seed. M0 is a real agent build from `SPEC.md`, checked by
 
 ### Background / scheduler (optional)
 
+Prefer this or **tmux** for unattended runs — not `nohup`.
+
 ```bash
 aflt loop start .agentfleet/loop.json --json
 aflt dashboard --serve --port 8787
 ```
 
-Then `aflt loop status hello-aflt --json`, pause / resume / stop.
+Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from
+the project dir (auto-space when `AGENTFLEET_HOME` is unset). **`loop pause`**
+and **`loop stop`** need `--space` when the loop lives in a named space (e.g.
+`aflt --space td-copilot loop stop hello-aflt`).
 
 ### Non-default: copy M0 in with a script (`hello-aflt-seeded`)
 
