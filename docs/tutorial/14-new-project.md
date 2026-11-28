@@ -30,7 +30,12 @@ aflt init tile-dungeon --yes --engine cursor \
   --budget-credits 300 --budget-hours 4
 
 # Optional: seed eval requirements from a human brief (copied to docs/guidance/ and linked in SPEC.md)
-aflt init chat-agent --yes --guidance ~/path/to/eval-guidance.md
+aflt init chat-agent --yes --guidance examples/guidance/chat-agent-eval.md
+# Other shipped briefs: examples/guidance/game-eval.md, examples/guidance/web-app-eval.md
+
+# Existing repo (non-empty tree): add loop onboarding without wiping your code
+cd /path/to/existing-app
+aflt init my-app --dir . --existing --yes
 ```
 
 It creates `./tile-dungeon` (or `--dir PATH`), runs `git init`, creates a space
@@ -75,7 +80,7 @@ The draft must pass `aflt loop validate` **and** the checks policy:
 | M0 builds the test harness and an eval script, and its prompt says so | everything after it is judged by them |
 | every phase has a real check (`true`, `exit 0`, `echo`, `… \|\| true` are refused) | a phase that cannot fail teaches nothing |
 | checks run files inside the project (no `../` or outside scripts) | a missing outside file sends agents searching the disk |
-| an approval gate after M0, or after the eval milestone when the draft has `eval.coverage` | you see fixtures/scores and the cost before feature work |
+| when a `live-eval` script is present, it must sit immediately after the eval milestone, with the approval gate on the **next** phase; if there is `eval.coverage` but no live-eval, gate after the eval milestone; otherwise gate after M0 | you see fixtures, live baseline, and cost before feature work |
 | `budget.maxRuns` or `budget.maxHours` is set; plan-next has `budget.maxPhases` | runaway protection |
 | plan-next has `"force": true` | the planner must write its plan file |
 
@@ -115,12 +120,16 @@ The dashboard (`aflt dashboard --serve`, Loops → Saved definitions) shows the
 same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
 
-## 5. The gate after the eval milestone
+## 5. The gate after live-eval (or M0)
 
-When the loop reaches the gated phase it stops with `status=waiting`. Simple
-loops gate after M0; projects with a dedicated eval milestone (fixture +
-`eval.coverage`) gate on the **next** phase so you can review fixtures, mock
-score, and live baseline before feature work:
+When the loop reaches a phase with `gate: "approve"`, the runner stops with
+`status=waiting` **before** that phase's work. Simple loops gate after M0.
+If the draft includes a **`live-eval`** script, that script must run immediately
+after the eval milestone and **before** the approval gate, which sits on the
+**following** phase so you can review fixtures, tier coverage, mock score, and
+the **live** baseline before feature work. If there is an eval milestone with
+`eval.coverage` but no live-eval script, the gate is on the phase after the eval
+milestone (no live baseline at the gate).
 
 ```
 $ aflt loop status chat-agent
@@ -146,9 +155,11 @@ anything outside the folder that the engine could pick up:
 - the default space, or a space that also holds sessions for other folders
   (its `results/` folder is passed to the engine with `--add-dir`).
 
-`--isolated` turns those warnings into errors, except when `AGENTFLEET_HOME`
-points elsewhere: init then uses the project space home and prints a warning
-with the old and new paths (`unset AGENTFLEET_HOME` and use `--space`).
+`--isolated` turns those warnings into errors. When `AGENTFLEET_HOME` is already
+set, `aflt init --isolated` uses the **project space home** for init (with a
+warning naming old and new paths) instead of failing — but **`AGENTFLEET_HOME`
+stays set in your shell**, so later loop commands still honor it until you
+`unset AGENTFLEET_HOME` and rely on `--space` or project auto-space.
 Not covered by these checks:
 Cursor account **User Rules** and installed skills, which Cursor adds to every
 chat, and the fact that Cursor's tools can read any path on disk. The drafting

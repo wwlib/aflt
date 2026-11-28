@@ -193,18 +193,23 @@ aflt loop run .agentfleet/loop.json --fresh
 # aflt --space copilot-live loop run .agentfleet/loop.json --fresh --json
 ```
 
-`aflt loop run` stays in the foreground. To detach it, log stdout/stderr and keep the pid:
+`aflt loop run` spawns a detached runner (you can close the launching shell), but
+for a long unattended run prefer **tmux** or **`aflt loop start`** + **`aflt
+dashboard --serve`** — do not use `nohup`.
 
 ```bash
-mkdir -p ~/tmp
-nohup aflt loop run .agentfleet/loop.json --fresh \
-  > ~/tmp/aflt-copilot-live-run.log 2>&1 &
-echo $! > ~/tmp/aflt-copilot-live-run.pid
-# later:
-aflt loop status hello-aflt
-tail -f ~/tmp/aflt-copilot-live-run.log
-# stop (exact name; do not pkill):
-aflt loop stop hello-aflt
+# Option A: dashboard scheduler (recommended)
+aflt loop start .agentfleet/loop.json
+aflt --space copilot-live dashboard --serve
+# later: aflt --space copilot-live loop status hello-aflt
+# pause/stop need --space:
+aflt --space copilot-live loop stop hello-aflt
+
+# Option B: tmux
+tmux new -s hello-aflt
+export AGENTFLEET_ENGINE=copilot AFLT_SPACE=copilot-live
+aflt loop run .agentfleet/loop.json --fresh
+# detach: Ctrl-b d — reattach: tmux attach -t hello-aflt
 ```
 
 An existing tree (hello-aflt-improve, or `--fresh` after the game already has files) is not an empty repo. Pass `--allow-existing`:

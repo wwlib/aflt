@@ -19,9 +19,10 @@ aflt <command> …
 
 - Global `--space NAME` may appear in any position; flag wins over `AFLT_SPACE`
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
-- Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked
+- Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, aflt warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
 - **No `--space` / no `AFLT_SPACE`** → today’s default home (`~/.agentfleet`)
+- **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands
 
@@ -92,6 +93,15 @@ removed space tutorial
 ```
 
 Only force-remove the **tutorial** (or other throwaway) space you created for this guide — never your default fleet as a “cleanup” step.
+
+## Project space from `aflt init`
+
+`aflt init` writes the space name into `.agentfleet.json`. With `AGENTFLEET_HOME`
+unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, and
+**`approve`** apply that space automatically when run from the project (or when
+run/start receives a definition path under it). **`aflt loop pause`** and
+**`aflt loop stop`** do not — pass `--space <name>` or `AFLT_SPACE` so commands
+hit the right `$AGENTFLEET_HOME/loops/<name>/` tree.
 
 ## Test-space workflow
 

@@ -57,6 +57,26 @@ With `--improve`, also require suite green and score ≥ baseline (self-improve 
 - Merge / land work only if the full test suite stays green and the score does not drop
 - Do not game checklist wording; fix the product under test
 
+## Project loop eval contract (not the aflt self-improve rubric)
+
+Project loops under `aflt loop` use a **different** eval path than `aflt eval
+measure` above: the project's own `node scripts/eval/eval.js --json` (or similar)
+and phase `eval.*` checks in `.agentfleet/loop.json`. Human briefs live under
+[`examples/guidance/`](../../examples/guidance/) and copy into `docs/guidance/` via
+`aflt init --guidance FILE`.
+
+| Field | Role |
+|-------|------|
+| `eval.minOverall` | Require minimum `overall` score from eval JSON |
+| `eval.minTiers` | Per-tier minimums in the `tiers` object |
+| `eval.noRegress` | Fail if live score drops vs previous line in `eval/history.jsonl` |
+| `eval.coverage` | On the **eval milestone**: every listed tier needs ≥ `minCasesPerTier` probes (default 3) in the fixture; optional `minUpdateChains` (default 2 when `updates` is listed) for real multi-step update chains |
+| `eval.infraRetries` | On **live-eval** script phases: retry once on infra timeout |
+| `protected.fromPhase` | Eval milestone id — fixture/scorer paths lock after that phase |
+| `budget.maxTokens` | Optional cap on total recorded tokens (skipped when usage unknown) |
+
+**live-eval ordering:** script phase `live-eval` immediately after the eval milestone, then `gate: "approve"` on the following phase so the human sees a live baseline at the gate. Details: [09 — Loops](09-loops.md) (eval contract + gates), [14 — New project](14-new-project.md).
+
 ## Self-improve example
 
 `examples/loops/self-improve.json`: measure → score + baseline → plan-next (one small fix) → build → `aflt eval gate --improve`. Autonomous profile: `plannedPhaseGate: "none"`, `allow.commit/merge/push: false`. Helpers: `scripts/eval/improve.js`.
