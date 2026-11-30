@@ -12,6 +12,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-11-30)
 
+- **Messaging fixes** — master direct sends to non-team sessions use DM logs; `inbox --mark-read` / MCP `read_inbox` keep `completed` in returned rows; `aflt msg --dry-run` does not create `messages/` or team locks. Tests: `test/messages.test.js`, `test/mcp.test.js`.
 - **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads another named space’s History/Graph/Loops/`/api/state` and `/making-of` without changing the server’s `AGENTFLEET_HOME`. SSE, scheduler, and mutations stay on the launched space; viewing elsewhere is read-only (403 with target dashboard URL). Tests: `test/dashboard-space-switcher.test.js`.
 
 ## What's new (2026-11-27)
