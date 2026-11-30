@@ -14,6 +14,21 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
+## Why aflt
+
+AI coding agents are powerful but hard to keep track of. aflt addresses the pain points that show up once you run more than one:
+
+1. **Lost sessions** — chat IDs live in engine-local stores and terminals die on reboot. aflt keeps one registry (title, folder, branch, engine) and `aflt resume` reopens the right chat in the right place.
+2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, and `aflt ls` answer that in one place.
+3. **Reliable delegation** — `spawn` / `wait` / `result` / `send` give master → worker orchestration with structured handoffs, freshness checks, and honest outcomes (exit 0 is not proof of success).
+4. **Long, unattended builds** — loops add milestones, real test/eval checks, fix retries, approval gates, budgets, and protected evaluator files, so an agent can work for hours with guardrails.
+5. **Cost transparency** — recorded credits, dollars, and tokens per call, phase, and loop, shown at approval gates and in the making-of page.
+6. **Memory across sessions** — the memory repo, Doc Bot, status notes, and turn capture keep a project narrative that survives any single chat.
+7. **Isolation** — named spaces, isolation warnings, and protected paths keep experiments separate from real work.
+8. **Engine neutrality** — the same workflow on Cursor, Copilot, or OpenCode, with engine failover.
+
+The common thread: aflt turns agent work from a pile of terminal tabs into something **trackable, resumable, measurable, and auditable**.
+
 **For AI agents:** [AGENTS.md](AGENTS.md) — install, commands, engines, and how to delegate or orchestrate work from Cursor, Copilot, or OpenCode CLI.
 
 **New to aflt?** Start with the [tutorial](docs/tutorial/README.md) (throwaway `--space tutorial`, beginner → advanced). CLI loop quick start (hello-aflt tile dungeon, watch it in the dashboard, review it with `aflt making-of`): [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md). Copilot-only work Mac live test of `hello-aflt`: [docs/copilot-live-test.md](docs/copilot-live-test.md). Self-improve worktree runbook: [docs/self-improve-runbook.md](docs/self-improve-runbook.md).

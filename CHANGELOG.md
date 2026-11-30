@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **README "Why aflt" section** — summarizes the pain points aflt addresses (lost sessions, fleet visibility, delegation, long unattended builds, cost, memory, isolation, engine neutrality).
 - **Making-of tracks script-phase workers** — loop phase commands get `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT`; `aflt spawn` under them tags the session `loop-worker`, and its calls are archived on headless completion. Making-of and loop usage include these workers for the current run only. Commit history is bounded to `baseSha..HEAD` plus 20 earlier commits (latest 200 without a base), fixing a page that hung on large repos. Spawning from a loop phase warns on stderr unless `AFLT_LOOP_WORKER_OK=<reason>` is set, and the runner logs `loop.worker.spawned` with the reason.
 - **README and tutorial refresh** — align safe subcommand help, named-space dashboard/making-of selection, docs-first project setup, Herdr panel reloads, script-phase costs, Copilot planner write grants, OpenCode import limits, and self-improvement permissions with current behavior.
 - **Live-eval phase ordering** — `checkLoopPolicy` and repair prompts require a `live-eval` script immediately after the eval milestone and before the approval gate; gate belongs on the following phase. Updated `templates/loop-guide.md` §9, example guidance, and tests in `test/loop-init-eval-policy.test.js` and `test/loop-init.test.js`.
