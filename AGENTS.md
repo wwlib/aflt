@@ -10,6 +10,10 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never touch the real default home.
 
+## What's new (2026-11-30)
+
+- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads another named space’s History/Graph/Loops/`/api/state` and `/making-of` without changing the server’s `AGENTFLEET_HOME`. SSE, scheduler, and mutations stay on the launched space; viewing elsewhere is read-only (403 with target dashboard URL). Tests: `test/dashboard-space-switcher.test.js`.
+
 ## What's new (2026-11-27)
 
 - **Live-eval ordering** — `loop init` `checkLoopPolicy` and repair prompts require `live-eval` immediately after the eval milestone, with the approval gate on the next phase (live baseline visible at the gate). Tests: `test/loop-init-eval-policy.test.js`, `test/loop-init.test.js`.
@@ -285,6 +289,9 @@ aflt projects [<id>] [--json]
 
 aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
 # Live local activity dashboard (read-only by default). Default bind 127.0.0.1:8787.
+# Space switcher: UI dropdown + ?space= read another fleet home (request-scoped;
+# does not change AGENTFLEET_HOME). SSE, scheduler, and mutations stay on the
+# launched space only; view-only elsewhere (GET /api/spaces lists homes).
 # History-first UI (tree + activity-only Gantt markers with zoom/pan/presets);
 # Graph toggle keeps the star view (zoom/pan/fit + Spread slider). Shared states:
 # Working/Waiting/Idle/Completed/Failed. Click a row for prompt/reply history

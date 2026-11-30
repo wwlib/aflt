@@ -106,6 +106,10 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 - **Copilot live-test fixes** — a phase fails or retries when the agent exits non-zero or times out (even if the eval is already green). Fresh Copilot homes get `results/` / `plans/` before `--add-dir`. Loop `model` / `COPILOT_MODEL` / `config.json` `defaultModel`; Copilot `usage_record` counts (`estimated` stays char/4 of prompt + final reply). `force` defaults off (`--force` or `"force": true`). `loop run` refuses a non-empty/dirty cwd or one that contains the aflt checkout or the definition unless `--allow-existing`. `--dry-run` prints cwd, permission mode, and model. `aflt doctor` ignores a non-Cursor `agent`. Node `>=20.10`. Guide: [docs/copilot-live-test.md](docs/copilot-live-test.md); report: [docs/reports/2026-11-23-copilot-live-test-report.md](docs/reports/2026-11-23-copilot-live-test-report.md).
 
+## What's new (2026-11-30)
+
+- **Dashboard space switcher** — while `aflt dashboard --serve` stays bound to one fleet home for writes and the loop scheduler, the UI can **view** any other space: header dropdown, shareable `?space=<name>`, and read-only History/Graph/Loops/making-of for that home. Each space still has its own port/LaunchAgent when you need to run actions there.
+
 ## What's new (2026-11-22)
 
 - **hello-aflt audit follow-ups** — fresh loop runs mint new planner/root sessions; Cursor transcript sync aggregates multi-step tool turns and can enrich sparse estimated usage; prompt teasers strip same-line plan-mode preambles; completed loops freeze the step pipeline.
@@ -315,9 +319,14 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 
 **Dashboard space and execution:** serving does not auto-select the space from
 the project's `.agentfleet.json`. With `AGENTFLEET_HOME` unset, use
-`aflt --space <name> dashboard --serve` (or `AFLT_SPACE`) and open the printed
-URL. The server starts a scheduler that can run registered active loops and
-write their state/configured memory notes; it is not always a passive viewer.
+`aflt dashboard --serve` (optionally `aflt --space <name>` for the **serving**
+space) and open the printed URL. Use the header **Space** dropdown or `?space=`
+on the URL to **read** another fleet home without starting another server; loop
+start/approve/archive and similar actions apply only to the space that launched
+this process (view-only otherwise). Named spaces still record their own
+dashboard port for a dedicated serve when you need writes there.
+The server starts a scheduler that can run registered active loops and write
+their state/configured memory notes; it is not always a passive viewer.
 Snapshots start no scheduler.
 
 <details>

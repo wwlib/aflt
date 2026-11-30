@@ -1,5 +1,14 @@
 'use strict';
 
+/** Active ?space= view (null = default home). Set by the live dashboard UI. */
+let dashboardViewSpaceName = null;
+
+function makingOfHref(loopName) {
+  const base = '/making-of/' + encodeURIComponent(loopName);
+  if (!dashboardViewSpaceName) return base;
+  return base + '?space=' + encodeURIComponent(dashboardViewSpaceName);
+}
+
 function escapeHtml(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -1191,8 +1200,8 @@ function renderLoopDetailHtml(detail) {
     escapeHtml(detail.name) +
     '">Edit</button>';
   html +=
-    '<a class="loops-btn subtle loops-making-of" href="/making-of/' +
-    encodeURIComponent(detail.name) +
+    '<a class="loops-btn subtle loops-making-of" href="' +
+    escapeHtml(makingOfHref(detail.name)) +
     '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this loop">Making of</a>';
   html += '</div></div>';
 
@@ -1365,6 +1374,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     const loopsAddPhaseBtn = document.getElementById('loops-add-phase');
     const loopsFormCancelBtn = document.getElementById('loops-form-cancel');
     const sortSelect = document.getElementById('history-sort');
+    const spaceSelect = document.getElementById('space-select');
+    const VIEW_SPACE_QUERY = 'space';
+    const VIEW_SPACE_STORAGE = 'aflt-dashboard-view-space';
+    /** @type {string|null|undefined} undefined → follow first API payload */
+    let viewSpaceName = undefined;
+    let serveSpaceName = null;
+    let viewOnly = false;
+    let viewPollTimer = null;
+    let sseHandle = null;
     const hideDormantEl = document.getElementById('hide-dormant');
     const dormantHiddenCountEl = document.getElementById('dormant-hidden-count');
     const showArchivedEl = document.getElementById('show-archived');
@@ -1661,8 +1679,143 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       return state.actions.actionToken || state.actions.herdrFocusToken || null;
     }
 
+    function parseViewSpaceFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has(VIEW_SPACE_QUERY)) return undefined;
+        const raw = params.get(VIEW_SPACE_QUERY);
+        if (raw == null || raw === '' || raw === 'default' || raw === '(default)') return null;
+        return String(raw).trim();
+      } catch (_) {
+        return undefined;
+      }
+    }
+
+    function resolveInitialViewSpacePick() {
+      const fromUrl = parseViewSpaceFromUrl();
+      if (fromUrl !== undefined) return fromUrl;
+      try {
+        const saved = localStorage.getItem(VIEW_SPACE_STORAGE);
+        if (saved === '' || saved === 'default' || saved === '(default)') return null;
+        if (saved != null && String(saved).trim()) return String(saved).trim();
+      } catch (_) {
+        /* ignore */
+      }
+      return undefined;
+    }
+
+    function apiViewQuery() {
+      if (viewSpaceName) {
+        return '?' + VIEW_SPACE_QUERY + '=' + encodeURIComponent(viewSpaceName);
+      }
+      return '';
+    }
+
+    function withViewSpace(pathname) {
+      if (!viewSpaceName) return pathname;
+      const sep = pathname.indexOf('?') >= 0 ? '&' : '?';
+      return pathname + sep + VIEW_SPACE_QUERY + '=' + encodeURIComponent(viewSpaceName);
+    }
+
+    function syncViewSpaceToUrl() {
+      try {
+        const url = new URL(window.location.href);
+        if (viewSpaceName) url.searchParams.set(VIEW_SPACE_QUERY, viewSpaceName);
+        else url.searchParams.delete(VIEW_SPACE_QUERY);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    function persistViewSpacePick() {
+      try {
+        localStorage.setItem(VIEW_SPACE_STORAGE, viewSpaceName == null ? '' : String(viewSpaceName));
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    function renderSpaceSelect(spaces) {
+      if (!spaceSelect) return;
+      const rows = spaces || (state && state.dashboard && state.dashboard.spaces) || [];
+      spaceSelect.innerHTML = '';
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i] || {};
+        const opt = document.createElement('option');
+        opt.value = row.name == null ? '' : row.name;
+        let label = row.label || row.name || '(default)';
+        if (row.serve) label += ' · serving';
+        opt.textContent = label;
+        spaceSelect.appendChild(opt);
+      }
+      const want = viewSpaceName == null ? '' : String(viewSpaceName);
+      if ([].some.call(spaceSelect.options, function (o) { return o.value === want; })) {
+        spaceSelect.value = want;
+      }
+    }
+
+    function applyViewMetaFromState(data) {
+      if (!data || !data.dashboard) return;
+      serveSpaceName = data.dashboard.serveSpace;
+      viewOnly = Boolean(data.dashboard.viewOnly);
+      dashboardViewSpaceName = viewSpaceName;
+      renderSpaceSelect(data.dashboard.spaces);
+      if (spaceSelect && !spaceSelect.dataset.bound) {
+        spaceSelect.dataset.bound = '1';
+        spaceSelect.addEventListener('change', function () {
+          const next = spaceSelect.value ? String(spaceSelect.value).trim() : null;
+          if (next === (viewSpaceName == null ? '' : viewSpaceName) || (!next && viewSpaceName == null)) {
+            return;
+          }
+          viewSpaceName = next || null;
+          dashboardViewSpaceName = viewSpaceName;
+          reloadViewState().catch(function (err) {
+            setActionMessage(String(err && err.message ? err.message : err), true);
+          });
+        });
+      }
+    }
+
+    function restartViewRefresh() {
+      if (viewPollTimer) {
+        clearInterval(viewPollTimer);
+        viewPollTimer = null;
+      }
+      if (viewOnly) {
+        if (sseHandle) {
+          sseHandle.close();
+          sseHandle = null;
+        }
+        viewPollTimer = setInterval(function () {
+          fetch('/api/state' + apiViewQuery())
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              applyViewMetaFromState(data);
+              applyState(data);
+            })
+            .catch(function () {});
+        }, 3000);
+        return;
+      }
+      if (!sseHandle) connectSse();
+    }
+
+    function reloadViewState() {
+      syncViewSpaceToUrl();
+      persistViewSpacePick();
+      return fetch('/api/state' + apiViewQuery())
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          applyViewMetaFromState(data);
+          applyState(data, { forceRebuild: true });
+          restartViewRefresh();
+          return data;
+        });
+    }
+
     function actionsAllowed() {
-      return !snapshotData && Boolean(actionToken()) && isHerdrFocusLocal();
+      return !snapshotData && !viewOnly && Boolean(actionToken()) && isHerdrFocusLocal();
     }
 
     function setActionMessage(text, isError) {
@@ -1720,13 +1873,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postDashboardAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          viewOnly
+            ? 'View-only: switch to the serving space or open that space’s dashboard to run actions.'
+            : 'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         updateHerdrRemoteNote();
         throw new Error('actions require local dashboard');
       }
-      const response = await fetch(pathname, {
+      const response = await fetch(withViewSpace(pathname), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1735,7 +1890,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         body: JSON.stringify(body || {}),
       });
       const result = await response.json().catch(function () { return {}; });
-      if (!response.ok) throw new Error(result.error || 'Request failed');
+      if (!response.ok) {
+        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
+          setActionMessage(
+            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
+            true
+          );
+        }
+        throw new Error(result.error || 'Request failed');
+      }
       if (result.state) applyState(result.state, { forceRebuild: true });
       return result;
     }
@@ -2084,7 +2247,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         metaEl.textContent = spacePrefix() + 'completion error · ' + state.completions.errors.join('; ');
         return;
       }
-      metaEl.textContent = spacePrefix() + 'local · updated ' + ago(Date.now() - lastUpdatedAt) +
+      const viewNote = viewOnly ? 'view-only · ' : '';
+      metaEl.textContent =
+        spacePrefix() +
+        viewNote +
+        'local · updated ' +
+        ago(Date.now() - lastUpdatedAt) +
         (state.completions && state.completions.captureEnabled ? ' · completion capture on' : '');
     }
     setInterval(tickMeta, 1000);
@@ -3877,7 +4045,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         ? 'project=' + encodeURIComponent(item.name)
         : 'session=' + encodeURIComponent(item.id));
       if (showArchived || item.archived) url += '&includeArchived=1';
-      fetch(url)
+      fetch(withViewSpace(url))
         .then(function (r) {
           return r.json().then(function (body) {
             if (!r.ok) throw new Error((body && body.error) || 'Unable to load history.');
@@ -4244,14 +4412,14 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     async function fetchLoopDetail(name) {
-      const response = await fetch('/api/loops/' + encodeURIComponent(name));
+      const response = await fetch(withViewSpace('/api/loops/' + encodeURIComponent(name)));
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(result.error || 'Failed to load loop');
       return result;
     }
 
     async function fetchLoopDefinitions() {
-      const response = await fetch('/api/loops/definitions');
+      const response = await fetch(withViewSpace('/api/loops/definitions'));
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(result.error || 'Failed to load definitions');
       return result;
@@ -4364,7 +4532,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (loopsLoading) return;
       loopsLoading = true;
       try {
-        const listed = await fetch('/api/loops').then(function (r) { return r.json(); });
+        const listed = await fetch(withViewSpace('/api/loops')).then(function (r) { return r.json(); });
         if (state) {
           state.loops = {
             ok: listed.ok !== false,
@@ -4400,12 +4568,14 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postLoopAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          viewOnly
+            ? 'View-only: switch to the serving space or open that space’s dashboard to control loops.'
+            : 'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         throw new Error('actions require local dashboard');
       }
-      const response = await fetch(pathname, {
+      const response = await fetch(withViewSpace(pathname), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -4414,7 +4584,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         body: JSON.stringify(body || {}),
       });
       const result = await response.json().catch(function () { return {}; });
-      if (!response.ok) throw new Error(result.error || 'Request failed');
+      if (!response.ok) {
+        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
+          setActionMessage(
+            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
+            true
+          );
+        }
+        throw new Error(result.error || 'Request failed');
+      }
       return result;
     }
 
@@ -4502,7 +4680,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const name = row.getAttribute('data-definition-name');
         const pathVal = row.getAttribute('data-definition-path');
         if (loopsStartInput && pathVal) loopsStartInput.value = pathVal;
-        fetch('/api/loops/' + encodeURIComponent(name) + '/definition')
+        fetch(withViewSpace('/api/loops/' + encodeURIComponent(name) + '/definition'))
           .then(function (r) { return r.json(); })
           .then(function (result) {
             if (result && result.definition) showLoopForm(result.definition);
@@ -4533,7 +4711,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const name = btn.getAttribute('data-loop-name');
         if (!action || !name) return;
         if (action === 'edit') {
-          fetch('/api/loops/' + encodeURIComponent(name) + '/definition')
+          fetch(withViewSpace('/api/loops/' + encodeURIComponent(name) + '/definition'))
             .then(function (r) { return r.json(); })
             .then(function (result) {
               if (result && result.definition) showLoopForm(result.definition);
@@ -4836,7 +5014,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function applyState(next, opts) {
       opts = opts || {};
+      if (viewOnly && next && next.dashboard && next.dashboard.viewOnly === false) {
+        return;
+      }
       state = next;
+      applyViewMetaFromState(next);
       if (!selectedId) {
         const first = (state.projects || []).find(function (p) {
           return p.memory && (p.memory.summary || (p.memory.documents || []).length);
@@ -4935,8 +5117,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     });
 
     function connectSse() {
+      if (viewOnly) return;
+      if (sseHandle) return;
       const es = new EventSource('/events');
+      sseHandle = es;
       es.onmessage = function (msg) {
+        if (viewOnly) return;
         try {
           applyState(JSON.parse(msg.data));
         } catch (_) {
@@ -4964,17 +5150,27 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       return;
     }
 
-    fetch('/api/state')
+    const pendingPick = resolveInitialViewSpacePick();
+    if (pendingPick !== undefined) viewSpaceName = pendingPick;
+
+    fetch('/api/state' + apiViewQuery())
       .then(function (r) {
         return r.json();
       })
       .then(function (data) {
+        applyViewMetaFromState(data);
+        if (viewSpaceName === undefined) {
+          viewSpaceName = data && data.dashboard ? data.dashboard.viewSpace : null;
+          dashboardViewSpaceName = viewSpaceName;
+        }
+        syncViewSpaceToUrl();
+        persistViewSpacePick();
         firstState(data);
-        connectSse();
+        restartViewRefresh();
       })
       .catch(function () {
         metaEl.textContent = 'local · failed to load';
-        connectSse();
+        restartViewRefresh();
       });
   })();
 }

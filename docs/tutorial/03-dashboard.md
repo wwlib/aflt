@@ -33,6 +33,25 @@ The server also starts a **loop scheduler**: registered active loops in the sele
 
 Blocks until SIGINT/SIGTERM.
 
+## Space switcher (read other fleets from one server)
+
+The dashboard you start is the **serving** space: its loop scheduler, SSE
+refresh, and mutation APIs (archive, loop start/approve, Herdr focus) always
+target that home only.
+
+The header **Space** dropdown lists the default fleet home `(default)` and every
+named space under `~/.agentfleet/spaces/`. Pick one to load that space's
+History, Graph, Loops, and **Making of** views read-only. The choice is stored in
+`localStorage` and mirrored in the URL as `?space=<name>` so you can bookmark or
+share it (`?space=` wins on reload). The meta line shows **view-only** when you
+are not on the serving space; actions return a clear error and, when known, a link
+to that space's own dashboard URL (from `config.json` or `dashboard-serve.json`).
+
+You do not need a second `dashboard --serve` on another port just to inspect
+another space. You still run `aflt --space tutorial dashboard --serve` (or a
+LaunchAgent per space) when you want **writes** and unattended loop scheduling
+against that space.
+
 ## History, Graph, Gantt
 
 Default UI is **History**: collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Toggle **Graph** for the star view (zoom/pan, Fit, Spread).
