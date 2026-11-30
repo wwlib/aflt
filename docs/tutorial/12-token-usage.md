@@ -183,10 +183,10 @@ Expected (text):
 tutorial
 ```
 
-Dry-run a headless ask-mode probe (no engine launch on dry-run). Omitting `--output-format` is what enables Cursor/OpenCode usage capture on a real run:
+Dry-run a headless Cursor ask-mode probe (no engine launch on dry-run). On a Copilot-only machine, use `--engine copilot` and omit `--mode`. Omitting `--output-format` is what enables Cursor/OpenCode usage capture on a real run:
 
 ```bash
-aflt --space tutorial run "usage-probe" \
+aflt --space tutorial run "usage-probe" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \
   --mode ask --cwd "$PWD" --timeout 180 --dry-run --json
 ```
@@ -218,9 +218,10 @@ aflt --space tutorial turns backfill --engine all --json
 
 ```bash
 aflt space create tutorial
+unset AGENTFLEET_HOME
 export AFLT_SPACE=tutorial   # or keep passing --space tutorial
 aflt space current
-aflt run "usage-probe" \
+aflt run "usage-probe" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \
   --mode ask --cwd "$PWD" --timeout 180 --dry-run --json
 aflt help | grep -n output-format

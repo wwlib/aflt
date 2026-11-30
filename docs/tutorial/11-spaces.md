@@ -11,6 +11,7 @@
 ## Selection
 
 ```bash
+unset AGENTFLEET_HOME
 aflt --space tutorial <command> …
 # or
 export AFLT_SPACE=tutorial
@@ -19,7 +20,7 @@ aflt <command> …
 
 - Global `--space NAME` may appear in any position; flag wins over `AFLT_SPACE`
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
-- Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, aflt warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
+- Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
 - **No `--space` / no `AFLT_SPACE`** → today’s default home (`~/.agentfleet`)
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
@@ -98,10 +99,21 @@ Only force-remove the **tutorial** (or other throwaway) space you created for th
 
 `aflt init` writes the space name into `.agentfleet.json`. With `AGENTFLEET_HOME`
 unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, and
-**`approve`** apply that space automatically when run from the project (or when
+**`approve`** apply that space automatically when no `--space` or `AFLT_SPACE`
+has already selected one, and the command runs from the project (or when
 run/start receives a definition path under it). **`aflt loop pause`** and
 **`aflt loop stop`** do not — pass `--space <name>` or `AFLT_SPACE` so commands
 hit the right `$AGENTFLEET_HOME/loops/<name>/` tree.
+
+`dashboard` and `making-of` also need explicit space selection. A dashboard
+opened on port 8787 can be a different fleet from the loop you just started:
+
+```bash
+unset AGENTFLEET_HOME
+aflt --space tutorial dashboard --serve
+```
+
+Use the printed URL and port, not the default dashboard's address.
 
 ## Test-space workflow
 
@@ -116,7 +128,7 @@ In the Herdr **af sessions** panel, click the space name in the header (“defau
 ## Try it
 
 ```bash
-aflt space create tutorial   # ok if already exists from earlier chapters — or pick tutorial2
+aflt space create tutorial   # skip if it already exists from earlier chapters
 aflt --space tutorial space current --json
 aflt space list --json
 aflt --space tutorial doctor --json | head -c 200
@@ -126,6 +138,7 @@ When the whole tutorial is done and you verified you are not targeting the defau
 
 ```bash
 aflt space remove tutorial --force
+unset AFLT_SPACE
 aflt space current
 # expect: (default)
 ```

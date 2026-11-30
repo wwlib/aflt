@@ -50,6 +50,7 @@ Lifecycle `STATUS` on `aflt ls` is saved state (`active` | `paused` | `done`). A
 11. [Spaces](11-spaces.md) — throwaway isolation for this tutorial
 12. [Token usage](12-token-usage.md) — turns + usage-summary, History, memory rollup
 13. [Troubleshooting](13-troubleshooting.md) — real-world pitfalls
+14. [New looped project](14-new-project.md) — specs, human guidance, drafted loops, and approval
 
 Deeper matrices and setup: [CAPABILITIES.md](../CAPABILITIES.md), [SETUP.md](../SETUP.md). Agent-oriented detail: [AGENTS.md](../../AGENTS.md).
 
@@ -58,6 +59,7 @@ Deeper matrices and setup: [CAPABILITIES.md](../CAPABILITIES.md), [SETUP.md](../
 In your throwaway space, confirm you are isolated and see an empty registry:
 
 ```bash
+unset AGENTFLEET_HOME
 aflt space create tutorial          # skip if it already exists
 aflt --space tutorial space current
 aflt --space tutorial ls

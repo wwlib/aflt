@@ -57,7 +57,7 @@ With `--improve`, also require suite green and score ≥ baseline (self-improve 
 - Merge / land work only if the full test suite stays green and the score does not drop
 - Do not game checklist wording; fix the product under test
 
-## Project loop eval contract (not the aflt self-improve rubric)
+## Project loop eval contract (distinct from the self-improve rubric)
 
 Project loops under `aflt loop` use a **different** eval path than `aflt eval
 measure` above: the project's own `node scripts/eval/eval.js --json` (or similar)
@@ -79,11 +79,14 @@ and phase `eval.*` checks in `.agentfleet/loop.json`. Human briefs live under
 
 ## Self-improve example
 
-`examples/loops/self-improve.json`: measure → score + baseline → plan-next (one small fix) → build → `aflt eval gate --improve`. Autonomous profile: `plannedPhaseGate: "none"`, `allow.commit/merge/push: false`. Helpers: `scripts/eval/improve.js`.
+`examples/loops/self-improve.json` runs preflight → measure → score + baseline → plan-next (one small fix) → build → remeasure/score → `aflt eval gate --improve`. It uses a separate clean worktree at `~/tmp/aflt-self`, ordered engine failover, protected paths, verification tiers, and `needs_human` escalation.
+
+The current example has `plannedPhaseGate: "none"` and **`allow.commit: true`**; merge and push stay disabled. Passing improve-gate phases may make local commits stamped by `commitGate.mode: "observe"` (warnings/stamps, not enforcement). Inspect the definition before launching it. Worktree preparation and live-run instructions: [self-improve-runbook.md](../self-improve-runbook.md).
 
 ```bash
 aflt --space tutorial loop validate examples/loops/self-improve.json --json
-aflt --space tutorial loop run examples/loops/self-improve.json --dry-run --json
+# Requires the clean worktree described in the runbook; does not create it:
+# aflt --space tutorial loop run examples/loops/self-improve.json --dry-run --json
 ```
 
 Inspect only — do not launch an unattended improve loop against a shared machine from this chapter.

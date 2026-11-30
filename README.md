@@ -37,7 +37,7 @@ Live dashboard (`aflt dashboard --serve`):
 
 ![Herdr with the aflt "af sessions" panel in the sidebar and a Cursor agent tab open](docs/images/herdr.png)
 
-*Herdr desktop with the bundled **af sessions** panel (lower left). Every registered aflt session is listed with its project, branch, live state and last activity; click one to focus its tab, adopt it, or resume it. `aflt resume` and `aflt run` open sessions as Herdr spaces/tabs (right), and Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
+*Herdr desktop with the bundled **af sessions** panel (lower left). Every registered aflt session is listed with its project, branch, live state and last activity; click one to focus its tab, adopt it, or resume it. Interactive `aflt new` / `aflt resume` open sessions as Herdr spaces/tabs (right); `aflt run` stays headless. Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
 
 Install the panel and layout with `aflt setup --apply --herdr` (or `aflt herdr-app install`), then `herdr-app do layout.switch --name af`. The panel header also has an **aflt space picker** (“default ▾”); this screenshot predates it. See [Herdr integration](#herdr-integration) below for details.
 
@@ -81,8 +81,8 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 - **`aflt making-of <loop>`** — one self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot AI credits / $ as recorded), every commit with phase, files and diff, seed files, files per phase, eval outputs and a `--build-url` link to the build. `--serve`, `--with-files` (static export), `--json`. Also `/making-of/<loop>` and a **Making of** button on the dashboard Loops tab. Guide: [docs/cli-quickstart-loops.md §7](docs/cli-quickstart-loops.md#7-see-exactly-how-it-was-built-making-of).
 - **Recorded calls** — each loop phase archives the engine's own record under `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl` (one line per model call) and `session-context.json`. Loop phases run Cursor with `--output-format stream-json`.
-- **Usage fixes** — `usage-summary.json` counts a headless run once (`dedupedTurns`); Copilot usage carries `credits` / `usd` / `costBasis` from `copilotUsage.totalNanoAiu` (1e9 nano-AIU = 1 credit = $0.01). Nothing is estimated.
-- **`type: "script"` loop phases** — the eval command is the step: no AI call, session, fix attempts or `maxRuns` budget. hello-aflt's `m0` seeds this way.
+- **Usage fixes** — `usage-summary.json` counts a headless run once (`dedupedTurns`); Copilot usage carries `credits` / `usd` / `costBasis` from `copilotUsage.totalNanoAiu` (1e9 nano-AIU = 1 credit = $0.01). These costs are recorded, never estimated from tokens; token counts can still be estimated or partial when engine records are missing.
+- **`type: "script"` loop phases** — the eval command is the step: no worker AI call, session, fix attempts or `maxRuns` budget. hello-aflt's `seed-docs` and hello-aflt-seeded's `m0` use this; a live evaluator can still incur its own backend costs.
 - **`hello-aflt`** — [`examples/loops/hello-aflt/`](examples/loops/hello-aflt/): default tile-dungeon loop from a docs-only seed (`install.sh` or `seed/`); M0 is a real agent build checked by `.agentfleet/checks/m0-check.cjs`. Non-default [`hello-aflt-seeded`](examples/loops/hello-aflt-seeded/) copies M0 in with a script phase.
 - **Herdr space picker + `aflt space ls`** — the af sessions panel lists every aflt space (`aflt space ls --json`) and passes `--space` to `ls` / `resume` / `adopt`; `space ls` is an alias of `space list`.
 - **Self-improving loop** — `examples/loops/self-improve.json` runs in a worktree with engine failover, protected paths, cheap-first verify tiers, commit-gate trailers and `needs_human` escalation; `aflt doctor --strict` preflight. Runbook: [docs/self-improve-runbook.md](docs/self-improve-runbook.md).
@@ -100,7 +100,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 - **Token usage** — per-turn `usage` on `runs/<id>/turns.jsonl` + `usage-summary.json`; headless Cursor/OpenCode capture tokens when `--output-format` is omitted (stdout stays text); dashboard History shows compact counts + chart; memory timeline includes a rollup. Never invents USD from tokens.
 - **Named spaces** — opt-in `--space NAME` / `AFLT_SPACE` isolate a fleet under `~/.agentfleet/spaces/<name>` when `AGENTFLEET_HOME` is unset. If both are set and conflict, aflt warns and uses `AGENTFLEET_HOME` for paths while keeping the tracked space name. `aflt space list|create|current|remove`; new spaces get a unique dashboard port, notify off, isolated memory, and LaunchAgent `dev.aflt.dashboard.<space>` (default unchanged).
-- **`aflt eval` self-improve (milestone E3)** — `examples/loops/self-improve.json`: measure → score + baseline → plan-next one fix → build → `aflt eval gate --improve`; stop on plateau / max rounds (`aflt eval plateau`). Autonomous profile keeps approval gates and allow.commit/merge/push off.
+- **`aflt eval` self-improve (milestone E3)** — `examples/loops/self-improve.json`: preflight → measure → score + baseline → plan-next one fix → build → `aflt eval gate --improve`; stop on plateau / max rounds (`aflt eval plateau`). The current example permits local commits with observe-mode verification stamps; merge and push remain disabled.
 - **`aflt eval measure` (milestone E1)** — hermetic self-measurement: suite summary + flake rerun, best-effort coverage, sandboxed CLI smoke, dashboard `/api` contracts; writes `eval/results/<timestamp>.json`.
 - **`aflt eval score` / `report` / `gate` (milestone E2)** — deterministic 0–100 score from measure JSON + `eval/RUBRIC.md`; history in `eval/history.jsonl`; human report + trend; RUBRIC GUARD blocks improvement-loop edits to the rubric/scoring impl.
 - **`aflt loop` (milestone 4)** — multi-phase projects: `type: "plan-next"` planner appends phases (or `done: true`); `budget.maxPhases`; loop `goal` / `acceptance` / `plannedPhaseGate`; acceptance summary note. Example: `examples/loops/plan-next.json`.
@@ -217,7 +217,7 @@ aflt engine                 # print + source (flag/env/config/builtin)
 aflt cursor                 # or: aflt copilot / aflt engine copilot
 
 # Headless one-shot (create or resume; capture to ~/.agentfleet/runs/)
-aflt run "auth-refactor" --prompt "Summarize the current branch" --mode ask --cwd ~/src/app-wt-auth
+aflt run "auth-refactor" --engine cursor --prompt "Summarize the current branch" --mode ask --cwd ~/src/app-wt-auth
 aflt log auth-refactor
 
 # List / resume
@@ -227,8 +227,17 @@ aflt resume                        # or aflt pick — TTY multi-select
 aflt resume --all --via herdr      # fleet reopen after reboot
 
 # New looped project: folder + git + space + SPEC/AGENTS, then a drafted loop
+unset AGENTFLEET_HOME
 aflt init tile-dungeon --engine cursor && cd tile-dungeon
-aflt loop init && git add -A && git commit -m "Add aflt loop" && aflt loop start .agentfleet/loop.json
+# Review/edit SPEC.md and AGENTS.md before drafting:
+git add -A && git commit -m "Seed project docs"
+aflt loop init
+aflt loop validate .agentfleet/loop.json
+# Review the generated definition and prompts before committing/running:
+git add -A && git commit -m "Add aflt loop"
+aflt loop run .agentfleet/loop.json --dry-run
+aflt loop start .agentfleet/loop.json
+aflt --space tile-dungeon dashboard --serve
 
 # Master + detached workers
 aflt master --goal "Split auth into helpers + tests" --cwd ~/src/app --headless --force
@@ -275,7 +284,7 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 | `aflt ls` / `aflt sync` | List (optional `--project`); persist Herdr evidence |
 | `aflt timeline` | Read-only project session tree (+ best-effort commits) |
 | `aflt projects` | Read-only project↔repo mappings + checkout validation |
-| `aflt dashboard` | Live local activity UI (`--serve`) or SVG/HTML snapshot (`--snapshot`); read-only; not `aflt memory dashboard` |
+| `aflt dashboard` | Live activity UI + active-loop scheduler (`--serve`) or SVG/HTML snapshot (`--snapshot`); not `aflt memory dashboard` |
 | `aflt making-of` | Self-contained page for a loop run: every AI call, commit + diff, artifact, recorded cost (`--out`, `--serve`, `--build-url`, `--with-files`, `--json`); also `/making-of/<loop>` on the dashboard |
 | `aflt turns backfill` | Import interactive turns into `runs/<id>/turns.jsonl` (dry-run unless `--apply`) |
 | `aflt memory` | Opt-in project-memory git repo (`init` / `sync --commit --push` / `dashboard` / `config` / `doc` / `status` / `where`) |
@@ -289,6 +298,13 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 | `aflt orphans` | Scan orphan/stale sessions & chats; selective `--purge --ids … [--apply]` |
 | `aflt export` / `aflt import-file` | Backup / merge registry JSON |
 
+**Dashboard space and execution:** serving does not auto-select the space from
+the project's `.agentfleet.json`. With `AGENTFLEET_HOME` unset, use
+`aflt --space <name> dashboard --serve` (or `AFLT_SPACE`) and open the printed
+URL. The server starts a scheduler that can run registered active loops and
+write their state/configured memory notes; it is not always a passive viewer.
+Snapshots start no scheduler.
+
 <details>
 <summary><code>aflt new</code> / <code>aflt add</code> / <code>aflt resume</code> / <code>aflt run</code> options</summary>
 
@@ -296,7 +312,7 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 - **`aflt add "<title>" --chat <id>`** — `--cwd` `--model` `--engine` `--project` `--tag` `--prompt`
 - **`aflt run`** — `--prompt` (required) `--cwd` `--model` `--engine` `--project` `--mode ask|plan` (Cursor) `--force` `--output-format text|json` `--timeout` `--messaging|--no-messaging` `--no-docs` `--dry-run` `--json`
 - **`aflt timeline [<project>]`** — `--all` `--json` `--since <date>` (ISO or YYYY-MM-DD); read-only. Default project: `<project>` arg → `AFLT_PROJECT` → cwd's derived project. Text shows local times (JSON keeps ISO UTC). Commits come from each session's own cwd (`commitsReason`: `not-git` / `missing-cwd`); an open-ended row that is not a live run is bounded at `lastUsed` (`open-ended` when it never ran).
-- **`aflt dashboard`** — local live activity dashboard (read-only by default; completion capture is opt-in). `aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json]` binds only the requested host (default `127.0.0.1:8787`) and serves a **history-first** UI with SSE updates; Ctrl-C to stop. Default view: collapsible project → session → sub-session tree with an **activity-only** Gantt timeline (completed/failed turn markers at completion time — no working/idle bars; hover a marker for redacted prompt/reply; markers appear only on the session that produced them — project rows never roll up child markers). Timeline scale is zoomable (buttons + ctrl/⌘-wheel or pinch), pannable (drag the axis/track), and has presets (24h / 7d / 30d / all); crowded markers stack or collapse into a count badge that expands on click so each turn stays selectable. Sort: recent activity, created, name, project; dormant projects collapsed. History and Graph share one state vocabulary and colors: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red) — filter chips, badges, Graph legend/rings/dots, detail panel, and stats all use the same labels. Rows show waiting `?` / working spinner; click opens the history panel; **no History row hover popups** (Graph node tooltips stay). Double-click a session focuses its live Herdr terminal (same loopback-only `/api/herdr/focus` as Graph — when the page is opened from another device, an inline note says Herdr open only works on the Mini). The star graph remains available via the Graph toggle: zoom (buttons + wheel/pinch), drag-to-pan, Fit-to-view, and a Spread slider for force-layout elasticity (defaults to a tighter fit-to-view layout; prefs in `localStorage`). History panel: “where we left off” + prompt/reply pairs from `~/.agentfleet/runs/<id>/`, status notes, Copilot completions. Sensitive values are redacted; write/action endpoints stay loopback-only even when serving on LAN (`--host 0.0.0.0`). Stats **Working** / **open** = agent actually working (Herdr OSC 7501 `status=working`, or live headless `runPid`) — not merely `herdr.runtime=running` (pane alive; Herdr Agents panel shows idle). Registry-`active` alone does not count. Project badges/rings/filters roll up from session live states only (`waiting > working > failed > idle > completed`; empty → idle). Memory-only folders with no sessions sit in a collapsed **No sessions (N)** group at the bottom of History (still clickable for notes); they are omitted from the Graph and from Active project counts. **Hide dormant** (default on, `localStorage`) hides idle/completed projects whose last activity is older than the 24h Active window from Graph and History; working/waiting/failed stay visible, with a “N dormant hidden” count. **Show archived** (off by default, `localStorage`) reveals sessions flagged via `aflt archive`; timeline preset/view and Graph Spread also persist in `localStorage`. Row and detail actions support Archive / Archive with sub-agents / Unarchive / Remove (registry only; logs kept) / Delete everything (typed session id confirm; full purge via `/api/session/purge`) and project bulk “Archive all idle/completed sub-agents” — loopback + action-token only (same Mini-only gate as Herdr focus). Legacy project name `af` groups under `aflt`. `aflt dashboard --snapshot <file.svg|html>` writes a standalone SVG or self-contained HTML snapshot (no server). Separate from **`aflt memory dashboard`**, which regenerates the memory repo's root `DASHBOARD.md`.
+- **`aflt dashboard`** — local live activity dashboard and active-loop scheduler (completion capture is separately opt-in). `aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json]` binds only the requested host (default `127.0.0.1:8787`) and serves a **history-first** UI with SSE updates; Ctrl-C to stop. Default view: collapsible project → session → sub-session tree with an **activity-only** Gantt timeline (completed/failed turn markers at completion time — no working/idle bars; hover a marker for redacted prompt/reply; markers appear only on the session that produced them — project rows never roll up child markers). Timeline scale is zoomable (buttons + ctrl/⌘-wheel or pinch), pannable (drag the axis/track), and has presets (24h / 7d / 30d / all); crowded markers stack or collapse into a count badge that expands on click so each turn stays selectable. Sort: recent activity, created, name, project; dormant projects collapsed. History and Graph share one state vocabulary and colors: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red) — filter chips, badges, Graph legend/rings/dots, detail panel, and stats all use the same labels. Rows show waiting `?` / working spinner; click opens the history panel; **no History row hover popups** (Graph node tooltips stay). Double-click a session focuses its live Herdr terminal (same loopback-only `/api/herdr/focus` as Graph — when the page is opened from another device, an inline note says Herdr open only works on the Mini). The star graph remains available via the Graph toggle: zoom (buttons + wheel/pinch), drag-to-pan, Fit-to-view, and a Spread slider for force-layout elasticity (defaults to a tighter fit-to-view layout; prefs in `localStorage`). History panel: “where we left off” + prompt/reply pairs from `~/.agentfleet/runs/<id>/`, status notes, Copilot completions. Sensitive values are redacted; write/action endpoints stay loopback-only even when serving on LAN (`--host 0.0.0.0`). Stats **Working** / **open** = agent actually working (Herdr OSC 7501 `status=working`, or live headless `runPid`) — not merely `herdr.runtime=running` (pane alive; Herdr Agents panel shows idle). Registry-`active` alone does not count. Project badges/rings/filters roll up from session live states only (`waiting > working > failed > idle > completed`; empty → idle). Memory-only folders with no sessions sit in a collapsed **No sessions (N)** group at the bottom of History (still clickable for notes); they are omitted from the Graph and from Active project counts. **Hide dormant** (default on, `localStorage`) hides idle/completed projects whose last activity is older than the 24h Active window from Graph and History; working/waiting/failed stay visible, with a “N dormant hidden” count. **Show archived** (off by default, `localStorage`) reveals sessions flagged via `aflt archive`; timeline preset/view and Graph Spread also persist in `localStorage`. Row and detail actions support Archive / Archive with sub-agents / Unarchive / Remove (registry only; logs kept) / Delete everything (typed session id confirm; full purge via `/api/session/purge`) and project bulk “Archive all idle/completed sub-agents” — loopback + action-token only (same Mini-only gate as Herdr focus). Legacy project name `af` groups under `aflt`. `aflt dashboard --snapshot <file.svg|html>` writes a standalone SVG or self-contained HTML snapshot (no server or scheduler). Separate from **`aflt memory dashboard`**, which regenerates the memory repo's root `DASHBOARD.md`.
 - **`aflt memory`** — opt-in project memory (local git repo). `init <path>` registers `memoryRepo` in config (or override with `AFLT_MEMORY_REPO`). `sync [<project>…]` writes `<repo>/<project>/_aflt/timeline.md` + `sessions.jsonl`, then regenerates root `DASHBOARD.md` (complete Active/Dormant table for all memory-repo + registry projects; default 14-day ET window via `--active-days` / config `memoryActiveDays`). `Sessions (open/idle/total)` uses the same open/idle rules as the live dashboard (Herdr-exited → idle). Legacy project `af` aliases to `aflt` for folder selection and rows (registry `project` left as `af`; existing `af/` human folders are not deleted). `aflt memory dashboard` regenerates `DASHBOARD.md` only. `aflt memory config` refreshes template-managed root files (`DOC-AGENT.md`, `DOCUMENTATION-PROCESS.md`) after an aflt upgrade (dry-run by default; `--apply` writes, keeping `*.bak` only when the existing file had local edits; then regenerates root `DASHBOARD.md` like dashboard, preserving the doc-bot summary block; optional `--commit`/`--push` mirror sync). Default sync target: cwd/`AFLT_PROJECT`; `--all` skips `adhoc` unless `--include-adhoc`. Redaction ON by default for generated files (home → `~`; private IPs, `*.local` hosts, emails, token-like strings, long hex/base64 → `[redacted]`; `--no-redact` to disable; doc-bot summary block in `DASHBOARD.md` is preserved verbatim and not redacted). Output is deterministic and only rewritten on change, so a repeat sync changes nothing. Human files (`<project>/README.md`, `dashboard.md`, `status-notes/`) are created only if missing and never overwritten or committed by aflt (never write `DASHBOARD.md` inside a project folder); to map a repo to a differently named memory folder, set `"project"` in its `.agentfleet.json`. Optional sync `--commit` stages root `DASHBOARD.md` + `*/_aflt/**` (refuses dirty index; no `--dry-run`); `--push` requires `--commit` and pushes to `@{u}` when a commit was made or the branch is ahead. Nightly: `aflt memory sync --all --commit --push`, then (optionally) `aflt memory doc` to fill the Doc Bot summary (separate commit, only when instructed). `aflt memory doc [--engine cursor|copilot]` launches an `aflt run` session titled `doc-bot` in the memory repo with `DOC-AGENT.md` as the prompt, so the same role works on a Cursor CLI machine or a Copilot CLI laptop. `status` / `where` are read-only. `aflt doctor` reports when `DOC-AGENT.md` is outdated.
 - **`aflt resume <title|id>`** — `--via herdr|plain` `--here` `--open|--no-open` `--prompt` `--force` `--dry-run` `--no-herdr-app`
 - **`aflt resume --all`** — `--tag` `--via tmux|iterm2|wezterm|herdr|plain` `--open|--no-open` `--force` `--dry-run` `--no-herdr-app`
@@ -375,8 +391,9 @@ never overwritten; capture errors appear in the dashboard. The Doc Bot reads
 these notes on its next pass; capture does not launch it, commit, push, or
 change session lifecycle. Other engines, or turns without a native Task Complete
 event, do not get an invented completion message. Without this flag the
-dashboard does not write memory notes (it may still append local
-`runs/<id>/turns.jsonl` for History Gantt — see below).
+completion capture does not write memory notes (local
+`runs/<id>/turns.jsonl` may still be appended for History Gantt — see below).
+Active loops run by the dashboard scheduler have a separate memory-note path.
 
 ### Interactive turn capture (History Gantt)
 
@@ -408,30 +425,32 @@ aflt turns backfill --apply
 aflt turns backfill my-session --engine copilot --apply --json
 ```
 
-Secrets are redacted before disk write. `emitTurnCaptured` sends each captured
-turn (redacted prompt + reply) to the `doc-bot` session via
-`messages.sendDirectMessage` when **both** the source session and doc-bot have
-messaging enabled; otherwise it is a quiet no-op (never wakes agents). An
-optional in-process handler may still be registered via `setTurnCapturedHandler`.
+Secrets are redacted before disk write. `emitTurnCaptured` enqueues redacted
+turns in `doc-bot-pending.json` for batched Doc Bot notification. Pending
+items flush as one message **after a dated note is written**; messaging requires
+both sides to opt in and never wakes agents. Acknowledge handled batches with
+`aflt docs notify ack`. An optional in-process handler may still be registered
+via `setTurnCapturedHandler`.
 
-## Engines (Cursor + Copilot)
+## Engines (Cursor + Copilot + OpenCode)
 
 **New-session precedence:** `--engine` → `AGENTFLEET_ENGINE` → `$AGENTFLEET_HOME/config.json` `defaultEngine` → builtin **`cursor`**. Existing sessions always keep their recorded `engine`.
 
 ```bash
 aflt engine                  # print current default + source
 aflt engine copilot          # persist defaultEngine
-aflt cursor / aflt copilot     # aliases
+aflt cursor / aflt copilot / aflt opencode     # aliases
 ```
 
-| | Cursor | Copilot |
-|---|--------|---------|
-| Binary | `cursor-agent` / `agent` (`AGENTFLEET_CURSOR_BIN`) | `copilot` (`AGENTFLEET_COPILOT_BIN`) |
-| Session id | `create-chat` UUID; resume `--resume` | Local UUID; `--session-id=` (create-or-resume; do not use `--resume=` for a fresh id) |
-| Workspace | `--workspace` / `--trust` (default on; `--no-trust` to keep dialog) | `-C <cwd>` |
-| Headless | `-p`, `--output-format`, `--mode ask|plan`, `--force` | `-p`, `--output-format`; `--force` → `--allow-all-tools` |
-| Interactive `--force` | Unchanged for Cursor on `new`/`resume` | `--allow-all-tools` |
-| Import | Scan `~/.cursor/chats/` | `~/.copilot/session-state/` (`AGENTFLEET_COPILOT_HOME` / `COPILOT_HOME`) |
+| | Cursor | Copilot | OpenCode |
+|---|--------|---------|----------|
+| Binary | `cursor-agent` / `agent` (`AGENTFLEET_CURSOR_BIN`) | `copilot` (`AGENTFLEET_COPILOT_BIN`) | `opencode` (`AGENTFLEET_OPENCODE_BIN`) |
+| Session id | `create-chat` UUID; resume `--resume` | Local UUID; `--session-id=` (create-or-resume; do not use `--resume=` for a fresh id) | `ses_*`; create via short-lived server, resume `--session` |
+| Workspace | `--workspace` / `--trust` (default on; `--no-trust` to keep dialog) | `-C <cwd>` | Process cwd |
+| Headless | `-p`, `--output-format`, `--mode ask|plan`, `--force` | `-p`, `--output-format`; `--force` → `--allow-all-tools` | `opencode run`; JSON via `--format json`; no stable permission-grant flag |
+| Interactive `--force` | Unchanged for Cursor on `new`/`resume` | `--allow-all-tools` | Currently a no-op |
+| Import | Scan `~/.cursor/chats/` | `~/.copilot/session-state/` (`AGENTFLEET_COPILOT_HOME` / `COPILOT_HOME`) | Discovery via `import` unsupported; register a known id with `add` |
+| Turn capture | Uniquely mapped transcripts | `events.jsonl` | Read-only `opencode.db` |
 
 OpenCode is a **full engine** (`--engine opencode`): headless `opencode run`, interactive `--session`, Herdr template still via `aflt herdr-templates`.
 
@@ -489,20 +508,21 @@ aflt eval gate [--json]            # RUBRIC GUARD: fail if rubric/scoring paths 
 aflt eval gate --improve --json    # suite green + score >= baseline + RUBRIC GUARD
 aflt eval plateau [--json]         # stop=true on plateau or max rounds
 aflt loop validate examples/loops/self-improve.json
-aflt loop run examples/loops/self-improve.json --dry-run --allow-existing
+# After preparing the clean worktree described in the runbook:
+# aflt loop run examples/loops/self-improve.json --dry-run
 ```
 
 **Measure (E1):** suite pass/fail/skip + per-file duration, flake vs hard-fail (failures rerun once), best-effort coverage (`node --test --experimental-test-coverage` + path-based NDJSON reporter; unavailable → recorded, not a measure failure), sandboxed CLI smoke (read-only / `--dry-run` only), and dashboard `/api` contract checks (`/api/state`, `/api/loops`, …) with reliable server shutdown.
 
 **Score (E2):** reads measure JSON + repo files against human-owned [`eval/RUBRIC.md`](eval/RUBRIC.md) (weights sum to 100 → overall 0–100). Qualitative grading is opt-in (`--qualitative`) and always skipped under `AGENTFLEET_TEST` / `AFLT_EVAL_SKIP_QUALITATIVE` — default path never calls engines. `aflt eval gate` exits non-zero if protected paths (`eval/RUBRIC.md`, `scripts/eval/score.js`, `scripts/eval/rubric.js`) change; improvement loops must fail this gate.
 
-**Improve (E3):** [`examples/loops/self-improve.json`](examples/loops/self-improve.json) runs measure → score + baseline → `plan-next` (one highest-value small fix with tests; must not touch the rubric/scorer) → build → remasure/score → `aflt eval gate --improve`. Stops after max rounds (default 3) or when `aflt eval plateau` reports a non-improving score. Autonomous profile: `plannedPhaseGate: "none"` and `allow.commit/merge/push: false` (set allow flags + phase `onPass` to opt into commit/merge). Reuses existing loop notify + memory timeline/status notes. Helpers: `scripts/eval/improve.js`. Generated `eval/results/`, `eval/history.jsonl`, and `eval/improve-baseline.json` are gitignored.
+**Improve (E3):** [`examples/loops/self-improve.json`](examples/loops/self-improve.json) runs preflight → measure → score + baseline → `plan-next` (one highest-value small fix with tests; must not touch the rubric/scorer) → build → remeasure/score → `aflt eval gate --improve`. Stops after max rounds (default 3) or when `aflt eval plateau` reports a non-improving score. The current definition uses a separate clean worktree, ordered engine failover, protected paths, cheap-first verification tiers, and `needs_human` escalation. `plannedPhaseGate: "none"` permits autonomous phases; **`allow.commit: true`** permits local commits on passing improve-gate phases with `commitGate.mode: "observe"` stamps. Merge and push stay disabled. Inspect the definition and follow [the runbook](docs/self-improve-runbook.md) before running it. Generated `eval/results/`, `eval/history.jsonl`, and `eval/improve-baseline.json` are gitignored.
 
 ## Loop runner (milestones 1–4)
 
 `aflt` can drive long-running agent work itself (plan → develop → eval → revise → next phase) without a bot waking it. Each phase hands off to a Cursor / Copilot / OpenCode session via the existing engines, with an explicit eval and exit criteria. A phase does not pass when the agent exits non-zero or times out, even if the eval is already green. Progress is recorded to aflt-memory when configured and reported through opt-in notify webhooks (`loop.*` events) so bots can wake — but the loop never needs a bot to continue.
 
-`force` defaults to **false** (no Cursor `--force` / Copilot `--allow-all-tools`) unless the definition sets `force: true` or you pass `aflt loop run --force`. `loop run` refuses a working folder that is not a clean empty git repo, or that contains the aflt checkout or the definition, unless `--allow-existing`. A definition can opt into `"workdir": { "mode": "worktree", "base": "origin/main", "path": "~/tmp/aflt-self" }` to accept a clean non-empty git worktree that is not the running aflt checkout (`aflt loop run … --create-worktree` runs `git worktree add` for a missing `path`). A definition can also set `"protected": { "paths": ["scripts/eval/**"] }` so a phase whose diff against its base commit touches those globs fails immediately (no fix attempts), which stops a worker from editing its own eval harness. `--dry-run` prints the resolved cwd, permission mode (`force` / `restricted` / `mixed`), and model. Model resolution: phase `model`, else definition `model`, else `COPILOT_MODEL` for Copilot, else `config.json` `defaultModel` (alias `model`).
+`force` defaults to **false** (no Cursor `--force` / Copilot `--allow-all-tools`) unless the definition sets `force: true` or you pass `aflt loop run --force`. By default, `loop run` requires a clean empty git repo outside the running aflt checkout and the definition. Project-local definitions can use `"workdir": { "mode": "project" }` to accept their own clean non-empty project tree; `--allow-existing` explicitly bypasses the default guard. A definition can opt into `"workdir": { "mode": "worktree", "base": "origin/main", "path": "~/tmp/aflt-self" }` to accept a clean non-empty git worktree that is not the running aflt checkout (`aflt loop run … --create-worktree` runs `git worktree add` for a missing `path`). A definition can also set `"protected": { "paths": ["scripts/eval/**"] }` so a phase whose diff against its base commit touches those globs fails immediately (no fix attempts), which stops a worker from editing its own eval harness. `--dry-run` prints the resolved cwd, permission mode (`force` / `restricted` / `mixed`), and model. Model resolution: phase `model`, else definition `model`, else `COPILOT_MODEL` for Copilot, else `config.json` `defaultModel` (alias `model`).
 
 New project: `aflt init <name> [--guidance FILE]` (briefs in [`examples/guidance/`](examples/guidance/)) then `aflt loop init` drafts `.agentfleet/loop.json` from `SPEC.md` / `AGENTS.md` and checks it (see [tutorial 14](docs/tutorial/14-new-project.md)). Eval-contract loops: `eval.coverage` on the eval milestone; when a `live-eval` phase is present it runs right after the eval milestone and `gate: "approve"` goes on the phase after it (`protected.fromPhase`, optional `budget.maxTokens`). Use `aflt init <name> --dir . --existing` in an existing repo; `aflt init --isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning (unset it afterward for auto-space). With `AGENTFLEET_HOME` unset, `loop run` / `start` / `status` / `resume` / `approve` apply the project space from `.agentfleet.json`; `loop pause` / `stop` need `--space`. An `"approve"` gate reports cost so far (Copilot credits/$; Cursor: cost unknown). Unattended: `loop start` + `dashboard --serve` or tmux — not `nohup`. `improveModel` sets the model of plan-next improve rounds (they do not inherit the planner's model). Starting a loop snapshots prompt files and outside check scripts into `loops/<name>/`.
 
@@ -518,7 +538,7 @@ aflt loop pause <name>
 aflt loop status [name] [--json]            # --json includes elapsedMs, budget, usage, pipeline.evalScore
 aflt making-of <name>                       # every AI call, commit, diff and artifact (HTML page)
 aflt loop stop <name>
-aflt loop resume <name>                     # run in this process
+aflt loop resume <name>                     # launch saved-state runner; wait in this terminal
 aflt loop approve <name>                    # release gate: "approve"
 
 # Portable Copilot-friendly example (empty git repo cwd; set AGENTFLEET_ENGINE=copilot once)
@@ -533,7 +553,7 @@ aflt loop approve <name>                    # release gate: "approve"
 # See docs/cli-quickstart-loops.md, examples/loops/hello-aflt/README.md and docs/copilot-live-test.md
 
 # Unattended host (scheduler + activity UI + Loops view)
-aflt dashboard --serve
+aflt --space <project-space> dashboard --serve
 aflt service install --port 8787            # macOS LaunchAgent (KeepAlive)
 aflt service status
 aflt service uninstall
@@ -547,8 +567,8 @@ AFLT_SPACE=lab aflt doctor
 aflt space remove lab --force
 ```
 
-- **Definition (JSON):** `name`, `project`, `cwd`, `engine` (optional; omit to follow `AGENTFLEET_ENGINE` / config), optional ordered failover `engines` (primary precedence: phase `engine` > `engine` > `AGENTFLEET_ENGINE` > `engines[0]` > config > cursor; on `cli_missing`/`auth_required`/`usage_limit`/`rate_limit`/`model_unavailable` a phase reruns the same attempt on the next installed engine with session `<session>-<engine>`, never on an eval failure; notify/history `loop.engine.failover`), `allow` (`commit`/`merge`/`push`, default false), `budget` (`maxRuns`/`maxHours`/`maxPhases`), optional `goal`, `acceptance` (or `acceptanceCriteria`), `acceptanceEval`, `plannedPhaseGate` (`approve`|`none`, default `approve` for phases inserted by plan-next), `phases[]` with `id`, optional `type` (`run`|`plan-next`|`script`), `engine`, `session`, `prompt` or `promptFile`, `eval` (`command` string or argv array, `passRegex` and/or `exitCode`), `maxFixAttempts` (default 3), `onPass` (`none`|`commit`|`merge`|`push`), optional `gate: "approve"`. Relative `promptFile` / companion scripts resolve against the definition directory. UI-saved files: `$AGENTFLEET_HOME/loops/definitions/<name>.json` (or `config.json` `loop.definitionsDir` / `loopsDir`). Examples: `examples/loops/hello-eval.json`, `examples/loops/plan-next.json`, `examples/loops/self-improve.json`, `examples/loops/hello-aflt/`, `examples/loops/hello-aflt-scratch/`.
-- **Script phases:** `type: "script"` makes the phase's `eval.command` the whole step — no AI call, no prompt or session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. hello-aflt `seed-docs` and hello-aflt-seeded `m0` use this.
+- **Definition (JSON):** `name`, `project`, `cwd`, `engine` (optional; omit to follow `AGENTFLEET_ENGINE` / config), optional ordered failover `engines` (primary precedence: phase `engine` > `engine` > `AGENTFLEET_ENGINE` > `engines[0]` > config > cursor; on `cli_missing`/`auth_required`/`usage_limit`/`rate_limit`/`model_unavailable` a phase reruns the same attempt on the next installed engine with session `<session>-<engine>`, never on an eval failure; notify/history `loop.engine.failover`), `allow` (`commit`/`merge`/`push`, default false), `budget` (`maxRuns`/`maxHours`/`maxPhases`/`maxTokens`; tokens enforced only when recorded), optional `goal`, `acceptance` (or `acceptanceCriteria`), `acceptanceEval`, `plannedPhaseGate` (`approve`|`none`, default `approve` for phases inserted by plan-next), `phases[]` with `id`, optional `type` (`run`|`plan-next`|`script`), `engine`, `session`, `prompt` or `promptFile`, `eval` (`command` string or argv array, `passRegex` and/or `exitCode`), `maxFixAttempts` (default 3), `onPass` (`none`|`commit`|`merge`|`push`), optional `gate: "approve"`. Relative `promptFile` / companion scripts resolve against the definition directory. UI-saved files: `$AGENTFLEET_HOME/loops/definitions/<name>.json` (or `config.json` `loop.definitionsDir` / `loopsDir`). Examples: `examples/loops/hello-eval.json`, `examples/loops/plan-next.json`, `examples/loops/self-improve.json`, `examples/loops/hello-aflt/`, `examples/loops/hello-aflt-seeded/`.
+- **Script phases:** `type: "script"` makes the phase's `eval.command` the whole step — no worker AI call, no prompt or session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. The command itself can still incur live backend costs. hello-aflt `seed-docs` and hello-aflt-seeded `m0` use this.
 - **hello-aflt:** [`examples/loops/hello-aflt/`](examples/loops/hello-aflt/) is the default from-scratch tile-dungeon loop (`seed-docs` → agent M0 → M1–M5a → ≤3 improve rounds; `plannedPhaseGate: "none"`). Loop, prompts, and checks live in the project (`.agentfleet/`); `install.sh` copies the seed. Improve rounds use `node .agentfleet/checks/improve-gate.cjs` (HEAD vs working tree). Continue-only: `hello-aflt-improve.json`. Non-default [`hello-aflt-seeded`](examples/loops/hello-aflt-seeded/) copies M0 with `seed-m0.js`. Work-Mac walkthrough: [docs/copilot-live-test.md](docs/copilot-live-test.md).
 - **`--fresh`:** without it, a completed loop returns `loop already completed` and does no work. With `--fresh`, start a new state (0 of N) in the **same** fleethome (prefer over a new space so the default Loops view still shows the run). Fresh runs mint new planner / loop-root sessions.
 - **Semantics:** run phase prompt → run eval → on fail send failing output back to the same session as a fix prompt (up to `maxFixAttempts`) → mark phase passed/failed. With `gate: "approve"`, the runner pauses (`status=waiting`) before the phase work until `aflt loop approve` or the dashboard/API. Prompts are argv data (no shell interpolation). Phase `eval` may set `minOverall` / `minTiers` / `noRegress`, `coverage` (≥3 cases per tier by default, `minUpdateChains` for update tiers), and script phases `infraRetries`.
@@ -737,8 +757,10 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`) |
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` → `Bearer <key>`) |
 | `AFLT_LOOP_HEARTBEAT_SECONDS` | Opt-in `loop.heartbeat` interval (else `config.json` `loop.heartbeatSeconds`; default off) |
+| `AFLT_LOOP_IDLE_TIMEOUT_SEC` | Loop engine idle timeout when phase/definition `idleTimeoutSec` is unset (default 1200 seconds; `0` disables) |
 | `AGENTFLEET_CURSOR_BIN` | Override `cursor-agent` |
 | `AGENTFLEET_COPILOT_BIN` | Override `copilot` |
+| `AGENTFLEET_COPILOT_FALLBACK_MODEL` | Retry unavailable unpinned account-default model (default `auto`; empty or `none` disables) |
 | `AGENTFLEET_OPENCODE_BIN` | Override `opencode` |
 | `AGENTFLEET_OPENCODE_HOME` | OpenCode data dir (default `~/.local/share/opencode`) |
 | `COPILOT_MODEL` | Model for Copilot loop phases when the phase / definition set none (before `config.json` `defaultModel`) |
@@ -765,13 +787,14 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 
 | Command | Purpose |
 |---------|---------|
+| `aflt init` | Create/onboard a project with git, a space, SPEC/AGENTS, and optional eval guidance |
 | `aflt new` | Create + register + interactive launch |
 | `aflt add` | Register existing chat / Copilot UUID |
 | `aflt import` / `aflt import-file` | Discover local sessions / merge backup |
 | `aflt ls` / `aflt sync` | List sessions / persist Herdr evidence |
 | `aflt timeline` | Read-only project session tree |
 | `aflt projects` | Read-only project↔repo mappings + validation |
-| `aflt dashboard` | Live local activity UI (`--serve`) or SVG/HTML snapshot (read-only; ≠ memory dashboard) |
+| `aflt dashboard` | Live activity UI + active-loop scheduler (`--serve`) or SVG/HTML snapshot (≠ memory dashboard) |
 | `aflt making-of` | Every AI call, commit, diff and artifact of a loop run (HTML; `--serve`, `--with-files`, `--json`) |
 | `aflt turns backfill` | Import interactive turns into `runs/<id>/turns.jsonl` |
 | `aflt memory` | Opt-in project-memory repo (init / sync / dashboard / config / doc / status; sync/config `--commit`/`--push`) |
@@ -801,6 +824,7 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `aflt doctor` | Read-only environment checks (includes notify status; never prints the key) |
 | `aflt notify test` | Send a sample notify webhook event |
 | `aflt loop` | Multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh\|--force\|--allow-existing]` / `start` / `pause` / `status` / `stop` / `resume` / `approve`) |
+| `aflt loop init` | Draft and validate project-local loop/prompts from SPEC/AGENTS and human guidance |
 | `aflt service` | macOS LaunchAgent for the dashboard (`install` / `uninstall` / `status`) |
 | `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove`) |
 | `aflt eval measure` | Hermetic self-measurement → `eval/results/<timestamp>.json` |
@@ -808,6 +832,7 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `aflt eval report` | Latest score + trend from history (`--json`) |
 | `aflt eval gate` | RUBRIC GUARD; `--improve` adds suite green + score ≥ baseline |
 | `aflt eval plateau` | Improve-loop stop check (plateau / max rounds) |
+| `aflt eval tile-dungeon` | Live paired candidate/base trials with recorded scores and artifacts (`--dry-run` previews) |
 | `aflt help` | This usage text |
 
 Exit codes (global): `0` ok · `1` error · `2` wait timeout · `3` waiting · `75` critical registry write after run.
@@ -831,7 +856,6 @@ See `af --help` / `aflt help` for the authoritative flag list. `aflt <command> -
 - [docs/SETUP.md](docs/SETUP.md) — environment setup, Herdr, troubleshooting
 - [docs/PROJECT-REPO-METADATA.md](docs/PROJECT-REPO-METADATA.md) — project↔repo schema
 - [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md) — run the hello-aflt loop from the CLI, watch it, review it with `aflt making-of`
-- [docs/copilot-live-test.md](docs/copilot-live-test.md) — Copilot-only live test of hello-aflt (results template)
 - [docs/self-improve-runbook.md](docs/self-improve-runbook.md) / [docs/self-improving-loop-design.md](docs/self-improving-loop-design.md) — self-improving loop runbook and design
 - [examples/loops/](examples/loops/) — loop definitions (`hello-eval`, `plan-next`, `self-improve`, [`hello-aflt`](examples/loops/hello-aflt/README.md), [`hello-aflt-seeded`](examples/loops/hello-aflt-seeded/README.md))
 - [completions/af.bash](completions/af.bash) — bash completion
@@ -844,7 +868,7 @@ See `af --help` / `aflt help` for the authoritative flag list. `aflt <command> -
 npm test
 ```
 
-987 tests (Node test runner): 986 passing and 1 skipped in the hermetic suite (the skipped live `create-chat` smoke test only runs with a real `cursor-agent`). Coverage includes registry, engines, Herdr backends and the af sessions panel space picker, orchestration, messaging, MCP, docs and tutorial commands, project/timeline, project memory, live dashboard (local-time stamps, Stop state, loop credits), loops (active-time budget, script phases, verify tiers, commit gate, escalation, failover, hello-aflt and hello-aflt-seeded), making-of, usage, named spaces, eval, dry-run purity, interactive rm/stop pickers, and hermetic `AGENTFLEET_HOME` fixtures.
+The hermetic suite uses the Node test runner; the opt-in live `create-chat` smoke test requires a real `cursor-agent`. Coverage includes registry, engines, Herdr backends and the af sessions panel space picker, orchestration, messaging, MCP, docs and tutorial commands, project/timeline, project memory, live dashboard (local-time stamps, Stop state, loop credits), loops (active-time budget, script phases, verify tiers, commit gate, escalation, failover, hello-aflt and hello-aflt-seeded), making-of, usage, named spaces, eval, dry-run purity, interactive rm/stop pickers, and hermetic `AGENTFLEET_HOME` fixtures.
 
 ## Versioning and releases
 

@@ -15,6 +15,7 @@ empty folder that is **not** inside another git repo and does not sit next to
 similar projects; agents can search sibling folders when they get stuck.
 
 ```bash
+unset AGENTFLEET_HOME
 mkdir -p ~/aflt-projects && cd ~/aflt-projects      # or: cd "$(mktemp -d /tmp/aflt-new.XXXX)"
 ```
 
@@ -116,9 +117,16 @@ aflt loop run .agentfleet/loop.json --dry-run
 aflt loop start .agentfleet/loop.json           # or: aflt loop run … in this terminal
 ```
 
-The dashboard (`aflt dashboard --serve`, Loops → Saved definitions) shows the
+The dashboard (Loops → Saved definitions) shows the
 same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
+
+Serving does not auto-select the project's space. Use the name printed by init
+(default: the project name) and open the server's printed URL:
+
+```bash
+aflt --space tile-dungeon dashboard --serve
+```
 
 ## 5. The gate after live-eval (or M0)
 
@@ -142,6 +150,16 @@ Copilot records credits and dollars; Cursor records no cost, so you see
 line is in the history, the dashboard banner, and the `loop.gate.waiting`
 notify payload (`costSoFar`, `costKnown`, `credits`, `usd`, `activeHours`,
 `totalTokens`, `runsUsed`). Approve with `aflt loop approve <name>`.
+
+From outside the project folder, select the space explicitly:
+
+```bash
+aflt --space tile-dungeon loop status <loop-name> --json
+aflt --space tile-dungeon loop approve <loop-name>
+```
+
+The loop name is the definition's `"name"`. Approval continues with the gated
+phase; M0 (or the eval/live-eval milestone) has already passed.
 
 ## 6. Isolation
 
@@ -171,5 +189,16 @@ outside the project, with its folder) into `$AGENTFLEET_HOME/loops/<name>/`
 and resume reads the copies, so removing the checkout a loop came from does
 not break it. `aflt loop validate` warns about prompt files or check commands
 outside the project.
+
+## 7. Review the making-of
+
+Use the same explicit space selection to inspect recorded calls, phase commits,
+diffs, and evals after the loop finishes:
+
+```bash
+aflt --space tile-dungeon making-of <loop-name>
+```
+
+Or use the **Making of** button in that space's dashboard.
 
 Next: [09 — Loops](09-loops.md) for the full definition format.

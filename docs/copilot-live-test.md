@@ -375,7 +375,7 @@ Fill in after the run (paste into `$OUT/RESULTS.md` or a ticket):
 
 ## Issues / gaps observed
 
-- (See Known gaps — especially Copilot plan-next non-interactive write TODO)
+- (See Known gaps; record any actual planner/write failures with their logs)
 -
 ```
 
@@ -388,7 +388,12 @@ Fill in after the run (paste into `$OUT/RESULTS.md` or a ticket):
 3. **Fresh planner sessions** — `--fresh` / new runs mint new planner + loop-root sessions; do not expect title reuse of completed peers.
 4. **Long wall clock** — budget allows up to 8 hours; success is green phases + scores, not a short runtime.
 5. **No Cursor** — if `aflt doctor` warns about missing Cursor, that is expected on a Copilot-only Mac. A non-Cursor binary named `agent` is ignored (PR #8).
-6. **Copilot plan-next cannot yet write its plan file non-interactively** — the planner must write `$AGENTFLEET_HOME/loops/<name>/plan-next.json`, which sits outside the game `-C` cwd. Headless Copilot still has no reliable non-interactive path to that file (follow-up TODO from PR #8). Expect retries, manual intervention, or Cursor for plan-next until that lands. Do not treat a stuck/missing `plan-next.json` as a docs or harness bug in the write-up.
+
+**Planner write grant fixed:** Copilot plan-next now receives an add-dir for the
+loop state directory and a scoped write grant for exactly
+`$AGENTFLEET_HOME/loops/<name>/plan-next.json`. The earlier missing-grant TODO is
+not an open limitation; report an actual missing/stuck plan file as a failure
+to investigate, rather than assuming manual intervention or Cursor is required.
 
 Fixed by PR #8 (do **not** re-list as open gaps): agent non-zero/timeout no longer passes a green eval; fresh homes get `results/` / `plans/` before `--add-dir`; loop `model` / `COPILOT_MODEL` / `defaultModel` + unavailable-model → `auto` fallback; `force` defaults off; cwd guard + `--allow-existing`; `--dry-run` prints cwd / permissions / model.
 

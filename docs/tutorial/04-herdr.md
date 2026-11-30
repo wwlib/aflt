@@ -50,6 +50,15 @@ aflt setup --apply --herdr
 
 `aflt herdr-templates` installs only Cursor/Copilot/OpenCode Herdr templates into `~/.config/herdr-core/templates`. Documentarian / orchestrator / DOC-AGENT templates stay in the package for aflt itself.
 
+After updating a checkout-backed panel, its symlink may already point to the new files while the app still has the old panel loaded. Reload the layout to activate the space picker without interrupting terminals:
+
+```bash
+herdr-app do layout.switch --name main
+herdr-app do layout.switch --name af
+```
+
+Then click **default ▾** in the **af sessions** header and choose your test space. The install preview may refuse to replace a valid link to another checkout; inspect `aflt herdr-app status` before using `--force`. A named fleet does not isolate mod/layout installation from the shared Herdr app.
+
 Full environment recipe (PATH, hc version, reboot recovery): [docs/SETUP.md](../SETUP.md). Panel behavior and watch-outs: [herdr/mods/af-sessions/RECIPE.md](../../herdr/mods/af-sessions/RECIPE.md).
 
 ## Registry relationship

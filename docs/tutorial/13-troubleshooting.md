@@ -51,12 +51,25 @@ aflt stop --all-children <master> --json
 Prefer file-backed prompts over embedding large text in double-quoted shell strings (quoting, history, and secret leakage):
 
 ```bash
-aflt --space tutorial run "task" --prompt "$(cat ./prompts/task.txt)" --mode ask --timeout 180
+aflt --space tutorial run "task" --engine cursor --prompt "$(cat ./prompts/task.txt)" --mode ask --timeout 180
 ```
 
-### Never run subcommand `--help`
+### Subcommand help is safe
 
-Use `aflt help` or `aflt` with no args. `aflt <command> --help` is **not** a dedicated help path — some commands print a short usage error; others (`ls`, `sync`, `import`, `doctor`, `setup`, `version`, …) may **run the command**.
+Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--help` / `-h` prints help and exits `0` without creating sessions, writing files, or launching engines. Some commands show only a short usage summary.
+
+### Dashboard shows the wrong space
+
+Unlike selected loop commands, dashboard serving does not auto-select the
+project's space. Keep `AGENTFLEET_HOME` unset, select the space explicitly, and
+open the printed URL (a separate default dashboard may still be on 8787):
+
+```bash
+unset AGENTFLEET_HOME
+aflt --space tutorial dashboard --serve
+```
+
+For `loop stop` and `loop pause`, also pass `--space <name>` or set `AFLT_SPACE`.
 
 ### Never print secrets
 
@@ -101,4 +114,5 @@ When finished with the whole tutorial, remove the throwaway space only after con
 
 ```bash
 aflt space remove tutorial --force
+unset AFLT_SPACE
 ```
