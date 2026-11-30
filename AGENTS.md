@@ -23,7 +23,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-11-24)
 
-- **`aflt making-of <loop> [--out file.html] [--data file.json] [--serve [--port 8797]] [--build-url URL] [--build-label TEXT] [--seed PATH[,PATH]] [--repo DIR] [--no-diffs] [--with-files] [--json]`** — self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $ as recorded), every commit in the loop's repo with phase, files and diff, seed files, files per phase, eval outputs. Default output `$AGENTFLEET_HOME/loops/<loop>/making-of.html`; `aflt dashboard --serve` also serves `/making-of/<loop>` (Loops tab **Making of** button).
+- **`aflt making-of <loop> [--out file.html] [--data file.json] [--serve [--port 8797]] [--build-url URL] [--build-label TEXT] [--seed PATH[,PATH]] [--repo DIR] [--no-diffs] [--with-files] [--json]`** — self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $ as recorded), every commit in the loop's repo with phase, files and diff, seed files, files per phase, eval outputs. Commits are limited to the loop's `baseSha..HEAD` plus 20 earlier ones. AI workers that a `script` phase starts with `aflt spawn` are included: the runner sets `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT`, and spawn tags the session `loop-worker`. Default output `$AGENTFLEET_HOME/loops/<loop>/making-of.html`; `aflt dashboard --serve` also serves `/making-of/<loop>` (Loops tab **Making of** button).
 - **Recording** — after each loop phase: `runs/<session>/engine/` (archived Copilot `events.jsonl`, Cursor `stream-json` events + agent transcript), `runs/<session>/calls.jsonl` (one normalized line per model call), `runs/<session>/session-context.json`. Loop phases run Cursor with `--output-format stream-json`.
 - **Usage** — `usage-summary.json` counts a headless run once (`dedupedTurns`); Copilot usage adds `credits` / `usd` / `costBasis` from `copilotUsage.totalNanoAiu` (1e9 nano-AIU = 1 credit = $0.01). `cost` stays provider-reported only; nothing is estimated from tokens.
 - **`type: "script"` phases** — `eval.command` is the step; no prompt, session, fix attempts or `maxRuns`. hello-aflt `seed-docs` and hello-aflt-seeded `m0` use it.
@@ -189,6 +189,29 @@ aflt stop <worker-id>                     # or: aflt stop --all-children <master
 `aflt spawn` **blocks** until a headless worker finishes unless you pass **`--detach`**. Prefer `--detach` over shell `&` (backgrounded wrappers can die while the engine keeps running). Prompts must be **self-contained**: exact paths, acceptance criteria, and what not to touch. Workers do not share the master's context.
 
 If you *are* the master (launched via `aflt master`), your env already has `AGENTFLEET_ID`, `AGENTFLEET_PLAN`, `AGENTFLEET_RESULT`, `AGENTFLEET_ROLE=master`. Re-read `$AGENTFLEET_PLAN` and run `aflt children --json` on restart. Write the plan only at `$AGENTFLEET_PLAN` and the final summary at `$AGENTFLEET_RESULT`. Do not edit project files yourself.
+
+### 4. Design a loop before writing a controller
+
+Map every need to an aflt feature first. Write controller code only for a need no row covers.
+
+| Need | aflt feature |
+|---|---|
+| An AI makes a change and a check judges it | `run` phase: `prompt`/`promptFile` + `eval.command` |
+| Retry until the check passes | `maxFixAttempts` (eval output becomes the fix prompt) |
+| Rounds whose brief depends on the last result | `type: "plan-next"`: the planner writes the next phases with inline prompts, or `{ "done": true }` |
+| The AI must not change the judge | `protected.paths` with `"source": "base"`, `workdir.mode: "worktree"` |
+| Cheap check before an expensive one | `verify.tier1.command` (runs after a passing eval) |
+| Time, run and phase limits | `budget.maxRuns` / `maxHours` / `maxPhases` |
+| Stop for a human after repeated failures | `escalation.afterFailedRounds` |
+| Human approval | phase `gate: "approve"`, `plannedPhaseGate` |
+| Engine outage | ordered `engines` failover |
+| Command-only setup | `type: "script"` |
+
+Rules:
+
+- Do not start AI work (`aflt spawn`, `aflt run`, an engine CLI) from a `script` phase when the table covers the need. The runner cannot retry, fail over, time out, gate or budget work it did not start.
+- Gaps today: a round that should be rolled back and skipped instead of retried, a judge outside the loop's `cwd`, and round-count stop rules ([design note](docs/self-improving-loop-design.md#script-phase-workers-in-the-making-of)). If you work around one with a script controller, name the gap in your status note or the loop's README, and set `AFLT_LOOP_WORKER_OK=<gap>` for the `aflt spawn` calls. Without it, each spawn from a loop phase prints a warning to stderr. Either way the runner records a `loop.worker.spawned` history event, the making-of shows the reason, and the worker is tracked (`loop-worker`), but aflt only sees the script's exit code.
+- Before running, check `aflt loop run <file> --dry-run`: script phases show `engine=null session=null … permission=no-agent`. If every phase shows that, aflt is running no AI work itself.
 
 ---
 
@@ -903,6 +926,8 @@ Set by the caller or the environment:
 | `AFLT_MEMORY_REPO` | Override project-memory repo path (else `config.json` `memoryRepo` from `aflt memory init`). Also injected on launch when `agentDocs` is enabled. |
 | `AFLT_DOCS_PROCESS` / `AFLT_AGENT_DOCS` / `AFLT_AGENTS_MD` / `AFLT_MEMORY_PROJECT` | Set on launch/resume when `agentDocs` is enabled (paths to process doc, project AGENT-DOCS.md, AGENTS.md, memory project folder). |
 | `AFLT_MEMORY_MISSING` | `1` when `agentDocs` is enabled but no memory repo is configured |
+| `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT` | Set by the loop runner for phase commands; `aflt spawn` under them tags the worker `loop-worker` and warns on stderr |
+| `AFLT_LOOP_WORKER_OK` | Reason a loop phase starts AI workers; replaces the warning with a one-line note and is stored on the worker and in `loop.worker.spawned` history |
 | `AFLT_NOTIFY_URL` | Opt-in webhook URL for run/turn notify (else `config.json` `notify.url`). Off unless set. |
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`); sent as auth header |
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` with `Bearer <key>`) |

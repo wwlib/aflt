@@ -12,11 +12,14 @@ Screenshots: [dashboard-graph.png](../images/dashboard-graph.png), [dashboard-hi
 ## Serve
 
 ```bash
+unset AGENTFLEET_HOME
 aflt --space tutorial dashboard --serve
 # defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
 ```
 
 Named spaces get a unique dashboard port (8788+) in their `config.json` when created, skipping ports another space records and ports already in use (for example a dashboard started with `--port`; `dashboard --serve` notes its port in `dashboard-serve.json`). Default / no-space behavior stays **8787** and LaunchAgent label `dev.aflt.dashboard`.
+
+Serving does **not** read the project's `.agentfleet.json` space automatically. Pass `--space <name>` or set `AFLT_SPACE`, even when you are inside that project's folder. Open the URL printed by the server; port 8787 may still show a separate default fleet.
 
 ```bash
 aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1
@@ -24,7 +27,9 @@ aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1
 
 Binding beyond loopback (LAN) is possible with `--host`, but write/action endpoints stay loopback-only with an action token. Prefer `127.0.0.1` while learning.
 
-`--capture-completions` opts into writing Copilot Task Complete events as memory status notes. Default serving is read-only for registry/Herdr (interactive turns may still append under `runs/<id>/turns.jsonl`).
+`--capture-completions` opts into writing Copilot Task Complete events as memory status notes. Activity collection does not change session lifecycle or Herdr, but may append local turns under `runs/<id>/turns.jsonl`.
+
+The server also starts a **loop scheduler**: registered active loops in the selected fleet can launch workers, update state, and write configured loop memory notes. Serving is therefore not always passive. A snapshot starts no scheduler.
 
 Blocks until SIGINT/SIGTERM.
 

@@ -431,6 +431,67 @@ cat "${stubDir}/stream.jsonl"
     assert.match(bad.stdout, /no loop state/);
   });
 
+  it('collectCommits lists the loop commits plus limited pre-loop history', () => {
+    git(repo, ['init', '-q']);
+    const commit = (msg) => {
+      fs.writeFileSync(path.join(repo, 'f.txt'), `${msg}\n`);
+      git(repo, ['add', '.']);
+      git(repo, ['commit', '-q', '-m', msg]);
+      return git(repo, ['rev-parse', 'HEAD']).trim();
+    };
+    for (let i = 1; i <= 5; i++) commit(`old ${i}`);
+    const base = commit('base');
+    commit('loop 1');
+    commit('loop 2');
+    const mo = require('../lib/making-of');
+    const subjects = (r) => r.commits.map((c) => c.subject);
+
+    const scoped = mo.collectCommits(repo, [], { baseSha: base, maxPreLoopCommits: 2, withDiffs: false });
+    assert.deepEqual(subjects(scoped), ['old 4', 'old 5', 'base', 'loop 1', 'loop 2']);
+    assert.equal(scoped.omittedCommits, 3);
+
+    const capped = mo.collectCommits(repo, [], { maxCommits: 4, withDiffs: false });
+    assert.deepEqual(subjects(capped), ['old 5', 'base', 'loop 1', 'loop 2']);
+    assert.equal(capped.omittedCommits, 4);
+
+    const small = mo.collectCommits(repo, [], { baseSha: base, withDiffs: false });
+    assert.equal(small.commits.length, 8);
+    assert.equal(small.omittedCommits, 0);
+  });
+
+  it('includes AI workers a script phase spawned, for this loop run only', () => {
+    seedLoop();
+    const statePath = path.join(home, 'loops', 'demo', 'state.json');
+    const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    st.loopRootSessionId = 'loop-demo-root01';
+    fs.writeFileSync(statePath, JSON.stringify(st));
+    const loop = require('../lib/loop');
+    const tagged = loop.loopWorkerFromEnv(loop.loopWorkerEnv({}, st, 'm0'));
+    assert.deepEqual(tagged, { loop: 'demo', phase: 'm0', root: 'loop-demo-root01' });
+    assert.equal(loop.loopWorkerFromEnv({ AFLT_LOOP: 'demo' }), null);
+    const registry = require('../lib/registry');
+    const addWorker = (title, loopWorker) => {
+      const w = registry.add({ title, chatId: `chat-${title}`, cwd: repo, engine: 'copilot', role: 'worker', parent: 'someone' });
+      registry.update(w.id, { loopWorker });
+      const dir = path.join(home, 'runs', w.id);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(path.join(FIX, 'copilot-turns.jsonl'), path.join(dir, 'turns.jsonl'));
+      return w.id;
+    };
+    const mine = addWorker('round-worker', { ...tagged, reason: 'judge outside cwd' });
+    const old = addWorker('old-run-worker', { ...tagged, root: 'loop-demo-older' });
+    const data = require('../lib/making-of').collectLoop('demo');
+    const worker = data.phases.find((p) => p.sessionId === mine);
+    assert.ok(worker, 'worker listed');
+    assert.equal(worker.phase, 'm0');
+    assert.equal(worker.type, 'worker');
+    assert.equal(worker.workerReason, 'judge outside cwd');
+    assert.equal(worker.totals.calls, 7);
+    assert.ok(!data.phases.some((p) => p.sessionId === old), 'a previous run of the loop is excluded');
+    assert.ok(data.phases.some((p) => p.phase === 'm0' && p.type === 'script'), 'script step still listed');
+    assert.equal(data.calls.filter((c) => c.sessionId === mine).length, 7);
+  });
+
   it('--with-files exports every commit diff and artifact for static hosting', () => {
     seedLoop();
     const out = path.join(home, 'hub', 'demo.html');

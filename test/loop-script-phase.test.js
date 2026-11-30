@@ -75,7 +75,7 @@ describe('script phases (no AI call)', () => {
         allow: { commit: false, merge: false, push: false },
         budget: { maxRuns: 5, maxHours: 1 },
         phases: [
-          { id: 'seed', type: 'script', eval: { command: ['sh', '-c', 'echo seeded > SEED.txt'], exitCode: 0 } },
+          { id: 'seed', type: 'script', eval: { command: ['sh', '-c', 'echo seeded > SEED.txt; echo "$AFLT_LOOP/$AFLT_LOOP_PHASE" > LOOPENV.txt'], exitCode: 0 } },
           { id: 'build', prompt: 'Build on the seed', eval: { command: ['test', '-f', 'SEED.txt'], exitCode: 0 }, maxFixAttempts: 0 },
         ],
       };
@@ -96,6 +96,8 @@ describe('script phases (no AI call)', () => {
       assert.deepEqual(sessions, ['build'], 'no session for the script phase');
       assert.deepEqual(prompts, ['build'], 'no agent call for the script phase');
       assert.equal(fs.readFileSync(path.join(cwd, 'SEED.txt'), 'utf8'), 'seeded\n');
+      // aflt spawn inside a script phase tags its worker with this loop and phase.
+      assert.equal(fs.readFileSync(path.join(cwd, 'LOOPENV.txt'), 'utf8'), 'script-demo/seed\n');
       const state = loop.loadState('script-demo');
       assert.equal(state.phases.seed.status, 'passed');
       assert.equal(state.phases.seed.sessionId == null, true);
@@ -127,6 +129,77 @@ describe('script phases (no AI call)', () => {
       }
       fs.rmSync(home, { recursive: true, force: true });
       fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('aflt spawn inside a script phase warns and is recorded in loop history', async () => {
+    clearMods();
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-script-home-'));
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'af-script-cwd-'));
+    const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-script-stub-'));
+    const stub = path.join(stubDir, 'cursor-agent');
+    fs.writeFileSync(
+      stub,
+      `#!/usr/bin/env bash
+if [[ "\${1:-}" == "create-chat" ]]; then
+  node -e 'process.stdout.write(require("crypto").randomUUID()+"\\n")'
+  exit 0
+fi
+echo done
+`,
+      { mode: 0o755 }
+    );
+    const prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME };
+    process.env.HOME = home;
+    process.env.AGENTFLEET_HOME = home;
+    try {
+      git(cwd, ['init', '-q']);
+      const registry = require('../lib/registry');
+      registry.add({ title: 'ctl', chatId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', cwd, engine: 'cursor', status: 'active' });
+      const afJs = path.join(__dirname, '..', 'bin', 'af.js');
+      const spawnCmd = (title) => `"${process.execPath}" "${afJs}" spawn --parent ctl --prompt hi --title ${title}`;
+      const def = {
+        name: 'worker-demo',
+        cwd,
+        engine: 'cursor',
+        allow: { commit: false, merge: false, push: false },
+        budget: { maxRuns: 5, maxHours: 1 },
+        phases: [
+          { id: 'round-1', type: 'script', eval: { command: ['sh', '-c', spawnCmd('w1')], exitCode: 0 } },
+          { id: 'round-2', type: 'script', eval: { command: ['sh', '-c', `AFLT_LOOP_WORKER_OK="judge outside cwd" ${spawnCmd('w2')}`], exitCode: 0 } },
+        ],
+      };
+      const file = path.join(cwd, 'worker-demo.json');
+      fs.writeFileSync(file, JSON.stringify(def));
+      const loop = require('../lib/loop');
+      const result = await loop.runFromFile(file, {
+        env: { ...process.env, AGENTFLEET_CURSOR_BIN: stub },
+        ensureSession: async () => {
+          throw new Error('must not create a session');
+        },
+      });
+      assert.equal(result.ok, true, result.error);
+      const state = loop.loadState('worker-demo');
+      assert.match(state.phases['round-1'].lastEval.stderr, /warning: script phase "round-1" of loop "worker-demo" started AI worker/);
+      assert.match(state.phases['round-1'].lastEval.stderr, /AFLT_LOOP_WORKER_OK=<reason>/);
+      assert.doesNotMatch(state.phases['round-2'].lastEval.stderr, /warning/);
+      assert.match(state.phases['round-2'].lastEval.stderr, /reason: judge outside cwd/);
+      const events = state.history.filter((h) => h.event === 'loop.worker.spawned');
+      assert.deepEqual(events.map((e) => e.phaseId), ['round-1', 'round-2']);
+      assert.equal(events[1].reason, 'judge outside cwd');
+      clearMods();
+      const w2 = require('../lib/registry').find('w2');
+      assert.equal(w2.loopWorker.reason, 'judge outside cwd');
+      assert.deepEqual(state.phases['round-2'].workers, [w2.id]);
+    } finally {
+      clearMods();
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(cwd, { recursive: true, force: true });
+      fs.rmSync(stubDir, { recursive: true, force: true });
     }
   });
 

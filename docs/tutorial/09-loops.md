@@ -19,7 +19,7 @@ aflt --space tutorial loop start <file.json> [--json]    # register active for d
 aflt --space tutorial loop pause <name> [--json]
 aflt --space tutorial loop status [name] [--json]
 aflt --space tutorial loop stop <name> [--json]
-aflt --space tutorial loop resume <name> [--json]        # runs in this process from saved state
+aflt --space tutorial loop resume <name> [--json]        # launches runner from saved state; waits in this terminal
 aflt --space tutorial loop approve <name> [--json]       # release gate: "approve"
 aflt --space tutorial making-of <name> [--out file.html] [--serve] [--with-files] [--json]
 ```
@@ -41,8 +41,10 @@ enforcement is skipped when usage is unknown.
 
 **Project space:** when `AGENTFLEET_HOME` is unset, `loop run`, `start`,
 `status`, `resume`, and `approve` read the `space` from `.agentfleet.json` (from
-project cwd or the definition path on run/start). `loop pause` and `loop stop`
-do not — pass `--space <name>` if state is not under the default home.
+project cwd or the definition path on run/start), unless a space is already
+selected by `--space` or `AFLT_SPACE`. `loop pause`, `loop stop`, `dashboard`,
+and `making-of` do not auto-select it — pass `--space <name>` if state is not
+under the default home.
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 
@@ -118,11 +120,11 @@ Draft policy (`aflt loop init` / `templates/loop-guide.md` §9): when the eval m
 - Planned improve rounds whose `eval.command` climbs out of the project (`../x.js`, or a missing absolute path elsewhere) are rejected and sent back to the planner.
 - `"workdir": { "mode": "project" }` — run in the project's own clean git repo even though it is not empty and holds the definition (what `aflt loop init` sets). Refuses a dirty tree and the aflt checkout.
 - `type: "plan-next"`: planner must write `$AGENTFLEET_HOME/loops/<name>/plan-next.json` as `{ "done": true }` or `{ "phases": [ … ] }`
-- `type: "script"`: no AI call — the phase's `eval.command` is the step (seed a scaffold, run a setup script). No prompt, no session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. hello-aflt's `seed-docs` and hello-aflt-seeded's `m0` use this; dry-run shows them as `engine=null session=null maxFix=0 … permission=no-agent`.
+- `type: "script"`: no worker AI call — the phase's `eval.command` is the step (seed a scaffold, run a setup script). The command itself can still call a live model/backend and incur costs. No prompt, no session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. hello-aflt's `seed-docs` and hello-aflt-seeded's `m0` use this; dry-run shows them as `engine=null session=null maxFix=0 … permission=no-agent`.
 - Newly planned phases get `gate: "approve"` unless the phase sets `gate` or the loop sets `plannedPhaseGate: "none"`
 - Cap growth with `budget.maxPhases`
 - `onPass` (`none`|`commit`|`merge`|`push`) only runs when loop-level `allow` flags permit (default all false)
-- Known gap: Copilot plan-next cannot yet write that plan file non-interactively (outside the game `-C` cwd); see [docs/copilot-live-test.md](../copilot-live-test.md) Known gaps.
+- Copilot plan-next receives a scoped write grant for exactly `plan-next.json` and an add-dir for the loop state directory. The earlier missing-write-grant limitation has been addressed; this does not grant arbitrary outside-project access.
 
 ## Eval contract (phase checks)
 

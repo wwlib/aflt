@@ -27,24 +27,26 @@ aflt --space tutorial new "pong-check" --cwd "$PWD" --dry-run
 # Register an existing chat id (no launch of a new chat)
 aflt --space tutorial add "my-chat" --chat <uuid> --cwd "$PWD"
 
-# List local engine chats to register (Cursor / Copilot / OpenCode)
+# List local engine chats to register (Cursor / Copilot)
 aflt --space tutorial import --engine cursor
 ```
 
 `aflt new` with `--dry-run` prints the planned register + launch command without mutating when dry-run paths apply (see USAGE). Prefer `--dry-run` while learning.
 
-Import scans engine homes (`~/.cursor/chats`, Copilot session-state, OpenCode). Default engine follows `AGENTFLEET_ENGINE` / config (builtin: cursor).
+Import currently scans Cursor chats (`~/.cursor/chats`) or Copilot session-state. Default engine follows `AGENTFLEET_ENGINE` / config (builtin: cursor). OpenCode discovery is not supported by `import`; register a known OpenCode session with `aflt add <title> --engine opencode --chat <ses_id>` and capture its turns with `aflt turns backfill --engine opencode`.
 
 ## Headless run
 
 ```bash
 # Read-only probe (Cursor --mode ask). Omit --force.
-aflt --space tutorial run "pong-check" \
+aflt --space tutorial run "pong-check" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \
   --mode ask --cwd "$PWD" --timeout 180 --dry-run --json
 ```
 
 Dry-run JSON includes `ok`, `dryRun: true`, `session`, and a `command` preview. Text dry-run prints a `cd "…" && …` line.
+
+For a Copilot-only machine, use `--engine copilot` and omit `--mode`; that flag is Cursor-only.
 
 Editing work needs an explicit write grant:
 
@@ -113,7 +115,7 @@ Without calling a live engine, dry-run a headless run in the tutorial space and 
 
 ```bash
 aflt space create tutorial   # if needed
-aflt --space tutorial run "tutorial-dry" \
+aflt --space tutorial run "tutorial-dry" --engine cursor \
   --prompt "noop" --mode ask --cwd "$PWD" --dry-run --json
 aflt --space tutorial ls --json
 ```

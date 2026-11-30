@@ -2,20 +2,21 @@
 
 A beginner-to-advanced walkthrough of **aflt** (AgentFleet): install, first run, dashboard, Herdr, memory, notify, messaging, cleanup, loops, eval, and named spaces.
 
-This tutorial is for humans and for agents that help humans. Flag lists and defaults come from `aflt help` (`bin/af.js` USAGE) and the implementation — not from guesswork. Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **Do not run `aflt <command> --help`** — that is not a dedicated help path and may run the command.
+This tutorial is for humans and for agents that help humans. Flag lists and defaults come from `aflt help` (`bin/af.js` USAGE) and the implementation — not from guesswork. Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. Subcommand `--help` and `-h` print help and exit `0` without creating sessions, writing files, or launching engines.
 
 ## How to follow along
 
 Create a **throwaway space** first so you never touch your real fleet home:
 
 ```bash
+unset AGENTFLEET_HOME
 aflt space create tutorial
 # then either:
 export AFLT_SPACE=tutorial
 # or pass --space tutorial on every command
 ```
 
-That isolates registry, config, memory, dashboard port, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. Notify starts **off**. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
+That isolates registry, config, memory, dashboard port, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. An explicit `AGENTFLEET_HOME` overrides space selection, so keep it unset for these exercises. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
 
 ## Suggested reading order
 
