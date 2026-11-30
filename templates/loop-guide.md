@@ -43,6 +43,9 @@ the defaults in this guide.
 - Use `"type": "script"` for steps that are just a command: copying seed files,
   installing dependencies, running a benchmark. A script phase has an `eval`
   command (the step itself) and **no** `prompt`/`promptFile`. It costs nothing.
+- Never make a script phase start AI work (`aflt spawn`, `aflt run`, an engine
+  CLI). Put AI work in a `run` phase, and rounds decided at run time in a
+  `plan-next` phase, so the runner can retry, fail over, gate and budget it.
 - Script phases may set `eval.infraRetries` (and optional `infraExitCodes` /
   `infraPattern`) so a single infrastructure timeout (for example a live eval
   backend) retries instead of failing the whole loop.

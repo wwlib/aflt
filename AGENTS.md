@@ -190,6 +190,29 @@ aflt stop <worker-id>                     # or: aflt stop --all-children <master
 
 If you *are* the master (launched via `aflt master`), your env already has `AGENTFLEET_ID`, `AGENTFLEET_PLAN`, `AGENTFLEET_RESULT`, `AGENTFLEET_ROLE=master`. Re-read `$AGENTFLEET_PLAN` and run `aflt children --json` on restart. Write the plan only at `$AGENTFLEET_PLAN` and the final summary at `$AGENTFLEET_RESULT`. Do not edit project files yourself.
 
+### 4. Design a loop before writing a controller
+
+Map every need to an aflt feature first. Write controller code only for a need no row covers.
+
+| Need | aflt feature |
+|---|---|
+| An AI makes a change and a check judges it | `run` phase: `prompt`/`promptFile` + `eval.command` |
+| Retry until the check passes | `maxFixAttempts` (eval output becomes the fix prompt) |
+| Rounds whose brief depends on the last result | `type: "plan-next"`: the planner writes the next phases with inline prompts, or `{ "done": true }` |
+| The AI must not change the judge | `protected.paths` with `"source": "base"`, `workdir.mode: "worktree"` |
+| Cheap check before an expensive one | `verify.tier1.command` (runs after a passing eval) |
+| Time, run and phase limits | `budget.maxRuns` / `maxHours` / `maxPhases` |
+| Stop for a human after repeated failures | `escalation.afterFailedRounds` |
+| Human approval | phase `gate: "approve"`, `plannedPhaseGate` |
+| Engine outage | ordered `engines` failover |
+| Command-only setup | `type: "script"` |
+
+Rules:
+
+- Do not start AI work (`aflt spawn`, `aflt run`, an engine CLI) from a `script` phase when the table covers the need. The runner cannot retry, fail over, time out, gate or budget work it did not start.
+- Gaps today: a round that should be rolled back and skipped instead of retried, a judge outside the loop's `cwd`, and round-count stop rules ([design note](docs/self-improving-loop-design.md#script-phase-workers-in-the-making-of)). If you work around one with a script controller, name the gap in your status note or the loop's README. Its workers are still tracked (`loop-worker`), but aflt only sees the script's exit code.
+- Before running, check `aflt loop run <file> --dry-run`: script phases show `engine=null session=null … permission=no-agent`. If every phase shows that, aflt is running no AI work itself.
+
 ---
 
 ## Gotchas and safety rules
