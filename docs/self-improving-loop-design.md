@@ -205,6 +205,7 @@ A loop can start its AI work from inside a `script` phase, for example a round c
 - The loop runner runs every phase command with `AFLT_LOOP`, `AFLT_LOOP_PHASE` and `AFLT_LOOP_ROOT` (the run's loop-root session) set (`lib/loop.js` `loopWorkerEnv`).
 - `aflt spawn` under those variables records `loopWorker: { loop, phase, root }` on the new session and tags it `loop`, `<loop>`, `loop-worker`.
 - When a loop worker's headless run ends, aflt archives its engine record and writes `calls.jsonl` (`making-of.recordPhase`).
+- `aflt spawn` inside a loop phase prints a stderr warning that the runner cannot retry, fail over, time out, gate or budget the worker. `AFLT_LOOP_WORKER_OK=<reason>` replaces the warning with a one-line note and stores the reason on `loopWorker`. After each phase command, the runner appends a `loop.worker.spawned` history event per new worker (`recordLoopWorkers`; `phaseState.workers`), so the spawn process never writes `state.json`. The making-of label shows the reason.
 - The making-of page lists each worker under its phase (type `worker`), next to the script step. Loop usage and credits include workers. Workers of an earlier `--fresh` run of the same loop (another root) are left out.
 - Commits are limited to `state.baseSha..HEAD` plus 20 earlier commits for context. The page gives the count of older commits it leaves out. Without a base it shows the latest 200 commits.
 - To link sessions spawned before this change, set `loopWorker` and the tags with `registry.update`, then call `making-of.recordPhase` for each session.

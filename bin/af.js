@@ -5008,6 +5008,7 @@ async function cmdSpawn(argv) {
       ? { loopWorker, tags: [...new Set([...(worker.tags || []), 'loop', loopWorker.loop, 'loop-worker'])] }
       : {}),
   });
+  if (loopWorker) process.stderr.write(require('../lib/loop').loopWorkerWarning(loopWorker, worker.id));
 
   const preparedSpawn = agentDocs.prepareLaunch(worker, {
     prompt: finalWrapped,

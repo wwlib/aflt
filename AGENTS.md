@@ -210,7 +210,7 @@ Map every need to an aflt feature first. Write controller code only for a need n
 Rules:
 
 - Do not start AI work (`aflt spawn`, `aflt run`, an engine CLI) from a `script` phase when the table covers the need. The runner cannot retry, fail over, time out, gate or budget work it did not start.
-- Gaps today: a round that should be rolled back and skipped instead of retried, a judge outside the loop's `cwd`, and round-count stop rules ([design note](docs/self-improving-loop-design.md#script-phase-workers-in-the-making-of)). If you work around one with a script controller, name the gap in your status note or the loop's README. Its workers are still tracked (`loop-worker`), but aflt only sees the script's exit code.
+- Gaps today: a round that should be rolled back and skipped instead of retried, a judge outside the loop's `cwd`, and round-count stop rules ([design note](docs/self-improving-loop-design.md#script-phase-workers-in-the-making-of)). If you work around one with a script controller, name the gap in your status note or the loop's README, and set `AFLT_LOOP_WORKER_OK=<gap>` for the `aflt spawn` calls. Without it, each spawn from a loop phase prints a warning to stderr. Either way the runner records a `loop.worker.spawned` history event, the making-of shows the reason, and the worker is tracked (`loop-worker`), but aflt only sees the script's exit code.
 - Before running, check `aflt loop run <file> --dry-run`: script phases show `engine=null session=null … permission=no-agent`. If every phase shows that, aflt is running no AI work itself.
 
 ---
@@ -926,6 +926,8 @@ Set by the caller or the environment:
 | `AFLT_MEMORY_REPO` | Override project-memory repo path (else `config.json` `memoryRepo` from `aflt memory init`). Also injected on launch when `agentDocs` is enabled. |
 | `AFLT_DOCS_PROCESS` / `AFLT_AGENT_DOCS` / `AFLT_AGENTS_MD` / `AFLT_MEMORY_PROJECT` | Set on launch/resume when `agentDocs` is enabled (paths to process doc, project AGENT-DOCS.md, AGENTS.md, memory project folder). |
 | `AFLT_MEMORY_MISSING` | `1` when `agentDocs` is enabled but no memory repo is configured |
+| `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT` | Set by the loop runner for phase commands; `aflt spawn` under them tags the worker `loop-worker` and warns on stderr |
+| `AFLT_LOOP_WORKER_OK` | Reason a loop phase starts AI workers; replaces the warning with a one-line note and is stored on the worker and in `loop.worker.spawned` history |
 | `AFLT_NOTIFY_URL` | Opt-in webhook URL for run/turn notify (else `config.json` `notify.url`). Off unless set. |
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`); sent as auth header |
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` with `Bearer <key>`) |

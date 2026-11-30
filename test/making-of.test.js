@@ -478,13 +478,14 @@ cat "${stubDir}/stream.jsonl"
       fs.copyFileSync(path.join(FIX, 'copilot-turns.jsonl'), path.join(dir, 'turns.jsonl'));
       return w.id;
     };
-    const mine = addWorker('round-worker', tagged);
+    const mine = addWorker('round-worker', { ...tagged, reason: 'judge outside cwd' });
     const old = addWorker('old-run-worker', { ...tagged, root: 'loop-demo-older' });
     const data = require('../lib/making-of').collectLoop('demo');
     const worker = data.phases.find((p) => p.sessionId === mine);
     assert.ok(worker, 'worker listed');
     assert.equal(worker.phase, 'm0');
     assert.equal(worker.type, 'worker');
+    assert.equal(worker.workerReason, 'judge outside cwd');
     assert.equal(worker.totals.calls, 7);
     assert.ok(!data.phases.some((p) => p.sessionId === old), 'a previous run of the loop is excluded');
     assert.ok(data.phases.some((p) => p.phase === 'm0' && p.type === 'script'), 'script step still listed');
