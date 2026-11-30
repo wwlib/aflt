@@ -22,6 +22,7 @@ A design for using aflt to improve aflt: an outer loop works in a separate workt
 - [Escalation, alerts and recovery](#escalation-alerts-and-recovery)
 - [Rule learning and hygiene](#rule-learning-and-hygiene)
 - [Autonomy gaps coverage](#autonomy-gaps-coverage)
+- [Script-phase workers in the making-of](#script-phase-workers-in-the-making-of)
 - [Phased rollout](#phased-rollout)
 - [Proposed self-improve.json](#proposed-self-improvejson)
 - [Open questions](#open-questions)
@@ -194,6 +195,26 @@ The diagnostic bundle should include:
 | 8. Score and time variance between runs | This design (paired trials, medians) |
 | 9. Port 8792 clash | This design (free port per trial); follow-up: seed prompt wording |
 | 10. Lingering `cursor-agent` worker-server processes | This design (process-group cleanup); follow-up: report upstream to Cursor |
+
+## Script-phase workers in the making-of
+
+A loop can start its AI work from inside a `script` phase, for example a round controller that spawns a worker, gates the change and keeps or rolls it back. Until 2026-11-29 those workers were invisible to the making-of page and the loop's usage, because only sessions the loop runner creates are linked to the loop.
+
+**Implemented:**
+
+- The loop runner runs every phase command with `AFLT_LOOP`, `AFLT_LOOP_PHASE` and `AFLT_LOOP_ROOT` (the run's loop-root session) set (`lib/loop.js` `loopWorkerEnv`).
+- `aflt spawn` under those variables records `loopWorker: { loop, phase, root }` on the new session and tags it `loop`, `<loop>`, `loop-worker`.
+- When a loop worker's headless run ends, aflt archives its engine record and writes `calls.jsonl` (`making-of.recordPhase`).
+- The making-of page lists each worker under its phase (type `worker`), next to the script step. Loop usage and credits include workers. Workers of an earlier `--fresh` run of the same loop (another root) are left out.
+- Commits are limited to `state.baseSha..HEAD` plus 20 earlier commits for context. The page gives the count of older commits it leaves out. Without a base it shows the latest 200 commits.
+- To link sessions spawned before this change, set `loopWorker` and the tags with `registry.update`, then call `making-of.recordPhase` for each session.
+
+**Proposed (not implemented): the worker as an AI phase.** Alternatively, the loop runner would run the worker itself and the scripts would only gate it. Each round would have three phases: `round-N-brief` (script) writes the brief and decides whether the budget allows the round; `round-N-change` (AI) makes the change; `round-N-decide` (script) runs the tiers and keeps or rolls back. Two aflt features are missing:
+
+1. **Run-time prompts.** `promptFile` is checked at validation and snapshotted at loop start (`promptSnapshot`), so a brief written by an earlier phase is ignored. A proposed `promptFrom: { file, snapshot: false }` would read the file when the phase starts, fail the phase if the file is missing, and record the prompt that was used in the phase state.
+2. **Conditional phases.** No phase field skips an AI phase when an earlier script decides the budget is spent. A proposed `skipIf: { phase: "<id>", stdoutJson: { "status": ["stopped", "needs_human"] } }` would mark the phase `skipped` with no session and no runs used. A non-zero `exitCode` that means "loop done" is another option.
+
+Moving a sealed controller to this shape changes its seal, so the change also needs a re-baseline and a validation run. That is worth doing only when a loop needs aflt's per-phase fix attempts, failover or idle timeout for the worker. Tracking alone is covered by the implemented path.
 
 ## Phased rollout
 

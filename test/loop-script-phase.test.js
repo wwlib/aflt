@@ -75,7 +75,7 @@ describe('script phases (no AI call)', () => {
         allow: { commit: false, merge: false, push: false },
         budget: { maxRuns: 5, maxHours: 1 },
         phases: [
-          { id: 'seed', type: 'script', eval: { command: ['sh', '-c', 'echo seeded > SEED.txt'], exitCode: 0 } },
+          { id: 'seed', type: 'script', eval: { command: ['sh', '-c', 'echo seeded > SEED.txt; echo "$AFLT_LOOP/$AFLT_LOOP_PHASE" > LOOPENV.txt'], exitCode: 0 } },
           { id: 'build', prompt: 'Build on the seed', eval: { command: ['test', '-f', 'SEED.txt'], exitCode: 0 }, maxFixAttempts: 0 },
         ],
       };
@@ -96,6 +96,8 @@ describe('script phases (no AI call)', () => {
       assert.deepEqual(sessions, ['build'], 'no session for the script phase');
       assert.deepEqual(prompts, ['build'], 'no agent call for the script phase');
       assert.equal(fs.readFileSync(path.join(cwd, 'SEED.txt'), 'utf8'), 'seeded\n');
+      // aflt spawn inside a script phase tags its worker with this loop and phase.
+      assert.equal(fs.readFileSync(path.join(cwd, 'LOOPENV.txt'), 'utf8'), 'script-demo/seed\n');
       const state = loop.loadState('script-demo');
       assert.equal(state.phases.seed.status, 'passed');
       assert.equal(state.phases.seed.sessionId == null, true);

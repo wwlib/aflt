@@ -4507,6 +4507,19 @@ async function executeHeadlessRun(session, opts = {}) {
     /* ignore turn capture errors */
   }
 
+  // Loop workers (spawned from a script phase): keep their AI calls for making-of.
+  if (session.loopWorker && session.loopWorker.loop) {
+    require('../lib/making-of').recordPhase({
+      sessionId: session.id,
+      chatId: session.chatId || null,
+      engine: engineName,
+      stdout: result.stdout || '',
+      runStartedAt,
+      phase: session.loopWorker.phase || null,
+      env: process.env,
+    });
+  }
+
   // Present extracted text to callers (preserve aflt --json / log semantics).
   result.stdout = displayStdout;
   result.usage = capturedUsage;
@@ -4985,11 +4998,15 @@ async function cmdSpawn(argv) {
     prompt,
     messagingEnabled: workerMessagingOn,
   });
+  const loopWorker = require('../lib/loop').loopWorkerFromEnv(process.env);
   worker = registry.update(worker.id, {
     prompt: finalWrapped,
     result: finalResult,
     force,
     stopRequested: false,
+    ...(loopWorker
+      ? { loopWorker, tags: [...new Set([...(worker.tags || []), 'loop', loopWorker.loop, 'loop-worker'])] }
+      : {}),
   });
 
   const preparedSpawn = agentDocs.prepareLaunch(worker, {
