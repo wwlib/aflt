@@ -209,12 +209,15 @@ A loop can start its AI work from inside a `script` phase, for example a round c
 - Commits are limited to `state.baseSha..HEAD` plus 20 earlier commits for context. The page gives the count of older commits it leaves out. Without a base it shows the latest 200 commits.
 - To link sessions spawned before this change, set `loopWorker` and the tags with `registry.update`, then call `making-of.recordPhase` for each session.
 
-**Proposed (not implemented): the worker as an AI phase.** Alternatively, the loop runner would run the worker itself and the scripts would only gate it. Each round would have three phases: `round-N-brief` (script) writes the brief and decides whether the budget allows the round; `round-N-change` (AI) makes the change; `round-N-decide` (script) runs the tiers and keeps or rolls back. Two aflt features are missing:
+**Proposed (not implemented): the worker as an AI phase.** Run-time briefs and conditional rounds already exist. A `plan-next` planner writes phases with inline prompts, the runner inserts them before the planner and runs the planner again (`insertPlannedPhases`), and `done: true` ends the loop. The PLA loop (2026-11-29) still had to keep its rounds in a script, because of three gaps:
 
-1. **Run-time prompts.** `promptFile` is checked at validation and snapshotted at loop start (`promptSnapshot`), so a brief written by an earlier phase is ignored. A proposed `promptFrom: { file, snapshot: false }` would read the file when the phase starts, fail the phase if the file is missing, and record the prompt that was used in the phase state.
-2. **Conditional phases.** No phase field skips an AI phase when an earlier script decides the budget is spent. A proposed `skipIf: { phase: "<id>", stdoutJson: { "status": ["stopped", "needs_human"] } }` would mark the phase `skipped` with no session and no runs used. A non-zero `exitCode` that means "loop done" is another option.
+1. **A non-improving round is a failure.** A phase is retried until its eval passes, then fails and counts toward escalation. A keep-or-rollback loop needs a third outcome: a proposed `onFail: "revert"` would reset the cwd to the phase's `baseSha`, record the phase as `rejected` (not `failed`), skip fix attempts and escalation, and continue.
+2. **The planner chooses its own eval.** Planned phases bring eval commands the AI wrote. A proposed `evalFrom: "<phase-id>"` (or a definition-level `roundEval`) would force every planned phase to use an eval fixed in the definition and covered by its snapshot, so the AI cannot pick or weaken its judge.
+3. **The judge lives outside the project.** Planned evals may not run files outside `definition.cwd` (`escapingTokens`). A sealed scorer kept in a separate repository (here `aflt-memory`, because the project is a production repo) is rejected. A definition-declared eval (gap 2) would be exempt, because the planner cannot change it.
 
-Moving a sealed controller to this shape changes its seal, so the change also needs a re-baseline and a validation run. That is worth doing only when a loop needs aflt's per-phase fix attempts, failover or idle timeout for the worker. Tracking alone is covered by the implemented path.
+Round budgets need stop rules the runner enforces instead of leaving them to the planner: a proposed `budget.maxRounds` and `budget.stopAfterNonImproving` would count planned rounds and `rejected` rounds. `escalation.afterFailedRounds` already covers stopping for a human.
+
+With these features, each PLA round would be one planned AI phase. Its prompt would be the brief, its eval the sealed cheap tier plus live score, and `onFail: "revert"`. Moving the sealed controller to this shape changes its seal, so it also needs a re-baseline and a validation run. Tracking alone is covered by the implemented path.
 
 ## Phased rollout
 
