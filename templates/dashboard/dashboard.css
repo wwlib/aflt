@@ -133,7 +133,8 @@ body {
   background: var(--cp-accent);
   color: var(--cp-accent-fg);
 }
-.sort-control {
+.sort-control,
+.space-control {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -162,7 +163,8 @@ body {
   color: var(--cp-text-muted);
   letter-spacing: 0.02em;
 }
-.sort-control select {
+.sort-control select,
+.space-control select {
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--cp-border-strong);
   border-radius: 0.5rem;
@@ -171,6 +173,7 @@ body {
   font: inherit;
   text-transform: none;
   letter-spacing: 0;
+  max-width: 10rem;
 }
 
 .stage {
