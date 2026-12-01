@@ -3,7 +3,7 @@
 **Goals**
 
 - Isolate a throwaway fleet with `--space` / `AFLT_SPACE`
-- Create, list, show current, and safely remove a space
+- Create, list, show current, safely remove a space, and rehome fleet artifacts between homes
 - Switch the Herdr af sessions panel between spaces
 - Know per-space home, port, LaunchAgent label, memory, and notify-off default
 - Use a named space for new sessions and loops (`aflt init` creates one by default)
@@ -33,6 +33,9 @@ aflt space list [--json]      # alias: aflt space ls
 aflt space create <name> [--json]
 aflt space current [--json]
 aflt space remove <name> [--force] [--json]
+aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
+    [--project NAME | --cwd PATH | --loop NAME]
+aflt space rehome --undo MANIFEST [--dry-run] [--json]
 ```
 
 ### Create
@@ -96,21 +99,47 @@ removed space tutorial
 
 Only force-remove the **tutorial** (or other throwaway) space you created for this guide — never your default fleet as a “cleanup” step.
 
+### Rehome (move fleet state, not project folders)
+
+Use **`space rehome`** when a project’s sessions, runs, loop state, and message logs should live under a named space but the **git checkout stays where it is**. This is not `aflt adopt` (Herdr panes only).
+
+```bash
+# Plan only — writes nothing
+aflt space rehome --from default --group project --project tutorial --to tutorial --dry-run
+
+# Move matching default-home artifacts into the tutorial space (creates the space if missing)
+aflt space rehome --from default --group project --project tutorial --to tutorial
+
+# By checkout path or loop name
+aflt space rehome --from default --group cwd --cwd "$PWD" --to my-space
+aflt space rehome --from default --group loop --loop hello-aflt --to hello-space
+```
+
+Behavior:
+
+- **Copy → verify → delete** from the source home; never deletes until each copy is verified.
+- Moves **registry rows**, `runs/<id>/`, `loops/<name>/`, and `messages/` logs for the selected group; **session `cwd` values are unchanged** (projects are not relocated).
+- **`--from default`** is `~/.agentfleet` when `AGENTFLEET_HOME` is unset; **`--from <space>`** uses that named space as the source.
+- **Skips** sessions whose cwd is missing, temp dirs like `af-pn-repo-*`, or loops whose work cwd is gone (listed in the plan).
+- **Refuses** when the destination already has the same session id; **warns** on live Herdr tabs or a live loop `runner.lock`.
+- Writes a manifest under `<source>/rehome/`; **`aflt space rehome --undo MANIFEST`** restores from the backup (does not invent data).
+
+Does not restart dashboards or Herdr.
+
 ## Project space from `aflt init`
 
 `aflt init` writes the space name into `.agentfleet.json`. With `AGENTFLEET_HOME`
-unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, and
-**`approve`** apply that space automatically when no `--space` or `AFLT_SPACE`
-has already selected one, and the command runs from the project (or when
-run/start receives a definition path under it). **`aflt loop pause`** and
-**`aflt loop stop`** do not — pass `--space <name>` or `AFLT_SPACE` so commands
-hit the right `$AGENTFLEET_HOME/loops/<name>/` tree.
+unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`**,
+**`pause`**, and **`stop`** apply that space automatically when no `--space` or
+`AFLT_SPACE` has already selected one, and the command runs from the project (or
+when run/start receives a definition path under it). `--space` / `AFLT_SPACE` still
+win when set.
 
-The live dashboard you **start** is one serving space (scheduler + writes). Use the
-header **Space** dropdown or `?space=` to **read** another home in the same tab;
-`making-of` links follow that view. When you need loop control or archive actions
-against a named space, start (or open) that space's own dashboard — a process on
-port 8787 can still be a different fleet from the loop you just started:
+The live dashboard you **start** is one serving space (scheduler + SSE). Use the
+header **Space** dropdown or `?space=` to **read and write** another home in the
+same tab; `making-of` links follow that view. Cross-space loop start/resume lands
+state in the viewed home; run that space's own dashboard or LaunchAgent when you
+need its scheduler to execute active loops. Example separate serve when needed:
 
 ```bash
 unset AGENTFLEET_HOME

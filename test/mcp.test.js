@@ -174,6 +174,70 @@ describe('af mcp', () => {
     }
   });
 
+  it('read_inbox mark_read preserves completed status in returned rows', async () => {
+    const { master, w1 } = seed(true);
+    const posted = spawnSync(
+      process.execPath,
+      [afJs, 'msg', master.title, 'mcp complete test', '--from', w1.id, '--json'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          AGENTFLEET_HOME: home,
+          HOME: home,
+          AGENTFLEET_SESSION: '',
+        },
+      }
+    );
+    assert.equal(posted.status, 0, posted.stderr);
+    const msgId = JSON.parse(posted.stdout).message.id;
+
+    const complete = spawnSync(
+      process.execPath,
+      [afJs, 'inbox', '--mark-complete', '--json'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          AGENTFLEET_HOME: home,
+          HOME: home,
+          AGENTFLEET_SESSION: master.id,
+        },
+      }
+    );
+    assert.equal(complete.status, 0, complete.stderr);
+
+    const { proc } = startMcp({ AGENTFLEET_SESSION: master.id });
+    try {
+      await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '0' } },
+      });
+      proc.stdin.write(
+        JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n'
+      );
+      const inbox = await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'read_inbox',
+          arguments: { unread_only: false, mark_read: true },
+        },
+      });
+      assert.ok(!inbox.result.isError, JSON.stringify(inbox));
+      const body = JSON.parse(inbox.result.content[0].text);
+      const hit = body.messages.find((m) => m.id === msgId);
+      assert.ok(hit);
+      assert.equal(hit.status, 'completed');
+      assert.equal(hit.read, true);
+    } finally {
+      proc.kill('SIGTERM');
+    }
+  });
+
   it('default-off: tools/list empty; tools/call isError', async () => {
     const { w1 } = seed(false);
     const { proc } = startMcp({ AGENTFLEET_SESSION: w1.id });

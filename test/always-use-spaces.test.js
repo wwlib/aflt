@@ -136,12 +136,29 @@ describe('doctor mixed default fleet', () => {
         ],
       })
     );
-  try {
-      const warn = doctor.mixedDefaultFleetCheck({ HOME: home }, { strict: false });
+    const prev = {
+      HOME: process.env.HOME,
+      AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
+      AFLT_SPACE: process.env.AFLT_SPACE,
+    };
+    try {
+      process.env.HOME = home;
+      delete process.env.AGENTFLEET_HOME;
+      delete process.env.AFLT_SPACE;
+      util.resetSpaceSelection();
+      const env = { HOME: home };
+      const warn = doctor.mixedDefaultFleetCheck(env, { strict: false });
       assert.equal(warn.status, 'warn');
-      const fail = doctor.mixedDefaultFleetCheck({ HOME: home }, { strict: true });
+      const fail = doctor.mixedDefaultFleetCheck(env, { strict: true });
       assert.equal(fail.status, 'fail');
     } finally {
+      if (prev.HOME === undefined) delete process.env.HOME;
+      else process.env.HOME = prev.HOME;
+      if (prev.AGENTFLEET_HOME === undefined) delete process.env.AGENTFLEET_HOME;
+      else process.env.AGENTFLEET_HOME = prev.AGENTFLEET_HOME;
+      if (prev.AFLT_SPACE === undefined) delete process.env.AFLT_SPACE;
+      else process.env.AFLT_SPACE = prev.AFLT_SPACE;
+      util.resetSpaceSelection();
       fs.rmSync(home, { recursive: true, force: true });
     }
   });

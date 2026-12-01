@@ -750,15 +750,40 @@ function formatLoopBudget(budget) {
   return parts.length ? parts.join(' · ') : '—';
 }
 
-function loopStatusClass(status) {
+function loopStatusClass(status, loop) {
   const s = String(status || 'unknown').toLowerCase();
-  if (s === 'running' || s === 'pending') return 'running';
+  const row = loop && typeof loop === 'object' ? loop : null;
+  if (
+    s === 'pending' &&
+    row &&
+    row.active &&
+    row.lockAlive === false &&
+    (row.status === 'pending' || row.status === 'running')
+  ) {
+    return 'paused';
+  }
+  if (s === 'running') return 'running';
+  if (s === 'pending') return 'pending';
   if (s === 'waiting') return 'waiting';
   if (s === 'needs_human') return 'waiting';
   if (s === 'paused') return 'paused';
   if (s === 'completed') return 'completed';
   if (s === 'failed' || s === 'stopped') return s;
   return 'paused';
+}
+
+function loopRowMetaExtras(loop) {
+  const parts = [];
+  if (loop && loop.lockAlive === true) parts.push('runner live');
+  else if (loop && loop.active && (loop.status === 'pending' || loop.status === 'running')) {
+    parts.push('no runner');
+  }
+  if (loop && loop.cwdMissing) parts.push('cwd missing');
+  if (loop && loop.lastError) {
+    const err = String(loop.lastError).trim();
+    if (err) parts.push(err.length > 72 ? err.slice(0, 69) + '…' : err);
+  }
+  return parts;
 }
 
 /**
@@ -824,6 +849,7 @@ function renderLoopsListHtml(loops, selectedName) {
       formatLoopBudget(loop.budget),
       formatLoopRowUsage(loop.usage) || null,
     ]
+      .concat(loopRowMetaExtras(loop))
       .filter(Boolean)
       .join(' · ');
     html +=
@@ -838,7 +864,7 @@ function renderLoopsListHtml(loops, selectedName) {
       escapeHtml(name) +
       '</span>' +
       '<span class="loops-status ' +
-      loopStatusClass(status) +
+      loopStatusClass(status, loop) +
       '">' +
       escapeHtml(status) +
       '</span>' +
@@ -1319,7 +1345,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
-    formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, renderLoopStepPipeline,
+    formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, loopRowMetaExtras, renderLoopStepPipeline,
     formatUsageCost, formatLoopRowUsage, formatLoopUsageNote,
     loopIsFinished,
     loopSyncSignature, loopDetailNeedsSync,
@@ -1381,6 +1407,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     let viewSpaceName = undefined;
     let serveSpaceName = null;
     let viewOnly = false;
+    let schedulerHere = true;
     let viewPollTimer = null;
     let sseHandle = null;
     const hideDormantEl = document.getElementById('hide-dormant');
@@ -1759,6 +1786,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!data || !data.dashboard) return;
       serveSpaceName = data.dashboard.serveSpace;
       viewOnly = Boolean(data.dashboard.viewOnly);
+      schedulerHere = data.dashboard.schedulerHere !== false;
       dashboardViewSpaceName = viewSpaceName;
       renderSpaceSelect(data.dashboard.spaces);
       if (spaceSelect && !spaceSelect.dataset.bound) {
@@ -1815,7 +1843,18 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     function actionsAllowed() {
-      return !snapshotData && !viewOnly && Boolean(actionToken()) && isHerdrFocusLocal();
+      return !snapshotData && Boolean(actionToken()) && isHerdrFocusLocal();
+    }
+
+    function formatViewWriteNotice(result) {
+      const vw = result && result.viewWrite ? result.viewWrite : null;
+      if (!vw) return null;
+      if (vw.schedulerHere) return null;
+      let text = vw.schedulerNotice || 'Saved in the viewed space.';
+      if (vw.dashboardUrl && !vw.sameServer) {
+        text += ' Dashboard: ' + vw.dashboardUrl;
+      }
+      return text;
     }
 
     function setActionMessage(text, isError) {
@@ -1873,9 +1912,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postDashboardAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          viewOnly
-            ? 'View-only: switch to the serving space or open that space’s dashboard to run actions.'
-            : 'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         updateHerdrRemoteNote();
@@ -1891,14 +1928,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       });
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) {
-        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
-          setActionMessage(
-            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
-            true
-          );
-        }
         throw new Error(result.error || 'Request failed');
       }
+      const notice = formatViewWriteNotice(result);
+      if (notice) setActionMessage(notice, false);
       if (result.state) applyState(result.state, { forceRebuild: true });
       return result;
     }
@@ -2247,7 +2280,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         metaEl.textContent = spacePrefix() + 'completion error · ' + state.completions.errors.join('; ');
         return;
       }
-      const viewNote = viewOnly ? 'view-only · ' : '';
+      const viewNote = viewOnly
+        ? schedulerHere
+          ? ''
+          : 'other space (writes here; scheduler on serve space) · '
+        : '';
       metaEl.textContent =
         spacePrefix() +
         viewNote +
@@ -4568,9 +4605,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postLoopAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          viewOnly
-            ? 'View-only: switch to the serving space or open that space’s dashboard to control loops.'
-            : 'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         throw new Error('actions require local dashboard');
@@ -4585,13 +4620,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       });
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) {
-        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
-          setActionMessage(
-            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
-            true
-          );
-        }
         throw new Error(result.error || 'Request failed');
+      }
+      const notice = formatViewWriteNotice(result);
+      if (notice) setActionMessage(notice, false);
+      if (result && result.state) {
+        applyState(result.state);
+        restartViewRefresh();
       }
       return result;
     }

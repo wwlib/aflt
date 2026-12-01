@@ -109,9 +109,9 @@ Completes `aflt`, `af`, and `agentfleet`.
 Projects created with `aflt init` record a **space** in `.agentfleet.json`. When
 `AGENTFLEET_HOME` is unset and you did not pass `--space`, these commands apply
 that space automatically (same as `aflt loop init`): **loop run**, **loop
-start**, **loop status**, **loop resume**, and **loop approve**. **loop pause**
-and **loop stop** do not — pass `--space <name>` (or `AFLT_SPACE`) when the loop
-lives in a named space. An explicit `AGENTFLEET_HOME` still wins over the
+start**, **loop status**, **loop resume**, **loop approve**, **loop pause**, and
+**loop stop** apply that space from the project dir. Pass `--space <name>` (or
+`AFLT_SPACE`) when you need to override. An explicit `AGENTFLEET_HOME` still wins over the
 recorded space; when both conflict, the CLI prints a warning. `unset
 AGENTFLEET_HOME` in your shell when you want `--space` / auto-space to work.
 

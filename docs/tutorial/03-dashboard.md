@@ -35,28 +35,28 @@ Blocks until SIGINT/SIGTERM.
 
 ## Space switcher (read other fleets from one server)
 
-The dashboard you start is the **serving** space: its loop scheduler, SSE
-refresh, and mutation APIs (archive, loop start/approve, Herdr focus) always
-target that home only.
+The dashboard you start is the **serving** space: its loop scheduler and SSE
+refresh always target that home. Mutation APIs (archive, loop start/approve,
+Herdr focus) apply to whichever space you are **viewing** — the header **Space**
+dropdown or `?space=<name>` on the URL.
 
-The header **Space** dropdown lists the default fleet home `(default)` and every
-named space under `~/.agentfleet/spaces/`. Pick one to load that space's
-History, Graph, Loops, and **Making of** views read-only. The choice is stored in
-`localStorage` and mirrored in the URL as `?space=<name>` so you can bookmark or
-share it (`?space=` wins on reload). The meta line shows **view-only** when you
-are not on the serving space; actions return a clear error and, when known, a link
-to that space's own dashboard URL (from `config.json` or `dashboard-serve.json`).
+The dropdown lists the default fleet home `(default)` and every named space under
+`~/.agentfleet/spaces/`. Pick one to load that space's History, Graph, Loops, and
+**Making of** data. The choice is stored in `localStorage` and mirrored in the URL
+(`?space=` wins on reload). When you view another space, the meta line notes that
+writes land there but this process does not run that space's loop scheduler; the
+UI shows a short notice after cross-space loop actions.
 
-You do not need a second `dashboard --serve` on another port just to inspect
-another space. You still run `aflt --space tutorial dashboard --serve` (or a
-LaunchAgent per space) when you want **writes** and unattended loop scheduling
-against that space.
+You do not need a second `dashboard --serve` on another port just to inspect or
+mutate another space from one tab. You still run `aflt --space tutorial dashboard
+--serve` (or a LaunchAgent per space) when you want **that** space's scheduler to
+pick up active loops unattended.
 
 ## History, Graph, Gantt, Loops
 
 **History** is the default tab: a collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Turn markers show when a run finished — not live “working” spans. **Graph** is the optional star view (zoom/pan, Fit, Spread) with the same state colors.
 
-**Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (scheduler, pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect another space without a second server, use the header **Space** dropdown or `?space=<name>` (read-only); keep one `dashboard --serve` on port **8787** for mutations on the space that process was started with. Only start extra ports (8788+ recorded per space) when you need unattended scheduling in that space — pick a free port (`aflt space list --json`); never reuse a port another app already binds.
+**Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (scheduler, pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, while the in-process loop scheduler stays on the space that process was started with. Only start extra ports (8788+ recorded per space) when you need unattended scheduling in that space — pick a free port (`aflt space list --json`); never reuse a port another app already binds.
 
 Shared state vocabulary: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
 
