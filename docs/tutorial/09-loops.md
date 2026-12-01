@@ -40,11 +40,10 @@ pattern-kill processes). When the project has a named space, pass `--space` on
 enforcement is skipped when usage is unknown.
 
 **Project space:** when `AGENTFLEET_HOME` is unset, `loop run`, `start`,
-`status`, `resume`, and `approve` read the `space` from `.agentfleet.json` (from
-project cwd or the definition path on run/start), unless a space is already
-selected by `--space` or `AFLT_SPACE`. `loop pause`, `loop stop`, `dashboard`,
-and `making-of` do not auto-select it — pass `--space <name>` if state is not
-under the default home.
+`status`, `resume`, `approve`, `pause`, and `stop` read the `space` from
+`.agentfleet.json` (from project cwd or the definition path on run/start), unless
+a space is already selected by `--space` or `AFLT_SPACE`. The dashboard and
+`making-of` follow `?space=` / the Space dropdown instead.
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 

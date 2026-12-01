@@ -98,18 +98,17 @@ Only force-remove the **tutorial** (or other throwaway) space you created for th
 ## Project space from `aflt init`
 
 `aflt init` writes the space name into `.agentfleet.json`. With `AGENTFLEET_HOME`
-unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, and
-**`approve`** apply that space automatically when no `--space` or `AFLT_SPACE`
-has already selected one, and the command runs from the project (or when
-run/start receives a definition path under it). **`aflt loop pause`** and
-**`aflt loop stop`** do not — pass `--space <name>` or `AFLT_SPACE` so commands
-hit the right `$AGENTFLEET_HOME/loops/<name>/` tree.
+unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`**,
+**`pause`**, and **`stop`** apply that space automatically when no `--space` or
+`AFLT_SPACE` has already selected one, and the command runs from the project (or
+when run/start receives a definition path under it). `--space` / `AFLT_SPACE` still
+win when set.
 
-The live dashboard you **start** is one serving space (scheduler + writes). Use the
-header **Space** dropdown or `?space=` to **read** another home in the same tab;
-`making-of` links follow that view. When you need loop control or archive actions
-against a named space, start (or open) that space's own dashboard — a process on
-port 8787 can still be a different fleet from the loop you just started:
+The live dashboard you **start** is one serving space (scheduler + SSE). Use the
+header **Space** dropdown or `?space=` to **read and write** another home in the
+same tab; `making-of` links follow that view. Cross-space loop start/resume lands
+state in the viewed home; run that space's own dashboard or LaunchAgent when you
+need its scheduler to execute active loops. Example separate serve when needed:
 
 ```bash
 unset AGENTFLEET_HOME

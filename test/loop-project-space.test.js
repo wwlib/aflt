@@ -75,4 +75,51 @@ describe('loop commands apply project space', () => {
     });
     assert.equal(res.status, 0, res.stderr + res.stdout);
   });
+
+  it('loop pause and stop apply project space from cwd', () => {
+    const spaceDir = path.join(home, '.agentfleet', 'spaces', 'my-proj-space');
+    const loopDir = path.join(spaceDir, 'loops', 'my-proj');
+    fs.mkdirSync(loopDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(loopDir, 'state.json'),
+      JSON.stringify(
+        {
+          name: 'my-proj',
+          status: 'running',
+          active: true,
+          phaseId: 'm0',
+          phaseIndex: 0,
+          attempt: 1,
+          step: 'run',
+          runsUsed: 0,
+          phases: { m0: {} },
+          definition: { name: 'my-proj', phases: [{ id: 'm0' }] },
+        },
+        null,
+        2
+      ) + '\n'
+    );
+
+    const childEnv = { ...process.env, HOME: home };
+    delete childEnv.AGENTFLEET_HOME;
+    delete childEnv.AFLT_SPACE;
+    const pause = spawnSync(process.execPath, [afJs, 'loop', 'pause', 'my-proj', '--json'], {
+      cwd: project,
+      env: childEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(pause.status, 0, pause.stderr + pause.stdout);
+    let st = JSON.parse(fs.readFileSync(path.join(loopDir, 'state.json'), 'utf8'));
+    assert.equal(st.status, 'paused', JSON.stringify(st));
+
+    const stop = spawnSync(process.execPath, [afJs, 'loop', 'stop', 'my-proj', '--json'], {
+      cwd: project,
+      env: childEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(stop.status, 0, stop.stderr + stop.stdout);
+    st = JSON.parse(fs.readFileSync(path.join(loopDir, 'state.json'), 'utf8'));
+    assert.equal(st.status, 'stopped', JSON.stringify(st));
+    assert.equal(st.active, false);
+  });
 });

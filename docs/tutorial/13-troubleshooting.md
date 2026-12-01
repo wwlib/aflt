@@ -69,7 +69,7 @@ unset AGENTFLEET_HOME
 aflt --space tutorial dashboard --serve
 ```
 
-For `loop stop` and `loop pause`, also pass `--space <name>` or set `AFLT_SPACE`.
+`loop pause` and `loop stop` auto-apply the project space from `.agentfleet.json` like `loop run`; pass `--space <name>` or `AFLT_SPACE` when you need to override.
 
 ### Never print secrets
 
