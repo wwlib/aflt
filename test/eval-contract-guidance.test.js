@@ -241,9 +241,12 @@ describe('plan-next short-circuit and gate baseSha', () => {
     assert.equal(first.status, 'waiting');
     assert.equal(first.state.phases.gated.baseSha, null);
     fs.writeFileSync(path.join(repo, 'during-gate.txt'), 'human edit\n');
-    const approved = loop.requestApprove('gate-sha');
+    const pathEnv = {
+      env: { ...process.env, HOME: home, AGENTFLEET_HOME: fleet, AGENTFLEET_CURSOR_BIN: stubBin },
+    };
+    const approved = loop.requestApprove('gate-sha', pathEnv);
     assert.equal(approved.ok, true, approved.error || 'approve failed');
-    const after = loop.loadState('gate-sha');
+    const after = loop.loadState('gate-sha', pathEnv);
     assert.ok(after.phases.gated.baseSha);
   });
 

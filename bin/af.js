@@ -6594,8 +6594,9 @@ function cmdMsg(argv) {
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
       });
     } else if (dryRun) {
-      process.stdout.write(`${result.message.id}\n`);
-      process.stderr.write('[dry-run] validated; wrote nothing\n');
+      process.stderr.write(
+        `[dry-run] validated; would assign ${result.message.id}; wrote nothing\n`
+      );
       if (result.skipped && result.skipped.length) {
         process.stderr.write(
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
@@ -6664,10 +6665,7 @@ function cmdInbox(argv) {
       session.id,
       { complete: markComplete }
     );
-    for (const m of inbox) {
-      m.status = markComplete ? 'completed' : 'read';
-      m.read = true;
-    }
+    messages.refreshInboxStatuses(inbox, session.id);
   }
 
   if (asJson) {
