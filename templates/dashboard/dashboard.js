@@ -121,6 +121,8 @@ const STATE_LABELS = {
   idle: 'Idle',
   completed: 'Completed',
   failed: 'Failed',
+  archived: 'Archived',
+  passed: 'Passed',
 };
 
 function stateLabel(state) {
@@ -135,6 +137,20 @@ function activityLabel(item) {
     return stateLabel(item.filterState || item.displayState || 'idle');
   }
   return stateLabel(rowFilterState(item));
+}
+
+/**
+ * Lifecycle key shown in detail / Making of / graph panel — never raw registry
+ * `active`. Matches History badges (working/waiting/idle/completed/failed) plus
+ * archived when soft-hidden.
+ */
+function lifecycleStatusKey(item) {
+  if (!item) return 'idle';
+  if (item.archived) return 'archived';
+  if (item.kind === 'project' || item.sessionCount != null) {
+    return item.filterState || item.displayState || 'idle';
+  }
+  return rowFilterState(item);
 }
 
 /**
@@ -168,14 +184,23 @@ const GRAPH_SPREAD_STORAGE_KEY = 'aflt.dashboard.graphSpread';
 const TIMELINE_PRESET_STORAGE_KEY = 'aflt.dashboard.timelinePreset';
 const TIMELINE_VIEW_STORAGE_KEY = 'aflt.dashboard.timelineView';
 const DEFAULT_DORMANT_AFTER_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_GRAPH_SPREAD = 0.3;
+const DEFAULT_GRAPH_SPREAD = 0.35;
 const GRAPH_ZOOM_MIN = 0.25;
 const GRAPH_ZOOM_MAX = 4;
-/** Fit / default view never magnifies a small graph to fill the viewport. */
-const GRAPH_FIT_ZOOM_MAX = 1;
-const GRAPH_FIT_PADDING = 64;
-/** World-space distance from node center to the bottom of a label (r is added separately). */
-const GRAPH_LABEL_BELOW = 18;
+/**
+ * Fit / default view may scale a small graph up moderately so it fills a
+ * comfortable share of the viewport, but not the old 4× that made hub nodes
+ * dominate and labels collide. Manual +/− still uses GRAPH_ZOOM_MAX.
+ */
+const GRAPH_FIT_ZOOM_MAX = 1.85;
+const GRAPH_FIT_PADDING = 56;
+/**
+ * World-space distance from node center to the bottom of a label (r is added
+ * separately). Slightly taller than the text y offset so fit bbox keeps labels
+ * clear of hubs at GRAPH_FIT_ZOOM_MAX.
+ */
+const GRAPH_LABEL_BELOW = 22;
+const GRAPH_LABEL_Y_OFFSET = 18;
 const DEFAULT_TIMELINE_PRESET = '7d';
 const TIMELINE_MIN_SPAN_MS = 60 * 60 * 1000;
 const TIMELINE_PRESET_MS = {
@@ -314,7 +339,7 @@ function renderLeftOff(leftOff) {
       html +=
         '<section class="status-note-preview"><div class="label">Last prompt</div>' +
         leftOffExchangeMeta(metaSrc) +
-        '<div class="completion-body">' +
+        '<div class="completion-body left-off-prompt">' +
         escapeHtml(leftOff.lastPrompt.text) +
         '</div></section>';
     }
@@ -367,13 +392,196 @@ function renderGraphHint(project, session) {
     return '<p>State: <strong>' + escapeHtml(activityLabel(session)) + '</strong></p>' +
       '<p>Session ID: <code>' + escapeHtml(session.id) + '</code></p>' +
       '<p>Engine: <strong>' + escapeHtml(session.engine || 'unknown') + '</strong></p>' +
-      '<p>Status: <strong>' + escapeHtml(session.status || 'unknown') + '</strong></p>' +
-      '<p>Herdr status: <strong>' + escapeHtml(session.herdr && session.herdr.runtime || 'unknown') + '</strong></p>';
+      '<p>Herdr: <strong>' + escapeHtml(session.herdr && session.herdr.runtime || 'unknown') + '</strong></p>';
   }
   if (!project) return '';
   const summary = project.memory && project.memory.summary;
   return '<div class="label">Doc Bot summary</div><p>' +
     escapeHtml(summary ? summary.moved : 'No Doc Bot summary recorded for this project.') + '</p>';
+}
+
+function formatMakingOfTotals(totals, commitsCount) {
+  const t = totals || {};
+  const A = t.aflt || {};
+  const bits = [];
+  if (t.calls != null) bits.push(t.calls + ' calls');
+  if (t.toolCalls != null) bits.push(t.toolCalls + ' tools');
+  // Prefer positive engine totals; Cursor often leaves tokensIn=0 and puts counts on aflt.*.
+  const tokIn = Number(t.tokensIn) || Number(A.totalInput) || 0;
+  const tokOut = Number(t.tokensOut) || Number(A.outputTokens) || 0;
+  if (tokIn > 0) bits.push((Math.round(tokIn / 100) / 10) + 'k in');
+  if (tokOut > 0) bits.push((Math.round(tokOut / 100) / 10) + 'k out');
+  if (t.durationMs != null) {
+    const sec = Math.round(Number(t.durationMs) / 100) / 10;
+    bits.push(sec + 's');
+  }
+  if (commitsCount != null) bits.push(commitsCount + ' commits');
+  return bits.join(' · ') || 'No making-of totals yet';
+}
+
+/**
+ * Concise Graph-view side panel for a selected session or project.
+ * Reuses leftOff + a short history list + making-of totals (not a second Making of page).
+ */
+function renderGraphSelectionPanel(opts) {
+  opts = opts || {};
+  const item = opts.item;
+  const leftOff = opts.leftOff || null;
+  const history = Array.isArray(opts.history) ? opts.history : [];
+  const makingOf = opts.makingOf || null;
+  const makingHref = opts.makingHref || null;
+  if (!item) {
+    return (
+      '<div class="graph-panel-empty">' +
+      '<p class="empty">Click a project or session node for a concise history and Making of summary.</p>' +
+      (opts.hintHtml || '') +
+      '</div>'
+    );
+  }
+  const isProject = item.sessionCount != null && item.name;
+  const liveKey = lifecycleStatusKey(item);
+  let html =
+    '<div class="graph-selection-panel" data-kind="' +
+    escapeHtml(isProject ? 'project' : 'session') +
+    '">' +
+    '<div class="label">' +
+    (isProject ? 'project' : 'session') +
+    '</div><h2>' +
+    escapeHtml(isProject ? item.name : item.title || item.id) +
+    '</h2><span class="badge ' +
+    escapeHtml(liveKey) +
+    '">' +
+    escapeHtml(stateLabel(liveKey)) +
+    '</span>';
+  html += '<dl>' +
+    '<dt>status</dt><dd>' + escapeHtml(liveKey) + '</dd>';
+  if (!isProject) {
+    html +=
+      '<dt>engine</dt><dd>' +
+      escapeHtml(item.engine || '—') +
+      '</dd><dt>id</dt><dd><code>' +
+      escapeHtml(item.id) +
+      '</code></dd>';
+  } else {
+    html +=
+      '<dt>sessions</dt><dd>' +
+      escapeHtml(String(item.sessionCount || 0)) +
+      '</dd>';
+  }
+  html += '</dl>';
+  // Making of first so totals + link stay above the fold at 1440×900.
+  if (makingOf || makingHref) {
+    html += '<div class="graph-panel-making"><div class="label">Making of</div>';
+    if (makingOf && makingOf.totals) {
+      html +=
+        '<p class="graph-panel-totals">' +
+        escapeHtml(
+          formatMakingOfTotals(
+            makingOf.totals,
+            makingOf.commits ? makingOf.commits.length : null
+          )
+        ) +
+        '</p>';
+    }
+    if (makingHref) {
+      html +=
+        '<p><a class="session-making-of" href="' +
+        escapeHtml(makingHref) +
+        '" target="_blank" rel="noopener">Open full Making of</a></p>';
+    }
+    html += '</div>';
+  }
+  if (leftOff) html += renderLeftOff(leftOff);
+  else if (opts.completion) html += renderTaskCompletion(opts.completion);
+  // History from /api/history is already twin-deduped via mergeHistoryEvents; keep a
+  // light same-line guard for tests that pass raw twins into this renderer.
+  const recent = pickRecentHistoryRows(history, 4);
+  if (recent.length) {
+    html += '<div class="label">Recent history</div><ul class="graph-panel-history">';
+    for (let i = 0; i < recent.length; i++) {
+      const row = recent[i];
+      const when = row.ev && row.ev.at ? formatLocalDateTime(row.ev.at) : '';
+      html +=
+        '<li><span class="when">' +
+        escapeHtml(when) +
+        '</span> ' +
+        escapeHtml(row.teaser) +
+        '</li>';
+    }
+    html += '</ul>';
+  }
+  if (isProject && Array.isArray(opts.sessionSummaries) && opts.sessionSummaries.length) {
+    html += '<div class="label">Sessions</div><ul class="graph-panel-sessions">';
+    opts.sessionSummaries.forEach(function (s) {
+      html +=
+        '<li><span class="badge ' +
+        escapeHtml(lifecycleStatusKey(s)) +
+        '">' +
+        escapeHtml(activityLabel(s)) +
+        '</span> ' +
+        escapeHtml(s.title || s.id) +
+        '</li>';
+    });
+    html += '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+
+/** Prefer turn over prompt-reply for same session within 2s (mirrors run-history). */
+const GRAPH_HISTORY_TWIN_MS = 2000;
+
+function isGraphHistoryTurn(ev) {
+  if (!ev) return false;
+  return ev.type === 'turn' || ev.source === 'headless-run';
+}
+
+function isGraphHistoryExchange(ev) {
+  if (!ev || !ev.at) return false;
+  return ev.type === 'prompt-reply' || ev.type === 'turn';
+}
+
+function areGraphHistoryTwins(a, b) {
+  if (!isGraphHistoryExchange(a) || !isGraphHistoryExchange(b)) return false;
+  if (a.sessionId == null || b.sessionId == null) return false;
+  if (String(a.sessionId) !== String(b.sessionId)) return false;
+  const ta = Date.parse(String(a.at));
+  const tb = Date.parse(String(b.at));
+  if (!Number.isFinite(ta) || !Number.isFinite(tb)) return false;
+  if (Math.abs(ta - tb) > GRAPH_HISTORY_TWIN_MS) return false;
+  return isGraphHistoryTurn(a) !== isGraphHistoryTurn(b);
+}
+
+/**
+ * First `limit` history rows for the graph panel, dropping turn/prompt-reply twins
+ * (prefer turn). Same rule as lib/run-history.dedupeExchangeTwins.
+ */
+function pickRecentHistoryRows(history, limit) {
+  const max = limit != null && Number(limit) > 0 ? Math.floor(Number(limit)) : 4;
+  if (!Array.isArray(history) || !history.length) return [];
+  const drop = {};
+  for (let i = 0; i < history.length; i++) {
+    if (drop[i]) continue;
+    const a = history[i];
+    for (let j = i + 1; j < history.length; j++) {
+      if (drop[j]) continue;
+      if (!areGraphHistoryTwins(a, history[j])) continue;
+      if (isGraphHistoryTurn(a) && !isGraphHistoryTurn(history[j])) drop[j] = true;
+      else if (isGraphHistoryTurn(history[j]) && !isGraphHistoryTurn(a)) drop[i] = true;
+      else drop[j] = true;
+    }
+  }
+  const recent = [];
+  for (let i = 0; i < history.length && recent.length < max; i++) {
+    if (drop[i]) continue;
+    const ev = history[i];
+    if (!ev) continue;
+    const teaser = ev.prompt
+      ? String(ev.prompt).split(/\n/)[0].slice(0, 120)
+      : ev.kind || ev.type || '';
+    recent.push({ ev: ev, teaser: teaser });
+  }
+  return recent;
 }
 
 /**
@@ -515,6 +723,7 @@ function graphNodeBounds(n) {
     maxX: x + Math.max(radius, half),
     minY: y - radius,
     maxY: y + radius + (label ? GRAPH_LABEL_BELOW : 0),
+    labelYOffset: GRAPH_LABEL_Y_OFFSET,
   };
 }
 
@@ -523,7 +732,7 @@ function fitGraphView(nodes, viewportW, viewportH, opts) {
   const defaultPad = GRAPH_FIT_PADDING;
   const pad = opts.padding != null ? Number(opts.padding) : defaultPad;
   const minScale = opts.minScale != null ? Number(opts.minScale) : GRAPH_ZOOM_MIN;
-  // Default / FIT: never zoom in past 1. Manual + still uses GRAPH_ZOOM_MAX.
+  // Default / FIT: modest zoom-in for small graphs; Manual + still uses GRAPH_ZOOM_MAX.
   const maxScale = opts.maxScale != null ? Number(opts.maxScale) : GRAPH_FIT_ZOOM_MAX;
   if (!nodes || !nodes.length || !(viewportW > 0) || !(viewportH > 0)) {
     return { scale: 1, tx: 0, ty: 0 };
@@ -1453,13 +1662,16 @@ function emptyLoopPhaseForm(index) {
 if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
   module.exports = {
     mergeSimPreserve, renderProjectMemory, renderGraphHint, renderMarkdown, resolveDocumentLink,
-    renderTaskCompletion, renderLeftOff, formatLocalDateTime, activityLabel, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
+    renderTaskCompletion, renderLeftOff, renderGraphSelectionPanel, formatMakingOfTotals,
+    pickRecentHistoryRows, areGraphHistoryTwins,
+    formatLocalDateTime, activityLabel, lifecycleStatusKey, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
     STATE_LABELS, FILTER_PRIORITY,
     HIDE_DORMANT_STORAGE_KEY, SHOW_ARCHIVED_STORAGE_KEY, DEFAULT_DORMANT_AFTER_MS,
     GRAPH_SPREAD_STORAGE_KEY, TIMELINE_PRESET_STORAGE_KEY, TIMELINE_VIEW_STORAGE_KEY,
     DEFAULT_GRAPH_SPREAD, DEFAULT_TIMELINE_PRESET, TIMELINE_PRESET_MS, TIMELINE_MIN_SPAN_MS,
     GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
-    makingOfHref, makingOfSessionHref, graphNodeBounds,
+    GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET,
+    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -2594,12 +2806,16 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       syncHistoryPanel();
       markSelectedRows();
       const item = findSelection();
+      if (currentView === 'graph') {
+        renderGraphDetailPanel(item || null);
+        return;
+      }
       if (!item) {
         detailEl.innerHTML = '<div class="empty">select a project or session</div>';
         return;
       }
       if (item.sessionCount != null && item.name) {
-        const projectState = item.filterState || item.displayState || 'idle';
+        const projectState = lifecycleStatusKey(item);
         detailEl.innerHTML =
           '<div class="label">project</div><h2>' +
           esc(item.name) +
@@ -2608,6 +2824,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           '">' +
           esc(stateLabel(projectState)) +
           '</span><dl>' +
+          row('status', projectState) +
           row('sessions', item.sessionCount) +
           row('archived', item.archivedCount || 0) +
           row('Working', item.workingCount != null ? item.workingCount : item.runningCount) +
@@ -2618,7 +2835,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       const kids = (item.children || []).length;
-      const liveState = rowFilterState(item);
+      const liveState = lifecycleStatusKey(item);
       detailEl.innerHTML =
         '<div class="label">session</div><h2>' +
         esc(item.title) +
@@ -2630,7 +2847,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         row('id', item.id) +
         row('project', item.project) +
         row('engine', item.engine) +
-        row('status', item.status) +
+        row('status', liveState) +
         row('archived', item.archived ? 'yes' : 'no') +
         row('worker', item.workerStatus || '—') +
         row('cwd', item.cwd || '—') +
@@ -2648,6 +2865,136 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         '</dl>' +
         sessionActionButtonsHtml(item) +
         renderTaskCompletion(item.completion);
+    }
+
+    let graphPanelReq = 0;
+    let graphPanelCache = null;
+
+    /**
+     * Loop Making of target for a project hub: prefer a loop whose definition
+     * project matches, else a loop name that appears on this project's session tags.
+     * Returns null when there is no loop (omit the Open full Making of link).
+     */
+    function projectLoopName(project) {
+      if (!project || !state) return null;
+      const loops = (state.loops && state.loops.loops) || state.loops || [];
+      const list = Array.isArray(loops) ? loops : [];
+      const name = project.name;
+      const byProject = list.find(function (l) {
+        return l && (l.project === name || l.name === name);
+      });
+      if (byProject && byProject.name) return byProject.name;
+      const sessions = ((state && state.sessions) || []).filter(function (s) {
+        return s && !s.archived && s.project === name;
+      });
+      for (let i = 0; i < list.length; i++) {
+        const l = list[i];
+        if (!l || !l.name) continue;
+        const tagged = sessions.some(function (s) {
+          return Array.isArray(s.tags) && s.tags.indexOf(l.name) >= 0;
+        });
+        if (tagged) return l.name;
+      }
+      return null;
+    }
+
+    function renderGraphDetailPanel(item) {
+      const req = ++graphPanelReq;
+      if (!item) {
+        const projects = (state && state.projects) || [];
+        const one =
+          projects.length === 1
+            ? '<p class="empty">' +
+              esc(projects[0].name) +
+              ' · ' +
+              esc(String(projects[0].sessionCount || 0)) +
+              ' sessions · click a node for details.</p>'
+            : '';
+        detailEl.innerHTML = renderGraphSelectionPanel({ hintHtml: one });
+        graphPanelCache = null;
+        return;
+      }
+      const isProject = item.sessionCount != null && item.name;
+      const cached =
+        graphPanelCache && graphPanelCache.id === item.id ? graphPanelCache : null;
+      const sessionSummaries = isProject
+        ? ((state && state.sessions) || []).filter(function (s) {
+            return s && !s.archived && s.project === item.name;
+          })
+        : null;
+      const makingHref = isProject
+        ? (projectLoopName(item) ? makingOfHref(projectLoopName(item)) : null)
+        : makingOfSessionHref(item.id);
+      const makingJsonPath = isProject
+        ? (projectLoopName(item)
+            ? '/making-of/' + encodeURIComponent(projectLoopName(item)) + '.json'
+            : null)
+        : '/making-of/session/' + encodeURIComponent(item.id) + '.json';
+      function mergeLeftOff(lo) {
+        if (!lo && !item.completion) return null;
+        const base = lo || {
+          completion: null,
+          statusNote: null,
+          checkpoint: null,
+          lastPrompt: null,
+          lastResponse: null,
+        };
+        if (item.completion && !base.completion) {
+          return Object.assign({}, base, { completion: item.completion });
+        }
+        return base;
+      }
+      detailEl.innerHTML = renderGraphSelectionPanel({
+        item: item,
+        leftOff: mergeLeftOff(cached && cached.leftOff),
+        completion: item.completion,
+        history: cached && cached.history,
+        makingOf: cached && cached.makingOf,
+        makingHref: makingHref,
+        sessionSummaries: sessionSummaries,
+      });
+      if (snapshotData) return;
+      const histQs = isProject
+        ? 'project=' + encodeURIComponent(item.name)
+        : 'session=' + encodeURIComponent(item.id);
+      const histUrl = withDashboardSpaceQuery('/api/history?' + histQs);
+      const moUrl = makingJsonPath ? withDashboardSpaceQuery(makingJsonPath) : null;
+      Promise.all([
+        fetch(histUrl, { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .catch(function () {
+            return null;
+          }),
+        moUrl
+          ? fetch(moUrl, { headers: { Accept: 'application/json' } })
+              .then(function (r) {
+                return r.ok ? r.json() : null;
+              })
+              .catch(function () {
+                return null;
+              })
+          : Promise.resolve(null),
+      ]).then(function (pair) {
+        if (req !== graphPanelReq) return;
+        const hist = pair[0] || {};
+        graphPanelCache = {
+          id: item.id,
+          leftOff: hist.leftOff || null,
+          history: hist.history || [],
+          makingOf: pair[1],
+        };
+        detailEl.innerHTML = renderGraphSelectionPanel({
+          item: item,
+          leftOff: mergeLeftOff(graphPanelCache.leftOff),
+          completion: item.completion,
+          history: graphPanelCache.history,
+          makingOf: graphPanelCache.makingOf,
+          makingHref: makingHref,
+          sessionSummaries: sessionSummaries,
+        });
+      });
     }
 
     function row(k, v) {
@@ -3134,7 +3481,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         if (n.kind === 'project') {
           c.setAttribute('class', 'hub');
           c.setAttribute('stroke', COLORS[live] || COLORS.idle);
-          label.setAttribute('y', n.y + n.r + 14);
+          label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
           label.setAttribute('class', 'hub-label');
           label.setAttribute('visibility', 'visible');
         } else {
@@ -3145,7 +3492,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
               (live === 'waiting' ? ' awaiting-input' : '') +
               (live === 'working' && !reduced ? ' pulse' : '')
           );
-          label.setAttribute('y', n.y + n.r + 14);
+          label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
           label.setAttribute('class', 'session-label');
           label.setAttribute('visibility', 'visible');
           const waiting = entry.waiting;
@@ -4298,6 +4645,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (viewHistoryBtn) viewHistoryBtn.setAttribute('aria-pressed', String(currentView === 'history'));
       if (viewGraphBtn) viewGraphBtn.setAttribute('aria-pressed', String(graph));
       if (viewLoopsBtn) viewLoopsBtn.setAttribute('aria-pressed', String(loops));
+      if (typeof document.querySelector === 'function') {
+        const shell = document.querySelector('.shell');
+        if (shell && shell.setAttribute) shell.setAttribute('data-view', currentView);
+      }
       if (stage) {
         stage.setAttribute(
           'aria-label',
@@ -4306,13 +4657,28 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
       updateHerdrRemoteNote();
       if (graph) {
+        // Graph panel replaces stats/sparklines; hide History-only side sections.
+        setShown(statsEl, false);
+        if (typeof document.querySelector === 'function') {
+          setShown(document.querySelector('.sparks'), false);
+        }
+        setShown(leftoffPanel, false);
+        setShown(historyPanel, false);
         updateSim({ forceRebuild: true, fit: !graphViewInitialized });
         startLoop();
+        renderDetail();
       } else {
         stopLoop();
         dismissGraphTooltip();
+        setShown(statsEl, true);
+        if (typeof document.querySelector === 'function') {
+          setShown(document.querySelector('.sparks'), true);
+        }
         if (loops) renderLoopsView();
-        else renderHistoryTree();
+        else {
+          renderHistoryTree();
+          renderDetail();
+        }
       }
     }
 
@@ -5224,6 +5590,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       selectedId = null;
+      graphPanelCache = null;
       dismissGraphTooltip();
       renderDetail();
     }

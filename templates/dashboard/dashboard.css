@@ -385,10 +385,14 @@ body {
 }
 .history-row .row-actions {
   display: none;
-  flex: 0 0 auto;
+  flex: 1 0 100%;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.25rem;
-  margin-left: auto;
+  /* Align under title: twist (1.25rem) + label gap */
+  margin-left: 1.65rem;
+  padding-left: 0;
+  order: 10;
 }
 .history-row:hover .row-actions,
 .history-row:focus-within .row-actions,
@@ -438,8 +442,9 @@ body {
 }
 .history-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem 0.4rem;
   min-width: 0;
 }
 .history-label .twist {
@@ -460,18 +465,33 @@ body {
   cursor: default;
 }
 .history-label .title {
+  /* Stay on the twist row so tree indentation is preserved when selected. */
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.86rem;
 }
+.history-row.selected .history-label .title,
+.history-row:hover .history-label .title,
+.history-row:focus-within .history-label .title {
+  /* Full title wraps inside the title cell; do not flex-basis 100% (that drops under the twist). */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .history-label .meta-bits {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--cp-text-muted);
   font-size: 0.68rem;
   font-weight: 400;
   letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .history-state {
   flex: 0 0 auto;
@@ -1224,6 +1244,13 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   border-radius: 0.625rem;
   background: var(--cp-surface);
 }
+/* Graph view: selected-node summary uses the full sidebar (panel scrolls as a whole). */
+.shell[data-view="graph"] .detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
 
 .empty { color: var(--cp-text-muted); font-size: 0.85rem; }
 .detail h2 {
@@ -1263,11 +1290,80 @@ a.loops-btn { display: inline-block; text-decoration: none; }
 .task-completion { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--cp-border); }
 .completion-meta { color: var(--cp-text-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 .completion-body { max-height: 20rem; overflow: auto; overflow-wrap: anywhere; }
+.completion-body.left-off-prompt { white-space: pre-wrap; }
 .completion-body > :first-child { margin-top: 0; }
 .completion-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .completion-body a { color: var(--cp-link); }
 .completion-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .completion-body th, .completion-body td { padding: 0.25rem; border: 1px solid var(--cp-border); }
+
+.shell[data-view="graph"] #stats,
+.shell[data-view="graph"] .sparks,
+.shell[data-view="graph"] .leftoff-panel,
+.shell[data-view="graph"] .history-panel,
+.shell[data-view="graph"] .memory-panel,
+.shell[data-view="graph"] .timeline {
+  display: none !important;
+}
+.shell[data-view="graph"] .panel {
+  /* One scroll owner: the sidebar, not an inner detail box. */
+  overflow-y: auto;
+}
+.shell[data-view="graph"] .graph-selection-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  /* Flex column defaults to stretch; keep the state pill compact like History. */
+  align-items: flex-start;
+}
+.shell[data-view="graph"] .graph-selection-panel > .badge {
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+}
+.shell[data-view="graph"] .graph-selection-panel > .label,
+.shell[data-view="graph"] .graph-selection-panel > h2,
+.shell[data-view="graph"] .graph-selection-panel > dl,
+.shell[data-view="graph"] .graph-selection-panel > .graph-panel-making,
+.shell[data-view="graph"] .graph-selection-panel > .task-completion,
+.shell[data-view="graph"] .graph-selection-panel > .status-note-preview,
+.shell[data-view="graph"] .graph-selection-panel > .graph-panel-history,
+.shell[data-view="graph"] .graph-selection-panel > .graph-panel-sessions,
+.shell[data-view="graph"] .graph-selection-panel > ul {
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+}
+.graph-selection-panel h2 { margin: 0.15rem 0 0.35rem; font-size: 1rem; }
+.graph-selection-panel .graph-panel-making {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--cp-border) 70%, transparent);
+}
+.graph-panel-history,
+.graph-panel-sessions {
+  list-style: none;
+  margin: 0.35rem 0 0.75rem;
+  padding: 0;
+  font-size: 0.78rem;
+}
+.graph-panel-history li,
+.graph-panel-sessions li {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cp-border) 70%, transparent);
+}
+.graph-panel-history .when {
+  display: block;
+  color: var(--cp-text-muted);
+  font-size: 0.68rem;
+  font-family: Consolas, "Courier New", Courier, monospace;
+}
+.graph-panel-totals {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--cp-text-soft);
+}
+.graph-panel-empty .empty { margin: 0.5rem 0; }
 
 .timeline {
   flex: 1 1 auto;

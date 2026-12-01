@@ -667,6 +667,117 @@ cat "${stubDir}/stream.jsonl"
     assert.match(data.calls[0].output.text, /Hello there/);
     assert.ok(data.gaps.some((g) => /turns\.jsonl/.test(g)));
     assert.doesNotMatch(JSON.stringify(data.phases.map((p) => p.phase)), /write-hello|m0|m1/);
+    // Registry `done` → completed; never leave raw active on the Making of header.
+    assert.equal(data.run.status, 'completed');
+    assert.notEqual(data.run.status, 'active');
+  });
+
+  it('collectSession derives lifecycle status (not registry active) for finished sessions', () => {
+    const mo = require('../lib/making-of');
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus({ status: 'active', lastExit: 0 }),
+      'idle'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus({ status: 'active', lastExit: 1 }),
+      'failed'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus(
+        { id: 'w1', status: 'active', lastExit: 0 },
+        { loopSessionOutcomes: { w1: 'completed' } }
+      ),
+      'completed'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus(
+        { id: 'w2', status: 'active', lastExit: 0 },
+        { loopSessionOutcomes: { w2: 'passed' } }
+      ),
+      'completed'
+    );
+    const sid = 'active-finished-mo-001';
+    const run = path.join(home, 'runs', sid);
+    fs.mkdirSync(run, { recursive: true });
+    fs.writeFileSync(
+      path.join(run, 'turns.jsonl'),
+      JSON.stringify({
+        v: 1,
+        sessionId: sid,
+        at: '2026-12-01T12:00:00.000Z',
+        prompt: 'hi',
+        reply: 'yo',
+      }) + '\n'
+    );
+    const sessionsPath = path.join(home, 'sessions.json');
+    const reg = fs.existsSync(sessionsPath)
+      ? JSON.parse(fs.readFileSync(sessionsPath, 'utf8'))
+      : { version: 1, sessions: [] };
+    reg.sessions = reg.sessions || [];
+    reg.sessions.push({
+      id: sid,
+      title: 'still-active-finished',
+      engine: 'cursor',
+      status: 'active',
+      lastExit: 0,
+      cwd: repo,
+    });
+    fs.writeFileSync(sessionsPath, JSON.stringify(reg, null, 2));
+    const data = mo.collectSession(sid, { fleetHome: home });
+    assert.notEqual(data.run.status, 'active');
+    assert.ok(['idle', 'completed', 'failed', 'working', 'archived'].includes(data.run.status), data.run.status);
+    assert.notEqual(data.run.status, 'passed');
+  });
+
+  it('collectSession uses session lifecycle completed (not phase passed) for loop workers', () => {
+    const mo = require('../lib/making-of');
+    const sid = 'loop-worker-mo-status-001';
+    const run = path.join(home, 'runs', sid);
+    fs.mkdirSync(run, { recursive: true });
+    fs.writeFileSync(
+      path.join(run, 'turns.jsonl'),
+      JSON.stringify({
+        v: 1,
+        sessionId: sid,
+        at: '2026-12-01T12:00:00.000Z',
+        prompt: 'write greeting',
+        reply: 'ok',
+      }) + '\n'
+    );
+    const sessionsPath = path.join(home, 'sessions.json');
+    const reg = fs.existsSync(sessionsPath)
+      ? JSON.parse(fs.readFileSync(sessionsPath, 'utf8'))
+      : { version: 1, sessions: [] };
+    reg.sessions = reg.sessions || [];
+    reg.sessions.push({
+      id: sid,
+      title: 'loop-write-greeting',
+      engine: 'cursor',
+      status: 'active',
+      lastExit: 0,
+      cwd: repo,
+      project: 'demo',
+      tags: ['loop', 'demo-loop', 'loop-phase'],
+    });
+    fs.writeFileSync(sessionsPath, JSON.stringify(reg, null, 2));
+    const loopDir = path.join(home, 'loops', 'demo-loop');
+    fs.mkdirSync(loopDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(loopDir, 'state.json'),
+      JSON.stringify({
+        version: 1,
+        name: 'demo-loop',
+        status: 'completed',
+        definition: { name: 'demo-loop', project: 'demo', cwd: repo, phases: [] },
+        phases: {
+          'write-greeting': { id: 'write-greeting', sessionId: sid, status: 'passed' },
+        },
+      })
+    );
+    const data = mo.collectSession(sid, { fleetHome: home });
+    assert.equal(data.run.status, 'completed');
+    assert.notEqual(data.run.status, 'passed');
+    assert.equal(data.phases[0].status, 'completed');
   });
 
   it('runDir and collectSession read an explicit fleetHome when process home differs', () => {

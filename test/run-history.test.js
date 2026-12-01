@@ -302,6 +302,104 @@ describe('run-history', () => {
     });
     assert.ok(capped.lastPrompt.text.length <= runHistory.LEFT_OFF_PROMPT_MAX + 1);
     assert.ok(capped.lastResponse.text.length <= runHistory.LEFT_OFF_REPLY_MAX + 1);
+
+    const multi = runHistory.buildLeftOff({
+      history: [
+        {
+          type: 'turn',
+          at: '2026-12-01T15:00:00.000Z',
+          sessionId: 's-ml',
+          sessionTitle: 'Multi',
+          source: 'headless-run',
+          prompt:
+            'Write a file NOTES.md with three bullet lines:\n- alpha\n- beta\n- gamma\nThen reply with one short sentence.',
+          reply: 'done',
+          replyPreview: 'done',
+        },
+      ],
+    });
+    assert.match(multi.lastPrompt.text, /- alpha\n- beta\n- gamma/);
+    assert.doesNotMatch(multi.lastPrompt.text, /- alpha - beta - gamma/);
+    // Marker excerpts still collapse whitespace.
+    assert.equal(
+      runHistory.promptExcerpt('a\nb\nc', 80),
+      'a b c'
+    );
+  });
+
+  it('dedupeExchangeTwins drops same-session turn/prompt-reply twins (prefer turn)', () => {
+    const sid = 'loop-write-greeting-bf5447';
+    // Real-shaped pair: run-log prompt-reply + headless-run turn within ~2s.
+    const twins = [
+      {
+        type: 'prompt-reply',
+        at: '2026-12-01T21:19:07.000Z',
+        sessionId: sid,
+        sessionTitle: 'loop-write-greeting',
+        source: 'run-log',
+        prompt:
+          'The previous evaluation for this loop phase failed. Fix the issues so the eval passes.',
+        reply: 'Created HELLO.txt',
+        replyPreview: 'Created HELLO.txt',
+      },
+      {
+        type: 'turn',
+        at: '2026-12-01T21:19:07.631Z',
+        sessionId: sid,
+        sessionTitle: 'loop-write-greeting',
+        source: 'headless-run',
+        prompt:
+          'The previous evaluation for this loop phase failed. Fix the issues so the eval passes.',
+        reply: 'Created HELLO.txt',
+        replyPreview: 'Created HELLO.txt',
+      },
+      {
+        type: 'prompt-reply',
+        at: '2026-12-01T21:17:07.000Z',
+        sessionId: sid,
+        source: 'run-log',
+        prompt: 'Create a file named HELLO.txt in the working directory…',
+        reply: 'ok',
+        replyPreview: 'ok',
+      },
+      {
+        type: 'turn',
+        at: '2026-12-01T21:17:07.200Z',
+        sessionId: sid,
+        source: 'headless-run',
+        prompt: 'Create a file named HELLO.txt in the working directory…',
+        reply: 'ok',
+        replyPreview: 'ok',
+      },
+      {
+        type: 'prompt-reply',
+        at: '2026-12-01T21:19:50.000Z',
+        sessionId: 'regular-session-with-a-long-descriptive-title-bdd2b4',
+        source: 'run-log',
+        prompt: 'Write a file NOTES.md…',
+        reply: 'done',
+        replyPreview: 'done',
+      },
+    ];
+    assert.equal(twins.length, 5);
+    assert.ok(runHistory.areExchangeTwins(twins[0], twins[1]));
+    const deduped = runHistory.dedupeExchangeTwins(twins);
+    assert.equal(deduped.length, 3);
+    assert.equal(deduped.filter((e) => e.type === 'turn').length, 2);
+    assert.equal(deduped.filter((e) => e.type === 'prompt-reply').length, 1);
+    assert.equal(deduped.filter((e) => e.sessionId === sid).length, 2);
+
+    const merged = runHistory.mergeHistoryEvents([twins.slice(0, 2), twins.slice(2)]);
+    assert.equal(merged.length, 3, 'naive join keeps 5; dedupe must drop twin prompt-replies');
+    assert.ok(
+      merged.filter((e) => e.sessionId === sid).every((e) => e.type === 'turn'),
+      'same-session twins must prefer turn'
+    );
+    assert.equal(
+      merged.filter((e) => e.sessionId !== sid).length,
+      1,
+      'unrelated session exchange kept'
+    );
   });
 
   it('parseRunLog recovers a multi-line argv prompt and keeps stdout after the separator', () => {

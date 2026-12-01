@@ -120,7 +120,8 @@ function openCall(i){const el=document.getElementById('call-'+i);if(!el){$('#phS
 function renderHead(){
   const T=D.totals,r=D.run,cop=D.pricing.basis==='recorded';
   const runKind=r.scope==='session'?`session ${esc(r.sessionId||r.displayName||'')}`:`loop ${esc(r.loop)}`;
-  $('#runMeta').innerHTML=`${esc(r.engine)} · <b>${esc(r.model)}</b> · ${runKind} · status <span class="pill ${r.status==='failed'?'bad':r.status==='completed'?'good':''}">${esc(r.status)}</span> · ${esc(r.cwd||'')}`;
+  const stGood=r.status==='completed'||r.status==='passed'||r.status==='idle';
+  $('#runMeta').innerHTML=`${esc(r.engine)} · <b>${esc(r.model)}</b> · ${runKind} · status <span class="pill ${r.status==='failed'?'bad':stGood?'good':''}">${esc(r.status)}</span> · ${esc(r.cwd||'')}`;
   const c=(kk,v,s)=>`<div class="card"><div class="k">${kk}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
   const A=T.aflt||{};
   let h=c(cop?'AI calls (model requests)':'AI calls / steps',fmt(T.calls),cop?`${fmt(T.billedPrompts)} billed prompts`:'1 step = 1 assistant message when only a transcript was recorded')

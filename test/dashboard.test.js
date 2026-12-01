@@ -1090,7 +1090,7 @@ describe('aflt dashboard', () => {
     assert.equal(client.renderGraphHint(null, null), '');
   });
 
-  it('limits session popups to escaped state, ID, engine, status and Herdr status', () => {
+  it('limits session popups to escaped state, ID, engine and Herdr (no registry active)', () => {
     const client = require('../templates/dashboard/dashboard');
     const html = client.renderGraphHint({
       name: 'project-private',
@@ -1100,16 +1100,15 @@ describe('aflt dashboard', () => {
       status: 'active', engine: '<copilot>', herdr: { runtime: '<running>' },
       completion: { summary: 'Long completion' },
     });
-    assert.equal((html.match(/<p>/g) || []).length, 5);
+    assert.equal((html.match(/<p>/g) || []).length, 4);
     assert.match(html, /State: <strong>Working<\/strong>/);
     assert.match(html, /Session ID: <code>worker&lt;id&gt;<\/code>/);
     assert.match(html, /Engine: <strong>&lt;copilot&gt;<\/strong>/);
-    assert.match(html, /<p>Status: <strong>active<\/strong>/);
-    assert.match(html, /Herdr status: <strong>&lt;running&gt;<\/strong>/);
-    assert.doesNotMatch(html, /project-private|Project progress|Long note|Session title|Long completion|Doc Bot|<copilot>|<running>/);
+    assert.match(html, /Herdr: <strong>&lt;running&gt;<\/strong>/);
+    assert.doesNotMatch(html, /Status:|project-private|Project progress|Long note|Session title|Long completion|Doc Bot|<copilot>|<running>/);
     const missing = client.renderGraphHint(null, { id: 'unreported', displayState: 'idle' });
     assert.match(missing, /State: <strong>Idle<\/strong>/);
-    assert.match(missing, /Herdr status: <strong>unknown<\/strong>/);
+    assert.match(missing, /Herdr: <strong>unknown<\/strong>/);
   });
 
   it('serves project documents through state/SSE and refreshes note edits without registry writes', async () => {
@@ -1409,7 +1408,15 @@ describe('aflt dashboard', () => {
     assert.equal(session.children[1].textContent, 'Beta worker');
     assert.equal(session.children[1].getAttribute('visibility'), 'visible');
     assert.equal(session.children[1].getAttribute('class'), 'session-label');
-    assert.equal(session.children[1].getAttribute('y'), String(Number(session.children[0].getAttribute('cy')) + 22));
+    // Label sits below the circle: cy + r + GRAPH_LABEL_Y_OFFSET (18).
+    assert.equal(
+      session.children[1].getAttribute('y'),
+      String(
+        Number(session.children[0].getAttribute('cy')) +
+          Number(session.children[0].getAttribute('r')) +
+          18
+      )
+    );
     session.dispatch('dblclick', { stopPropagation() { this.stopped = true; } });
     assert.match(element('action-status').textContent, /live local dashboard/);
     assert.match(session.children[0].getAttribute('class'), /completed/);
@@ -1469,8 +1476,12 @@ describe('aflt dashboard', () => {
             }),
           };
         }
+        if (/\/making-of\//.test(String(url))) {
+          return { ok: true, json: async () => ({ totals: { calls: 0, toolCalls: 0 }, commits: [] }) };
+        }
         if (!opts) return { json: async () => state };
-        focusRequests.push({ url, opts });
+        // Only Herdr focus / mutating POSTs are tracked here (graph panel GETs use Accept headers).
+        if (opts.method === 'POST') focusRequests.push({ url, opts });
         return { ok: !focusError, json: async () => focusError ? { error: focusError } : { ok: true } };
       },
       EventSource: function () { source = this; },
@@ -2826,7 +2837,9 @@ describe('aflt dashboard', () => {
     clearDashboardModules();
     const ui = require('../templates/dashboard/dashboard.js');
     assert.equal(ui.GRAPH_SPREAD_STORAGE_KEY, 'aflt.dashboard.graphSpread');
-    assert.equal(ui.DEFAULT_GRAPH_SPREAD, 0.3);
+    assert.equal(ui.DEFAULT_GRAPH_SPREAD, 0.35);
+    assert.ok(ui.GRAPH_FIT_ZOOM_MAX > 1 && ui.GRAPH_FIT_ZOOM_MAX <= 2.2);
+    assert.ok(ui.GRAPH_FIT_ZOOM_MAX >= 1.6);
 
     const tight = ui.graphForceParams(0);
     const loose = ui.graphForceParams(1);
@@ -2844,10 +2857,10 @@ describe('aflt dashboard', () => {
       800,
       600
     );
-    assert.ok(fitted.scale <= 1);
+    // Small graph scales up to the fit cap (not beyond), so it fills the view.
     assert.equal(fitted.scale, ui.GRAPH_FIT_ZOOM_MAX);
-    assert.equal(ui.GRAPH_FIT_ZOOM_MAX, 1);
-    assert.ok(ui.GRAPH_ZOOM_MAX > 1);
+    assert.ok(fitted.scale > 1);
+    assert.ok(ui.GRAPH_ZOOM_MAX > ui.GRAPH_FIT_ZOOM_MAX);
 
     const noLabel = ui.fitGraphView(
       [
@@ -2878,6 +2891,28 @@ describe('aflt dashboard', () => {
       300
     );
     assert.ok(crowded.scale < 1);
+
+    // Synthesize a larger graph (~25 nodes); Fit must still scale below 1.
+    const largeNodes = [{ x: 400, y: 400, r: 28, label: 'hub', kind: 'project' }];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      largeNodes.push({
+        x: 400 + Math.cos(ang) * 520,
+        y: 400 + Math.sin(ang) * 420,
+        r: 10,
+        label: 'session-' + i + '-longish',
+        kind: 'session',
+      });
+    }
+    const largeFit = ui.fitGraphView(largeNodes, 1019, 835);
+    assert.ok(largeFit.scale < 1, 'large graph fit scale=' + largeFit.scale);
+    assert.ok(largeFit.scale >= ui.GRAPH_ZOOM_MIN);
+
+    // Hub label clearance at fit max: label extent below the circle is counted.
+    assert.ok(ui.GRAPH_LABEL_BELOW >= ui.GRAPH_LABEL_Y_OFFSET);
+    const hubBounds = ui.graphNodeBounds({ x: 0, y: 0, r: 30, label: 'polish-verify', kind: 'project' });
+    assert.ok(hubBounds.maxY >= 30 + ui.GRAPH_LABEL_Y_OFFSET);
+
     assert.match(ui.graphViewTransform(fitted), /translate\(/);
     assert.match(ui.graphViewTransform(fitted), /scale\(/);
 
@@ -3300,6 +3335,7 @@ describe('aflt dashboard', () => {
     });
     assert.match(withExchange, /Last prompt/);
     assert.match(withExchange, /Last response/);
+    assert.match(withExchange, /left-off-prompt/);
     assert.match(withExchange, /Fix &lt;tests&gt; &amp; ship/);
     assert.doesNotMatch(withExchange, /Fix <tests>/);
     assert.match(withExchange, /Worker &lt;x&gt;/);
@@ -3361,6 +3397,195 @@ describe('aflt dashboard', () => {
     const promptIdx = withCompletion.indexOf('Last prompt');
     const noteIdx = withCompletion.indexOf('Latest status note');
     assert.ok(taskIdx >= 0 && promptIdx > taskIdx && noteIdx > promptIdx);
+  });
+
+  it('lifecycleStatusKey never surfaces registry active; working stays working', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'fin',
+        status: 'active',
+        activityState: 'completed',
+        displayState: 'done',
+        lastExit: 0,
+      }),
+      'completed'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'idle-fin',
+        status: 'active',
+        activityState: 'idle',
+        displayState: 'idle',
+        lastExit: 0,
+      }),
+      'idle'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'live',
+        status: 'active',
+        activityState: 'working',
+        displayState: 'running',
+      }),
+      'working'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'arch',
+        status: 'active',
+        archived: true,
+        activityState: 'idle',
+        displayState: 'idle',
+      }),
+      'archived'
+    );
+    assert.equal(ui.lifecycleStatusKey({ name: 'p', sessionCount: 2, filterState: 'idle' }), 'idle');
+  });
+
+  it('history title CSS prefers the full title when actions wrap', () => {
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', 'templates', 'dashboard', 'dashboard.css'),
+      'utf8'
+    );
+    assert.match(css, /\.history-label\s*\{[^}]*flex-wrap:\s*wrap/s);
+    assert.match(css, /\.history-row\.selected \.history-label \.title[\s\S]*white-space:\s*normal/);
+    // Title must not flex-basis 100% (that drops it under the twist / loses tree indent).
+    assert.doesNotMatch(
+      css,
+      /\.history-row\.selected \.history-label \.title[^}]*flex:\s*1 1 100%/
+    );
+    assert.match(css, /\.history-row \.row-actions[\s\S]*flex:\s*1 0 100%/);
+    assert.match(css, /\.completion-body\.left-off-prompt\s*\{\s*white-space:\s*pre-wrap/);
+    assert.match(css, /\.shell\[data-view="graph"\] \.detail[\s\S]*max-height:\s*none/);
+    assert.match(
+      css,
+      /\.shell\[data-view="graph"\] \.graph-selection-panel\s*>\s*\.badge[\s\S]*align-self:\s*flex-start/
+    );
+  });
+
+  it('graph selection panel renders session/project summaries and keeps ?space=', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    const empty = ui.renderGraphSelectionPanel({});
+    assert.match(empty, /Click a project or session node/);
+    assert.doesNotMatch(empty, /ACTIVE PROJECTS|LAST 24H|spark/i);
+
+    const sessionHtml = ui.renderGraphSelectionPanel({
+      item: {
+        id: 'loop-write-greeting-bf5447',
+        title: 'loop-write-greeting',
+        engine: 'cursor',
+        status: 'active',
+        activityState: 'completed',
+        displayState: 'done',
+      },
+      leftOff: {
+        lastPrompt: {
+          text: 'line1\nline2',
+          sessionTitle: 'loop-write-greeting',
+          at: '2026-12-01T21:00:00.000Z',
+        },
+        lastResponse: { text: 'ok', pending: false },
+      },
+      history: [
+        {
+          at: '2026-12-01T21:00:00.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Fix the greeting eval',
+          type: 'prompt-reply',
+        },
+      ],
+      makingOf: {
+        totals: { calls: 8, toolCalls: 15, durationMs: 14700, aflt: { totalInput: 124500, outputTokens: 1900 } },
+        commits: [{ sha: 'abc' }],
+      },
+      makingHref: '/making-of/session/loop-write-greeting-bf5447?space=polish-verify',
+    });
+    assert.match(sessionHtml, /graph-selection-panel/);
+    assert.match(sessionHtml, /<dd>completed<\/dd>/);
+    assert.doesNotMatch(sessionHtml, />\s*active\s*</);
+    assert.match(sessionHtml, /Last prompt/);
+    assert.match(sessionHtml, /left-off-prompt/);
+    assert.match(sessionHtml, /Recent history/);
+    assert.match(sessionHtml, /Fix the greeting eval/);
+    assert.match(sessionHtml, /8 calls/);
+    // Making of block comes before left-off / recent history.
+    assert.ok(sessionHtml.indexOf('graph-panel-making') < sessionHtml.indexOf('Last prompt'));
+    assert.match(
+      sessionHtml,
+      /href="\/making-of\/session\/loop-write-greeting-bf5447\?space=polish-verify"/
+    );
+
+    const twinHtml = ui.renderGraphSelectionPanel({
+      item: {
+        id: 'loop-write-greeting-bf5447',
+        title: 'loop-write-greeting',
+        engine: 'cursor',
+        activityState: 'completed',
+        displayState: 'done',
+      },
+      history: [
+        {
+          type: 'prompt-reply',
+          at: '2026-12-01T21:19:07.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'The previous evaluation for this loop phase failed. Fix the issues…',
+          source: 'run-log',
+        },
+        {
+          type: 'turn',
+          at: '2026-12-01T21:19:07.400Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'The previous evaluation for this loop phase failed. Fix the issues…',
+          source: 'headless-run',
+        },
+        {
+          type: 'prompt-reply',
+          at: '2026-12-01T21:17:07.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Create a file named HELLO.txt…',
+          source: 'run-log',
+        },
+        {
+          type: 'turn',
+          at: '2026-12-01T21:17:07.200Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Create a file named HELLO.txt…',
+          source: 'headless-run',
+        },
+      ],
+      makingHref: '/making-of/session/x',
+    });
+    assert.equal((twinHtml.match(/The previous evaluation/g) || []).length, 1);
+    assert.equal((twinHtml.match(/Create a file named HELLO/g) || []).length, 1);
+
+    const projectHtml = ui.renderGraphSelectionPanel({
+      item: { id: 'project:polish-verify', name: 'polish-verify', sessionCount: 2, filterState: 'idle' },
+      sessionSummaries: [
+        {
+          id: 'a',
+          title: 'regular-session',
+          status: 'active',
+          activityState: 'idle',
+          displayState: 'idle',
+        },
+        {
+          id: 'b',
+          title: 'loop-write-greeting',
+          status: 'active',
+          activityState: 'completed',
+          displayState: 'done',
+        },
+      ],
+      makingHref: '/making-of/greeting-loop?space=polish-verify',
+      makingOf: { totals: { calls: 12, toolCalls: 20 }, commits: [] },
+    });
+    assert.match(projectHtml, /polish-verify/);
+    assert.match(projectHtml, /Sessions/);
+    assert.match(projectHtml, /regular-session/);
+    assert.match(projectHtml, /href="\/making-of\/greeting-loop\?space=polish-verify"/);
   });
 });
 
