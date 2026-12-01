@@ -3,7 +3,7 @@
 **Goals**
 
 - Isolate a throwaway fleet with `--space` / `AFLT_SPACE`
-- Create, list, show current, and safely remove a space
+- Create, list, show current, safely remove a space, and rehome fleet artifacts between homes
 - Switch the Herdr af sessions panel between spaces
 - Know per-space home, port, LaunchAgent label, memory, and notify-off default
 - Leave default / no-space behavior unchanged when you omit `--space`
@@ -32,6 +32,9 @@ aflt space list [--json]      # alias: aflt space ls
 aflt space create <name> [--json]
 aflt space current [--json]
 aflt space remove <name> [--force] [--json]
+aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
+    [--project NAME | --cwd PATH | --loop NAME]
+aflt space rehome --undo MANIFEST [--dry-run] [--json]
 ```
 
 ### Create
@@ -94,6 +97,33 @@ removed space tutorial
 ```
 
 Only force-remove the **tutorial** (or other throwaway) space you created for this guide — never your default fleet as a “cleanup” step.
+
+### Rehome (move fleet state, not project folders)
+
+Use **`space rehome`** when a project’s sessions, runs, loop state, and message logs should live under a named space but the **git checkout stays where it is**. This is not `aflt adopt` (Herdr panes only).
+
+```bash
+# Plan only — writes nothing
+aflt space rehome --from default --group project --project tutorial --to tutorial --dry-run
+
+# Move matching default-home artifacts into the tutorial space (creates the space if missing)
+aflt space rehome --from default --group project --project tutorial --to tutorial
+
+# By checkout path or loop name
+aflt space rehome --from default --group cwd --cwd "$PWD" --to my-space
+aflt space rehome --from default --group loop --loop hello-aflt --to hello-space
+```
+
+Behavior:
+
+- **Copy → verify → delete** from the source home; never deletes until each copy is verified.
+- Moves **registry rows**, `runs/<id>/`, `loops/<name>/`, and `messages/` logs for the selected group; **session `cwd` values are unchanged** (projects are not relocated).
+- **`--from default`** is `~/.agentfleet` when `AGENTFLEET_HOME` is unset; **`--from <space>`** uses that named space as the source.
+- **Skips** sessions whose cwd is missing, temp dirs like `af-pn-repo-*`, or loops whose work cwd is gone (listed in the plan).
+- **Refuses** when the destination already has the same session id; **warns** on live Herdr tabs or a live loop `runner.lock`.
+- Writes a manifest under `<source>/rehome/`; **`aflt space rehome --undo MANIFEST`** restores from the backup (does not invent data).
+
+Does not restart dashboards or Herdr.
 
 ## Project space from `aflt init`
 
