@@ -1,0 +1,132 @@
+# Retire (archive and delete) a named space
+
+Safe teardown for an aflt named space under `~/.agentfleet/spaces/<name>`: inventory → stop live work → zip archive → checked delete.
+
+The **normal** dashboard model is **one shared dashboard** (typically the default home on port 8787) with the **space switcher** (`?space=`). A dashboard launched for a specific space (`aflt --space X dashboard --serve`) and especially one installed as a per-space LaunchAgent is a **stray**, not the usual path. Those commands still work; retire only refuses them when they are bound to *this* space.
+
+## What this does
+
+- **`aflt space archive <name>`** — builds a verified 0600 zip of the space directory plus engine chat data (Copilot session-state / Cursor chats + transcripts). Read-only with respect to the space and engine trees; only its private staging dir is deleted. Redacts `config.json` `notify.key`. Never copies `mcp-oauth-config` / `session-token-keys`.
+- **`aflt space retire <name>`** — dry-run by default. Refuses env overrides, a per-space LaunchAgent, a live **per-space** dashboard, active loops, busy sessions, unpushed in-space memory, and a missing/stale archive. With `--apply` it purges every session (including archived/done) then `space remove --force`. It **never** stops processes for you.
+- Soft-hide **`aflt archive`** (no `space`) only sets the registry `archived` flag. It is **not** a zip and does not delete anything.
+
+Manual equivalent: stop strays and sessions below → `space archive` (right before retire) → `purge --apply --yes` for each id → `space remove --force`.
+
+## Env (always unset redirects first)
+
+```bash
+E="env -u AGENTFLEET_HOME -u AGENTFLEET_REGISTRY -u AFLT_SPACE -u AGENTFLEET_COPILOT_HOME -u COPILOT_HOME -u AGENTFLEET_CURSOR_HOME -u AFLT_MEMORY_REPO"
+SPACE=lab   # your space name
+```
+
+Why each matters:
+
+| Variable | Risk |
+|---|---|
+| `AGENTFLEET_HOME` | Wins over `--space`; purge/remove hit that tree instead of `~/.agentfleet/spaces/$SPACE`. |
+| `AGENTFLEET_REGISTRY` | Session lookup and delete hit a different `sessions.json` than the space home. |
+| `AFLT_SPACE` | Selects another space name when home is unset; retire refuses a mismatch. |
+| `AGENTFLEET_COPILOT_HOME` / `COPILOT_HOME` | Redirect where purge looks for Copilot session-state. |
+| `AGENTFLEET_CURSOR_HOME` | Redirects Cursor chats / agent-transcripts for purge. |
+| `AFLT_MEMORY_REPO` | Overrides the space `config.json` memoryRepo path. |
+
+Prefer `$E aflt --space $SPACE …` (or `$E aflt space …`) so flags resolve the named home.
+
+## Inventory (read-only)
+
+```bash
+aflt space ls --json
+du -sh ~/.agentfleet/spaces/$SPACE
+$E aflt --space $SPACE ls --all --json          # check .home is the space
+$E aflt --space $SPACE loop status --json
+hc ls --json
+$E aflt ls --all --json                         # .home must be ~/.agentfleet, .space null
+git -C <memoryRepo> status --short
+git -C <memoryRepo> log @{u}..
+git -C <memoryRepo> remote -v
+```
+
+### Check for strays (unexpected per-space dashboard / LaunchAgent)
+
+```bash
+$E aflt --space $SPACE service status --json
+cat ~/.agentfleet/spaces/$SPACE/dashboard-serve.json   # pid may be stale; file is never removed on exit
+```
+
+If a **per-space LaunchAgent** or a **per-space dashboard** is present, that is unexpected:
+
+1. Uninstall the LaunchAgent: `$E aflt --space $SPACE service uninstall --json` (KeepAlive would restart a killed dashboard and **recreate the space folder** after remove — that is why the check stays).
+2. Stop the per-space dashboard only after verifying: pid alive, its command/env is **this** space (`--space $SPACE` or `AGENTFLEET_HOME` / `AFLT_SPACE` bound to this space), listening on the recorded port; then `kill -TERM <pid>` (exact pid only).
+
+**Do NOT** stop the shared dashboard (default home, e.g. port 8787) just because this space shows up in its switcher. Viewing via `?space=` does not bind the process to this space (`dashboard-serve.json` is written only for the home the process was started in), and retire does not count that shared dashboard as this space’s dashboard.
+
+Engine data per `chatId`:
+
+| Path | Purge / archive |
+|---|---|
+| `~/.copilot/session-state/<chatId>/` + `.session-operation-locks/<chatId>.lock` | Purge deletes; archive copies |
+| `~/.copilot/mcp-oauth-config/session-token-keys/<chatId>/` | Secrets — aflt **never** touches or archives |
+| `~/.copilot/session-store.db` | aflt never reads/writes; schema not documented by aflt; query read-only only |
+| `~/.copilot/open-sessions-state.json` | Leave alone |
+| `~/.cursor/chats/<hash>/<chatId>/` + `agent-transcripts/<chatId>/` | Purge deletes; archive copies |
+| OpenCode shared sqlite | Purge skips |
+
+`aflt space remove --force` deletes the whole space directory including the default memory git repo (`<space>/memory`) and does **not** check for remaining sessions, a live dashboard, or the LaunchAgent. `AGENTFLEET_REGISTRY`, `COPILOT_HOME`, `AGENTFLEET_COPILOT_HOME`, and `AGENTFLEET_CURSOR_HOME` redirect where purge looks.
+
+## Stop (in order — aflt never does this for you)
+
+1. **Stray LaunchAgent** (if installed for this space): `$E aflt --space $SPACE service uninstall --json`.
+2. **Loops**: `$E aflt --space $SPACE loop stop <name>` for each active loop; recheck `runnerPid` null.
+3. **Stray per-space dashboard** (only if bound to this space): verify pid / command / env / listen port, then `kill -TERM <pid>` (exact pid only). Never `pkill` / `killall`. Leave the shared dashboard alone.
+4. **Sessions**: `$E aflt --space $SPACE stop <exact-id> --json` for each live pane or `runPid` (stop uses `hc` interrupt/kill for a live pane; SIGTERM to the process group then SIGKILL after 5s for headless; no-op when already finished; refuses another `runHost`).
+5. Recheck `$E aflt --space $SPACE ls --all --json` and `hc ls`. Leftover panes: `hc kill <exact key>`.
+
+## Archive
+
+Make the archive **right before** retire so `MANIFEST.json` session ids match the current registry (`archive_stale` otherwise).
+
+```bash
+$E aflt space archive $SPACE --json
+# engine data included by default; --no-engine to skip
+```
+
+Produces `~/aflt-archives/<space>-<YYYY-MM-DD>-<HHMMSS>.zip` (0600), `MANIFEST.json`, sha256. Excludes `mcp-oauth-config` / `session-token-keys`; redacts `notify.key`.
+
+**Warn:** chat transcripts and `runs/*/engine/*.jsonl` can contain anything pasted into a chat. A memory repo **outside** the space is not in the archive.
+
+## Delete
+
+Preferred:
+
+```bash
+$E aflt space retire $SPACE --archive <zip> --json          # dry-run
+$E aflt space retire $SPACE --archive <zip> --apply --yes --json
+```
+
+Manual:
+
+1. `$E aflt --space $SPACE purge <id> --json` must be `ok:true` for every id (dry-run stops at the first busy session; `--apply` continues and can partially delete). Use `--with-children` or list every id. Check skip rows (non-UUID `chatId` skipped).
+2. `$E aflt --space $SPACE purge <id>… --apply --yes`
+3. `$E aflt space remove $SPACE --force --json` — `rm -rf` of the whole space (loops/, config.json, memory/ git repo); no live checks.
+
+Order matters: **purge first**. `space remove` alone leaves engine chats behind.
+
+## Manual steps the CLI does not do
+
+- Delete `~/.copilot/mcp-oauth-config/session-token-keys/<chatId>` one exact path per chat (`rm -rf -- path`).
+- Optional `session-store.db` row cleanup: backup with `sqlite3 .backup`, single transaction, `PRAGMA integrity_check`. Copilot processes use the db concurrently; aflt cannot confirm table names.
+
+## Verify
+
+```bash
+aflt space ls --json                    # space gone
+# find engine paths for each chatId — nothing left
+hc ls --json                            # no panes for those sessions
+$E aflt ls --all --json                 # default fleet intact
+unzip -tq <archive.zip>
+shasum -a 256 <archive.zip>
+```
+
+## Things not to touch
+
+Work repos, other spaces, the default fleet, the **shared** dashboard / other Herdr panes. Never `pkill` / `killall` / fuzzy targets — exact ids and pids only.

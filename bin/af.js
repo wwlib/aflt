@@ -38,7 +38,11 @@ const doctorLib = require('../lib/doctor');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
 const spaceRehome = require('../lib/space-rehome');
+const spaceRetire = require('../lib/space-retire');
 const evalMeasure = require('../scripts/eval/measure');
+
+/** Snapshot of process.env before --space / AFLT_SPACE rewrites AGENTFLEET_HOME. */
+let ORIGINAL_PROCESS_ENV = null;
 const {
   parseArgs,
   resolveCwd,
@@ -550,6 +554,25 @@ Usage:
                             Print the current space name, or (default).
   aflt space remove <name> [--force] [--json]
                             Remove a named space directory. Refuses non-empty
+                            without --force. Never removes the default home.
+                            Does not check for sessions, a live dashboard, or
+                            the LaunchAgent; deletes the whole dir including
+                            the default memory git repo (<space>/memory).
+  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
+                            Zip a named space (read-only w.r.t. space/engine
+                            data). Engine chats included by default; excludes
+                            mcp-oauth-config/session-token-keys; redacts
+                            config.json notify.key. Default out: ~/aflt-archives.
+                            See docs/how-to/retire-a-space.md.
+  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]
+                            Checked delete of a named space (dry-run default).
+                            Refuses env overrides, a stray per-space LaunchAgent
+                            / per-space dashboard (shared switcher dashboard is
+                            not a blocker), active loops, busy sessions,
+                            unpushed in-space memory, stale archive. Prefers
+                            --archive from space archive; with --apply purges
+                            sessions then remove --force. Never stops processes
+                            itself.
   aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME
                             [--dry-run] [--json] [--project NAME | --cwd PATH | --loop NAME]
                             Copy matching sessions, runs/, loops/, and message
@@ -560,7 +583,6 @@ Usage:
                             session id collisions. Does not move project dirs.
   aflt space rehome --undo MANIFEST [--dry-run] [--json]
                             Restore a prior rehome from its manifest + backup.
-                            without --force. Never removes the default home.
   aflt eval measure [--json] [--out DIR]
                             Hermetic self-measurement: suite summary (pass/fail/
                             skip, per-file duration, flake rerun), best-effort
@@ -670,11 +692,13 @@ const LOOP_USAGE =
   'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | start <file> | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
 
 const SPACE_USAGE =
-  'usage: aflt space list|ls|create|current|remove|rehome [--json]\n' +
+  'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
   '  aflt space list|ls [--json]\n' +
   '  aflt space create <name> [--json]\n' +
   '  aflt space current [--json]\n' +
   '  aflt space remove <name> [--force] [--json]\n' +
+  '  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]\n' +
+  '  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]\n' +
   '  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
@@ -777,6 +801,8 @@ function cmdVersion(rest) {
 }
 
 async function main() {
+  // Capture before applySpaceSelection mutates AGENTFLEET_HOME / AFLT_SPACE.
+  ORIGINAL_PROCESS_ENV = Object.freeze({ ...process.env });
   const rawArgv = process.argv.slice(2);
   fleetPolicy.resetAllowNoSpace();
   const noSpaceStripped = fleetPolicy.stripNoSpaceFlag(rawArgv);
@@ -993,7 +1019,7 @@ async function main() {
       cmdService(rest);
       break;
     case 'space':
-      cmdSpace(rest);
+      await cmdSpace(rest);
       break;
     case 'eval':
       await cmdEval(rest);
@@ -8689,7 +8715,31 @@ async function cmdLoop(argv) {
   fail(`unknown loop subcommand: ${sub}\n${usage}`);
 }
 
-function cmdSpace(argv) {
+async function confirmRetireApply(spaceName, { yes, asJson }) {
+  if (yes) return true;
+  if (asJson || !process.stdin.isTTY || !process.stdout.isTTY) {
+    fail(
+      'aflt space retire --apply requires --yes when not on a TTY (or pass --json with --yes)',
+      { json: asJson }
+    );
+  }
+  const readline = require('readline/promises');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const expect = String(spaceName);
+    const answer = String(
+      await rl.question(`Type the space name (${expect}) to permanently retire it: `)
+    ).trim();
+    if (answer !== expect) {
+      fail('confirmation did not match; aborted');
+    }
+    return true;
+  } finally {
+    rl.close();
+  }
+}
+
+async function cmdSpace(argv) {
   const { args, flags } = parseArgs(argv || []);
   const sub = args[0];
   const asJson = Boolean(flags.json);
@@ -8869,6 +8919,106 @@ function cmdSpace(argv) {
       }
       fail(err.message || String(err), { json: asJson });
     }
+  }
+
+  if (sub === 'archive') {
+    const name = args[1];
+    if (!name) {
+      fail(
+        'usage: aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]',
+        { json: asJson }
+      );
+    }
+    const noEngine = Boolean(flags['no-engine'] || flags.noEngine);
+    const includeEngine = Boolean(flags['include-engine'] || flags.includeEngine);
+    const out =
+      flags.out != null && flags.out !== true
+        ? String(flags.out)
+        : null;
+    const result = spaceRetire.archiveSpace(name, {
+      out,
+      noEngine,
+      includeEngine: includeEngine || !noEngine,
+      env: process.env,
+    });
+    if (!result.ok) {
+      if (asJson) {
+        emitJson(result);
+        process.exitCode = 1;
+        return;
+      }
+      fail(result.error || 'space archive failed', { json: asJson });
+    }
+    if (asJson) {
+      emitJson(result);
+      return;
+    }
+    process.stdout.write(`${result.zip}\n`);
+    process.stdout.write(`sha256 ${result.sha256}\n`);
+    return;
+  }
+
+  if (sub === 'retire') {
+    const name = args[1];
+    if (!name) {
+      fail(
+        'usage: aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]',
+        { json: asJson }
+      );
+    }
+    const apply = Boolean(flags.apply);
+    const yes = Boolean(flags.yes || flags.y);
+    const noArchive = Boolean(flags['no-archive'] || flags.noArchive);
+    const archive =
+      flags.archive != null && flags.archive !== true ? String(flags.archive) : null;
+    if (noArchive && archive) {
+      fail('--archive cannot be combined with --no-archive', { json: asJson });
+    }
+    if (apply) {
+      await confirmRetireApply(name, { yes, asJson });
+    }
+    const result = spaceRetire.retireSpace(name, {
+      apply,
+      noArchive,
+      archive,
+      env: process.env,
+      originalEnv: ORIGINAL_PROCESS_ENV || { ...process.env },
+    });
+    if (asJson) {
+      emitJson(result);
+      if (!result.ok) process.exitCode = 1;
+      return;
+    }
+    if (!result.ok) {
+      process.stderr.write(`aflt space retire: blocked (${(result.blockers || []).length} blocker(s))\n`);
+      for (const b of result.blockers || []) {
+        process.stderr.write(`  [${b.code}] ${b.message}\n`);
+        if (b.hint) process.stderr.write(`    hint: ${b.hint}\n`);
+      }
+      for (const w of result.warnings || []) {
+        process.stderr.write(`  warning [${w.code}] ${w.message}\n`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    if (!apply) {
+      process.stdout.write(
+        `retire dry-run ok for space ${result.space} (${result.sessions.length} session(s))\n`
+      );
+      process.stdout.write(`  spacePath: ${result.spacePath}\n`);
+      if (result.archive && result.archive.path) {
+        process.stdout.write(`  archive: ${result.archive.path}\n`);
+      }
+      process.stdout.write(`  would purge ${result.sessions.length} session(s) then remove space\n`);
+      return;
+    }
+    process.stdout.write(`retired space ${result.space}\n`);
+    if (result.verify) {
+      process.stdout.write(
+        `  verify: ${result.verify.ok ? 'ok' : 'FAILED'} (spaceGone=${result.verify.spaceGone})\n`
+      );
+    }
+    return;
   }
 
   fail(`unknown space subcommand: ${sub}\n${usage}`, { json: asJson });
