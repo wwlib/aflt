@@ -55,6 +55,7 @@ const {
   applySpaceSelection,
   currentSpaceName,
 } = require('../lib/util');
+const fleetPolicy = require('../lib/fleet-home-policy');
 
 /** Resolve + attach `project` for a new session row (stores derived name). */
 function applyProjectField(entry, flags, { parent = null, cache = null } = {}) {
@@ -89,12 +90,15 @@ Usage:
   aflt new "<title>" [--cwd DIR] [--prompt "..."] [--model X] [--engine cursor|copilot|opencode]
                             [--project NAME] [--force] [--messaging|--no-messaging]
                             [--tag T]... [--dry-run]
+                            Refuses the default home unless --space, AFLT_SPACE,
+                            a project .agentfleet.json space, or --no-space.
   aflt init <name> [--dir PATH] [--space NAME | --no-space] [--engine cursor|copilot|opencode]
                             [--goal TEXT] [--stack TEXT] [--checks TEXT] [--guidance FILE]
                             [--budget-credits N] [--budget-hours N] [--yes] [--existing]
                             [--isolated] [--force] [--json]
                             Start a looped project: folder (default ./<name>),
-                            git init, a space named after it (or --space), and
+                            git init, a dedicated space by default (or --space;
+                            --no-space keeps the current/default home), and
                             starter SPEC.md / AGENTS.md / .agentfleet.json from a
                             few plain questions (TTY) or flags (--yes). Existing
                             docs are kept unless --force. Refuses a folder with
@@ -588,14 +592,21 @@ Global flags:
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
                             AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
-                            Names: [A-Za-z0-9][A-Za-z0-9._-]*
+                            Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
+                            aflt new, aflt run, aflt loop init, and aflt loop run
+                            unless the project records a space in .agentfleet.json
+                            or you pass --no-space (legacy default home).
+  --no-space              Allow session/loop creators to use the default home
+                            (~/.agentfleet). aflt init skips creating a space.
 
 Environment:
   AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet, or
                             ~/.agentfleet/spaces/<name> when a space is selected
-                            and this is unset). Explicit value always wins.
-  AFLT_SPACE              Named space (overridden by --space). Opt-in isolation
-                            so a test space cannot alert/write into the default.
+                            and this is unset). Explicit non-default paths (tests,
+                            hermetic homes) are allowed without --space.
+                            Explicit value always wins for the directory.
+  AFLT_SPACE              Named space (overridden by --space). Select a fleet
+                            before aflt new / run / loop init / loop run.
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -670,6 +681,21 @@ function hasHelpFlag(argv) {
   return (argv || []).some((a) => a === '-h' || a === '--help');
 }
 
+/** Apply project space when allowed, then refuse the default home for session creators. */
+function enforceFleetSpaceForCreate(cwd, { json } = {}) {
+  const loopInit = require('../lib/loop-init');
+  try {
+    loopInit.applyProjectSpaceIfNeeded(cwd, { throwOnError: true });
+  } catch (err) {
+    fail(err.message || String(err), { json });
+  }
+  try {
+    fleetPolicy.assertFleetSpaceForMutation({ cwd, env: process.env });
+  } catch (err) {
+    fail(err.message || String(err), { json });
+  }
+}
+
 function earlyHelpUsage(argv) {
   const args = Array.isArray(argv) ? argv.filter((a) => a !== '-h' && a !== '--help') : [];
   if (!args.length) return USAGE;
@@ -738,7 +764,10 @@ function cmdVersion(rest) {
 
 async function main() {
   const rawArgv = process.argv.slice(2);
-  const stripped = stripSpaceFlag(rawArgv);
+  fleetPolicy.resetAllowNoSpace();
+  const noSpaceStripped = fleetPolicy.stripNoSpaceFlag(rawArgv);
+  fleetPolicy.setAllowNoSpace(noSpaceStripped.noSpace);
+  const stripped = stripSpaceFlag(noSpaceStripped.argv);
   if (stripped.sawSpace) {
     try {
       const applied = applySpaceSelection({
@@ -971,7 +1000,7 @@ async function cmdInit(argv) {
   const asJson = recoverBoolFlag(flags, 'json', positional);
   const yes = recoverBoolFlag(flags, 'yes', positional) || recoverBoolFlag(flags, 'y', positional);
   const force = recoverBoolFlag(flags, 'force', positional);
-  const noSpace = recoverBoolFlag(flags, 'no-space', positional);
+  const noSpace = recoverBoolFlag(flags, 'no-space', positional) || fleetPolicy.allowNoSpaceActive();
   const existing = recoverBoolFlag(flags, 'existing', positional);
   const isolated = recoverBoolFlag(flags, 'isolated', positional);
   const usage =
@@ -1065,17 +1094,6 @@ async function cmdLoopInit(argvRest) {
   const isolated = recoverBoolFlag(flags, 'isolated', positional);
   const cwd = typeof flags.cwd === 'string' ? path.resolve(flags.cwd) : process.cwd();
   const loopInit = require('../lib/loop-init');
-  // A project made by `aflt init` records its space; use it unless one was chosen.
-  if (!currentSpaceName() && !require('../lib/util').envNonEmpty(process.env, 'AGENTFLEET_HOME')) {
-    const pc = loopInit.readProjectConfig(cwd);
-    if (pc.space) {
-      try {
-        applySpaceSelection({ sawSpace: true, spaceFlag: String(pc.space), env: process.env });
-      } catch (err) {
-        fail(err.message || String(err), { json: asJson });
-      }
-    }
-  }
   let engineName = null;
   if (flags.engine) {
     try {
@@ -1162,6 +1180,10 @@ async function cmdNew(argv) {
   }
 
   const cwd = resolveCwd(flags.cwd || flags.C);
+  const asJsonEarly = Boolean(flags.json);
+  if (!flags.help && !flags.h) {
+    enforceFleetSpaceForCreate(cwd, { json: asJsonEarly });
+  }
   const prompt = flags.prompt || '';
   const model = flags.model || null;
   const tags = collectTags(flags);
@@ -4650,6 +4672,12 @@ async function cmdRun(argv) {
     );
   }
 
+  const runCwd = resolveCwd(flags.cwd || flags.C);
+  const asJsonGate = Boolean(flags.json);
+  if (!flags.help && !flags.h) {
+    enforceFleetSpaceForCreate(runCwd, { json: asJsonGate });
+  }
+
   const engineFlag = flags.engine ? String(flags.engine) : null;
   if (engineFlag) {
     try {
@@ -8128,6 +8156,23 @@ async function cmdDoctor(argv) {
   } catch (err) {
     add('agent_docs', true, `status unavailable: ${err.message}`);
   }
+  try {
+    const mixed = doctorLib.mixedDefaultFleetCheck(process.env, { strict });
+    checks.push({
+      name: mixed.name,
+      ok: mixed.ok,
+      status: mixed.status,
+      detail: mixed.detail,
+      ...(mixed.data ? { data: mixed.data } : {}),
+    });
+  } catch (err) {
+    checks.push({
+      name: 'default_home_mixed',
+      ok: false,
+      status: strict ? 'fail' : 'warn',
+      detail: err.message || String(err),
+    });
+  }
   // copilot/hc optional for plain-only workflows — warn on old herdr-core but do not fail exit
   const legacyOk = checks
     .filter(
@@ -8146,10 +8191,13 @@ async function cmdDoctor(argv) {
           'notify',
           'memory_doc_agent',
           'agent_docs',
+          'default_home_mixed',
         ].includes(c.name)
     )
     .every((c) => c.ok);
   let ok = legacyOk;
+  const mixedEntry = checks.find((c) => c.name === 'default_home_mixed');
+  if (strict && mixedEntry && mixedEntry.status === 'fail') ok = false;
   let failed = [];
   const extended = strict || flags.port != null || flags.loop != null;
   if (extended) {
@@ -8231,8 +8279,7 @@ async function cmdLoop(argv) {
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
   }
-  if (['run', 'start', 'status', 'resume', 'approve'].includes(sub)) {
-    const loopInit = require('../lib/loop-init');
+  if (['run', 'start', 'status', 'resume', 'approve', 'init'].includes(sub)) {
     let spaceCwd = process.cwd();
     if ((sub === 'run' || sub === 'start') && args[1]) {
       try {
@@ -8244,10 +8291,21 @@ async function cmdLoop(argv) {
         /* keep cwd */
       }
     }
-    try {
-      loopInit.applyProjectSpaceIfNeeded(spaceCwd, { throwOnError: true });
-    } catch (err) {
-      fail(err.message || String(err), { json: asJson });
+    if (sub === 'init') {
+      const { flags: loopInitFlags } = parseArgs(argv.slice((argv || []).indexOf('init') + 1));
+      if (typeof loopInitFlags.cwd === 'string') {
+        spaceCwd = path.resolve(loopInitFlags.cwd);
+      }
+    }
+    if ((sub === 'run' || sub === 'init') && !hasHelpFlag(argv)) {
+      enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
+    } else if (['start', 'status', 'resume', 'approve'].includes(sub)) {
+      const loopInit = require('../lib/loop-init');
+      try {
+        loopInit.applyProjectSpaceIfNeeded(spaceCwd, { throwOnError: true });
+      } catch (err) {
+        fail(err.message || String(err), { json: asJson });
+      }
     }
   }
   if (

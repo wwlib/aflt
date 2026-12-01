@@ -57,13 +57,13 @@ _af() {
       COMPREPLY=( $(compgen -W "--all --dry-run --json" -- "${cur}") )
       ;;
     new|add)
-      COMPREPLY=( $(compgen -W "--cwd --prompt --model --tag --chat --engine --project --force --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--no-space --cwd --prompt --model --tag --chat --engine --project --force --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
       ;;
     init)
       COMPREPLY=( $(compgen -W "--dir --space --no-space --engine --goal --stack --checks --budget-credits --budget-hours --yes --existing --isolated --force --json cursor copilot opencode" -- "${cur}") )
       ;;
     run)
-      COMPREPLY=( $(compgen -W "--prompt --cwd --model --engine --project --mode --force --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--no-space --prompt --cwd --model --engine --project --mode --force --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
       ;;
     spawn)
       if [[ "$prev" == "--parent" ]]; then
