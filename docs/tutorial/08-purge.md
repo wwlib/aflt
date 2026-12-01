@@ -4,9 +4,9 @@
 
 - Prefer soft archive and dry-run before any delete
 - Know what `purge` removes vs what `rm` keeps
-- Never run a worked example that deletes your real default space
+- Never run a worked example that deletes live data outside your throwaway tutorial space
 
-All examples below use `--space tutorial` (or `AFLT_SPACE=tutorial`). Do not copy them against the default home.
+All examples below use `--space tutorial` (or `AFLT_SPACE=tutorial`). Use named spaces — do not point destructive commands at the fleet root or production homes.
 
 ## Soft hide: archive / unarchive
 
@@ -66,4 +66,4 @@ aflt --space tutorial orphans --json
 aflt --space tutorial ls --archived --json
 ```
 
-Do **not** run `purge --apply` or `space remove` against your default home as part of this exercise. Space removal is covered in [11 — Named spaces](11-spaces.md).
+Do **not** run `purge --apply` or `space remove` against any home you care about as part of this exercise. Space removal is covered in [11 — Named spaces](11-spaces.md).

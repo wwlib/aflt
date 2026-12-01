@@ -17,9 +17,9 @@ aflt --space tutorial dashboard --serve
 # defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
 ```
 
-Named spaces get a unique dashboard port (8788+) in their `config.json` when created, skipping ports another space records and ports already in use (for example a dashboard started with `--port`; `dashboard --serve` notes its port in `dashboard-serve.json`). Default / no-space behavior stays **8787** and LaunchAgent label `dev.aflt.dashboard`.
+Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping ports another space records and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json`). **`aflt dashboard --serve` requires a named space** (`--space` / `AFLT_SPACE` or project `.agentfleet.json` `space`); the fleet root `~/.agentfleet` is not a serve target.
 
-Serving does **not** read the project's `.agentfleet.json` space automatically. Pass `--space <name>` or set `AFLT_SPACE`, even when you are inside that project's folder. Open the URL printed by the server; port 8787 may still show a separate default fleet.
+Serving does **not** read the project's `.agentfleet.json` space automatically. Pass `--space <name>` or set `AFLT_SPACE`, even when you are inside that project's folder. Open the URL printed by the server.
 
 ```bash
 aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1
@@ -45,7 +45,7 @@ The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
 with `--space NAME` opens that serve space; otherwise a still-valid saved pick
 wins, else the first named space — and the UI puts `?space=` in the URL. If there
 are no named spaces yet, it shows an empty state (`aflt space create <name>`)
-instead of the default home. The choice is stored in `localStorage` and mirrored
+instead of the fleet root. The choice is stored in `localStorage` and mirrored
 in the URL (`?space=` wins on reload). When you view a space this process is not
 serving, the meta line notes that writes land there but the loop scheduler is not
 running for that space; the UI shows a short notice after cross-space loop actions.
@@ -89,8 +89,8 @@ aflt --space tutorial service install --print   # show plist without writing
 # aflt --space tutorial service uninstall
 ```
 
-- Default label/plist: `dev.aflt.dashboard`
-- Named space: `dev.aflt.dashboard.<space>` (never overwrites the default)
+- Requires a named space (`aflt --space <name> service install …`); refuses the fleet root
+- LaunchAgent label/plist: `dev.aflt.dashboard.<space>`
 - Logs under `$AGENTFLEET_HOME/logs`
 - KeepAlive runs `aflt dashboard --serve`
 - Unsupported on non-macOS (clear error, exit 1)
@@ -115,4 +115,4 @@ aflt --space tutorial service install --print --json | head -c 500
 aflt --space tutorial space list --json
 ```
 
-Do **not** start a long-lived dashboard against your real default home while following this tutorial. If you serve, use `--space tutorial` and stop with Ctrl-C.
+Do **not** start a long-lived dashboard without an explicit tutorial space while following this guide. If you serve, use `--space tutorial` and stop with Ctrl-C.

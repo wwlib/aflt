@@ -43,8 +43,8 @@ enforcement is skipped when usage is unknown.
 `.agentfleet.json` (from project cwd or the definition path on run/start), unless
 a space is already selected by `--space` or `AFLT_SPACE`. The dashboard and
 `making-of` follow `?space=` / the Space dropdown instead. `aflt init` creates a
-space by default; `loop run` and `loop init` refuse the default home unless the
-project records `space` or you pass `--no-space`.
+space by default; `loop run` and `loop init` refuse the fleet root unless the
+project records `space` or you pass `--space` / `AFLT_SPACE`.
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 
@@ -180,4 +180,4 @@ aflt --space tutorial loop status --json
 
 From this checkout, `--allow-existing` is required (the repo is not an empty dedicated git repo); without it the dry-run lists the reasons and exits 1.
 
-Confirm validate exits 0 and dry-run does not create a runner lock under a real default home (you are on `--space tutorial`).
+Confirm validate exits 0 and dry-run does not create a runner lock outside your tutorial space (you are on `--space tutorial`).

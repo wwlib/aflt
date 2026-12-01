@@ -6,8 +6,8 @@
 - Create, list, show current, safely remove a space, and rehome fleet artifacts between homes
 - Switch the Herdr af sessions panel between spaces
 - Know per-space home, port, LaunchAgent label, memory, and notify-off default
-- Use a named space for new sessions and loops (`aflt init` creates one by default)
-- Legacy default home only when you explicitly pass `--no-space`
+- Use a named space for new sessions and loops (`aflt init` always creates one)
+- Treat `~/.agentfleet` as the fleet root (`spaces/`) — not a selectable space
 
 ## Selection
 
@@ -23,7 +23,7 @@ aflt <command> …
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
 - Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
-- **No `--space` / no `AFLT_SPACE`** → default home (`~/.agentfleet`) for reads (`ls`, `dashboard`, …); `aflt new` / `run` / `loop init` / `loop run` refuse it unless `.agentfleet.json` sets `space` or you pass `--no-space`
+- **No `--space` / no `AFLT_SPACE`** → fleet root (`~/.agentfleet`) for a few read-only probes when you set `AGENTFLEET_HOME` explicitly; `aflt new` / `run` / `loop init` / `loop run`, `dashboard --serve`, and `service install` **refuse** the fleet root unless `.agentfleet.json` sets `space` (creators / serve) or you select a named space
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands
@@ -49,7 +49,7 @@ Text:
 ```text
 created space tutorial
   path: …/.agentfleet/spaces/tutorial
-  port: 8788          # first free ≥8788 not recorded by a space and not listening now; 8787 reserved for default
+  port: 8788          # first free ≥8788 not recorded by a space and not listening now
   memoryRepo: …/.agentfleet/spaces/tutorial/memory
   service: dev.aflt.dashboard.tutorial
   notify: off
@@ -59,7 +59,7 @@ JSON fields include `ok`, `name`, `path`, `port`, `memoryRepo`, `serviceLabel`, 
 
 Selecting a space with `--space` / `AFLT_SPACE` does not create its folder by itself; `space create` (or the first command that writes state) does.
 
-New space config records: unique dashboard port, `notify.enabled: false`, isolated `memoryRepo`, LaunchAgent label `dev.aflt.dashboard.<space>` (default label `dev.aflt.dashboard` unchanged).
+New space config records: unique dashboard port, `notify.enabled: false`, isolated `memoryRepo`, LaunchAgent label `dev.aflt.dashboard.<space>`.
 
 ### List / current
 
@@ -69,22 +69,24 @@ aflt --space tutorial space current
 ```
 
 ```text
-current: (default)
-* (default)  …/.agentfleet  port=8787  label=dev.aflt.dashboard
+current: (none)
   tutorial  …/.agentfleet/spaces/tutorial  port=8788  label=dev.aflt.dashboard.tutorial
 ```
 
+With `--space tutorial` selected:
+
 ```text
-tutorial
+current: tutorial
+  tutorial  …/.agentfleet/spaces/tutorial  port=8788  label=dev.aflt.dashboard.tutorial
 ```
 
-Without a space selected, `space current` prints `(default)`.
+Without a space selected, `space current` prints `(none)` (JSON: `space: null`, `label: null`).
 
-`aflt space ls` is an alias of `space list`. `aflt space ls --json` returns `{ current, default: { name: null, label: "(default)", path, current, port, serviceLabel }, spaces: [ { name, path, current, port, … } ] }` — the Herdr panel's space picker reads this.
+`aflt space ls` is an alias of `space list`. `aflt space ls --json` returns `{ "current": null | "<name>", "spaces": [ { "name", "path", "current", "port", … } ] }` — no `(default)` row for the fleet root. The Herdr panel's space picker reads this.
 
 ### Remove (safe cleanup of this tutorial)
 
-`remove` refuses a non-empty space without `--force`. It **never** removes the default home. A space made by `space create` already holds a `config.json`, so plain `remove` reports `space "tutorial" is not empty (has config or other files); pass --force to remove` and exits 1; use `--force` once you are sure.
+`remove` refuses a non-empty space without `--force`. A space made by `space create` already holds a `config.json`, so plain `remove` reports `space "tutorial" is not empty (has config or other files); pass --force to remove` and exits 1; use `--force` once you are sure.
 
 ```bash
 # After you are done with the throwaway tutorial space:
@@ -97,17 +99,17 @@ aflt space remove tutorial --force --json
 removed space tutorial
 ```
 
-Only force-remove the **tutorial** (or other throwaway) space you created for this guide — never your default fleet as a “cleanup” step.
+Only force-remove the **tutorial** (or other throwaway) space you created for this guide — not the fleet root itself.
 
 ### Rehome (move fleet state, not project folders)
 
-Use **`space rehome`** when a project’s sessions, runs, loop state, and message logs should live under a named space but the **git checkout stays where it is**. This is not `aflt adopt` (Herdr panes only).
+Use **`space rehome`** when a project's sessions, runs, loop state, and message logs should live under a named space but the **git checkout stays where it is**. This is not `aflt adopt` (Herdr panes only).
 
 ```bash
 # Plan only — writes nothing
 aflt space rehome --from default --group project --project tutorial --to tutorial --dry-run
 
-# Move matching default-home artifacts into the tutorial space (creates the space if missing)
+# Move matching fleet-root artifacts into the tutorial space (creates the space if missing)
 aflt space rehome --from default --group project --project tutorial --to tutorial
 
 # By checkout path or loop name
@@ -119,7 +121,7 @@ Behavior:
 
 - **Copy → verify → delete** from the source home; never deletes until each copy is verified.
 - Moves **registry rows**, `runs/<id>/`, `loops/<name>/`, and `messages/` logs for the selected group; **session `cwd` values are unchanged** (projects are not relocated).
-- **`--from default`** is `~/.agentfleet` when `AGENTFLEET_HOME` is unset; **`--from <space>`** uses that named space as the source.
+- **`--from default`** is the fleet root `~/.agentfleet` when `AGENTFLEET_HOME` is unset (rehome source only — not a selectable space); **`--from <space>`** uses that named space as the source.
 - **Skips** sessions whose cwd is missing, temp dirs like `af-pn-repo-*`, or loops whose work cwd is gone (listed in the plan).
 - **Refuses** when the destination already has the same session id; **warns** on live Herdr tabs or a live loop `runner.lock`.
 - Writes a manifest under `<source>/rehome/`; **`aflt space rehome --undo MANIFEST`** restores from the backup (does not invent data).
@@ -146,7 +148,7 @@ unset AGENTFLEET_HOME
 aflt --space tutorial dashboard --serve
 ```
 
-Use the printed URL and port, not the default dashboard's address.
+Use the printed URL and port for that named space.
 
 ## Test-space workflow
 
@@ -156,7 +158,7 @@ Use the printed URL and port, not the default dashboard's address.
 4. `aflt --space tutorial ls` / `orphans` / `loop status` as needed
 5. `aflt space remove tutorial --force` when finished
 
-In the Herdr **af sessions** panel, click the space name in the header (“default ▾”) to switch the panel to a named space (the panel lists them with `aflt space ls --json` and then passes `--space` on each command it runs; the pick survives Herdr restarts). See [04 — Herdr](04-herdr.md).
+In the Herdr **af sessions** panel, click the space name in the header to switch the panel to a named space (the panel lists them with `aflt space ls --json` and then passes `--space` on each command it runs; the pick survives Herdr restarts). See [04 — Herdr](04-herdr.md).
 
 ## Try it
 
@@ -167,11 +169,11 @@ aflt space list --json
 aflt --space tutorial doctor --json | head -c 200
 ```
 
-When the whole tutorial is done and you verified you are not targeting the default home:
+When the whole tutorial is done and you verified you are not targeting live project data:
 
 ```bash
 aflt space remove tutorial --force
 unset AFLT_SPACE
 aflt space current
-# expect: (default)
+# expect: (none)
 ```

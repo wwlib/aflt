@@ -2,29 +2,30 @@
 // gpui-kit imports) so the node test suite can load this file directly.
 //
 // "aflt space" = a named AgentFleet home under ~/.agentfleet/spaces/<name>.
+// The fleet root (~/.agentfleet) is not a selectable space.
 // Not to be confused with Herdr's own spaces() (app workspaces).
 
-/** localStorage key for the picked aflt space ("" / missing = default). */
+/** localStorage key for the picked aflt space ("" / missing = none). */
 export const AFLT_SPACE_KEY = "afltSpace";
 
 /** Same rule as aflt's validateSpaceName (lib/util.js). */
 const SPACE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** Normalize a stored/picked value: null means the default (no-space) home. */
+/** Normalize a stored/picked value: null means no named space selected. */
 export function normalizeAfltSpace(name) {
   if (name == null) return null;
   const s = String(name).trim();
-  if (!s || s === "default" || s === "(default)") return null;
+  if (!s || s === "default" || s === "(default)" || s === "(none)") return null;
   if (s.includes("..") || !SPACE_NAME_RE.test(s)) return null;
   return s;
 }
 
 /** Label for the header / picker. */
 export function afltSpaceLabel(name) {
-  return normalizeAfltSpace(name) || "default";
+  return normalizeAfltSpace(name) || "(none)";
 }
 
-/** `--space <name>` for a named space; nothing for the default home. */
+/** `--space <name>` for a named space; nothing when none selected. */
 export function afltSpaceArgs(name) {
   const s = normalizeAfltSpace(name);
   return s ? ["--space", s] : [];
@@ -36,7 +37,7 @@ export function withAfltSpace(args, name) {
 }
 
 /**
- * Parse `aflt space ls --json` ({ current, default, spaces: [{ name }] }).
+ * Parse `aflt space ls --json` ({ current, spaces: [{ name }] }).
  * Returns { names: string[] (sorted, valid only), error: string | null }.
  */
 export function parseAfltSpaceList(text) {
@@ -58,14 +59,14 @@ export function parseAfltSpaceList(text) {
   return { names, error: null };
 }
 
-/** Picker options: default first, then every named space. */
+/** Picker options: named spaces only (no fleet-root / default row). */
 export function afltSpaceOptions(names) {
-  return [null, ...(names || []).map(normalizeAfltSpace).filter(Boolean)];
+  return (names || []).map(normalizeAfltSpace).filter(Boolean);
 }
 
 /**
  * Keep the selection only if it still exists.
- * Returns { space, missing } — missing=true means we fell back to default.
+ * Returns { space, missing } — missing=true means we cleared to null.
  */
 export function resolveAfltSpace(selected, names) {
   const s = normalizeAfltSpace(selected);
@@ -84,7 +85,7 @@ export function loadAfltSpace(storage) {
   }
 }
 
-/** Save the selection ("" for default). Returns false when storage is unavailable. */
+/** Save the selection ("" when none). Returns false when storage is unavailable. */
 export function saveAfltSpace(storage, name) {
   try {
     if (!storage || typeof storage.setItem !== "function") return false;

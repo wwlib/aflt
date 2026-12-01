@@ -2878,7 +2878,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (state.noSpaces || (state.dashboard && state.dashboard.noSpaces)) {
         viewNote = 'no spaces · ';
       } else if (viewOnly && !schedulerHere) {
-        // Serve may be the fleet-root home (no named · serving row) — avoid "(default)".
+        // Viewing another named space than the serve process — avoid implying a fleet-root space.
         viewNote = 'writes here; scheduler not running for this space · ';
       }
       metaEl.textContent =

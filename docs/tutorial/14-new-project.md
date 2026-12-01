@@ -40,7 +40,7 @@ aflt init my-app --dir . --existing --yes
 ```
 
 It creates `./tile-dungeon` (or `--dir PATH`), runs `git init`, creates a space
-named after the project (or `--space NAME`; `--no-space` skips space creation and keeps the default home — legacy)
+named after the project (or `--space NAME` to override the default name)
 and writes starter `SPEC.md`, `AGENTS.md` and `.agentfleet.json`
 (`project`, `space`, `engine`, `budget`, `loop`). On a terminal it asks five
 plain questions (goal, stack, how we know it works, credits, hours); `--yes`
@@ -170,7 +170,7 @@ anything outside the folder that the engine could pick up:
   `.github/copilot-instructions.md` in a parent folder;
 - global instructions (`~/.copilot/copilot-instructions.md`, `~/.cursor/rules`);
 - `AFLT_MEMORY_REPO` or a memory repo outside the space;
-- the default space, or a space that also holds sessions for other folders
+- no named space selected, or a space that also holds sessions for other folders
   (its `results/` folder is passed to the engine with `--add-dir`).
 
 `--isolated` turns those warnings into errors. When `AGENTFLEET_HOME` is already

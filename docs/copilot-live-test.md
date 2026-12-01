@@ -86,7 +86,7 @@ export AFLT_SPACE=copilot-live
 
 or pass `--space copilot-live` on every `aflt` command (flag wins over `AFLT_SPACE`). Explicit `AGENTFLEET_HOME` always wins over spaces.
 
-Default (no space) dashboard port is **8787**. A new space records its own port in that space’s `config.json` (`dashboard.port`). Inspect with:
+Default dashboard bind port is **8787** when a space has no recorded `dashboard.port`. A new space records its own port in that space’s `config.json`. Inspect with:
 
 ```bash
 aflt --space copilot-live space current --json
@@ -228,7 +228,7 @@ What this does (see example README):
 
 Budget (from the definition): `maxRuns` 40, `maxHours` 8, `maxPhases` 16. This can take a long time — leave the process running; do not `pkill`/`killall`. To stop: `aflt --space copilot-live loop stop hello-aflt` (exact name).
 
-Optional second terminal — live UI (port from the space config, default 8787 if not using a space):
+Optional second terminal — live UI (requires `--space` / `AFLT_SPACE`; port from the space config, else 8787):
 
 ```bash
 aflt --space copilot-live dashboard --serve

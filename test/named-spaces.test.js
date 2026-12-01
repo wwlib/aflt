@@ -186,7 +186,8 @@ describe('named spaces', () => {
     const listed = af(['space', 'list', '--json'], { AGENTFLEET_HOME: null });
     assert.equal(listed.status, 0, listed.stderr);
     const lj = JSON.parse(listed.stdout);
-    assert.equal(lj.default.current, true);
+    assert.equal(lj.current, null);
+    assert.equal(lj.default, undefined);
     assert.equal(lj.spaces.length, 1);
     assert.equal(lj.spaces[0].name, 'lab');
 
@@ -197,7 +198,8 @@ describe('named spaces', () => {
 
     const curDefault = af(['space', 'current'], { AGENTFLEET_HOME: null });
     assert.equal(curDefault.status, 0);
-    assert.match(curDefault.stdout, /\(default\)/);
+    assert.match(curDefault.stdout, /\(none\)/);
+    assert.doesNotMatch(curDefault.stdout, /\(default\)/);
 
     const curLab = af(['--space', 'lab', 'space', 'current'], { AGENTFLEET_HOME: null });
     assert.equal(curLab.status, 0, curLab.stderr);
@@ -279,9 +281,8 @@ describe('named spaces', () => {
       env: { ...process.env, AFLT_NOTIFY_URL: 'https://example.invalid/hook' },
       launchctl: fake,
     });
-    assert.equal(def.label, 'dev.aflt.dashboard');
-    assert.match(def.plist, /dev\.aflt\.dashboard<\/string>/);
-    assert.doesNotMatch(def.plist, /dev\.aflt\.dashboard\./);
+    assert.equal(def.ok, false);
+    assert.match(def.error, /named space/i);
   });
 
   it('CLI and dashboard surface the non-default space name', () => {

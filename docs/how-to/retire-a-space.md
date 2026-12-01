@@ -2,7 +2,7 @@
 
 Safe teardown for an aflt named space under `~/.agentfleet/spaces/<name>`: inventory → stop live work → zip archive → checked delete.
 
-The **normal** dashboard model is **one shared dashboard** (typically the default home on port 8787) with the **space switcher** (`?space=`). A dashboard launched for a specific space (`aflt --space X dashboard --serve`) and especially one installed as a per-space LaunchAgent is a **stray**, not the usual path. Those commands still work; retire only refuses them when they are bound to *this* space.
+The **normal** dashboard model is **one shared dashboard** started with a named space (`aflt --space <name> dashboard --serve`, often on port 8787) that uses the **space switcher** (`?space=`) to view other spaces. An extra dashboard or LaunchAgent whose process is **bound** to *this* space (its own `--space` / `AGENTFLEET_HOME` / `dashboard-serve.json` for that space) is a **stray**. Retire only refuses dashboards/LaunchAgents bound to *this* space — not the shared viewer that merely lists it.
 
 ## What this does
 
@@ -40,7 +40,7 @@ du -sh ~/.agentfleet/spaces/$SPACE
 $E aflt --space $SPACE ls --all --json          # check .home is the space
 $E aflt --space $SPACE loop status --json
 hc ls --json
-$E aflt ls --all --json                         # .home must be ~/.agentfleet, .space null
+$E aflt ls --all --json                         # without --space: .space null (fleet root; not a work space)
 git -C <memoryRepo> status --short
 git -C <memoryRepo> log @{u}..
 git -C <memoryRepo> remote -v
@@ -58,7 +58,7 @@ If a **per-space LaunchAgent** or a **per-space dashboard** is present, that is 
 1. Uninstall the LaunchAgent: `$E aflt --space $SPACE service uninstall --json` (KeepAlive would restart a killed dashboard and **recreate the space folder** after remove — that is why the check stays).
 2. Stop the per-space dashboard only after verifying: pid alive, its command/env is **this** space (`--space $SPACE` or `AGENTFLEET_HOME` / `AFLT_SPACE` bound to this space), listening on the recorded port; then `kill -TERM <pid>` (exact pid only).
 
-**Do NOT** stop the shared dashboard (default home, e.g. port 8787) just because this space shows up in its switcher. Viewing via `?space=` does not bind the process to this space (`dashboard-serve.json` is written only for the home the process was started in), and retire does not count that shared dashboard as this space’s dashboard.
+**Do NOT** stop the shared dashboard (the named-space serve process others use with the switcher, e.g. port 8787) just because this space shows up in its dropdown. Viewing via `?space=` does not bind the process to this space (`dashboard-serve.json` is written only for the home the process was started in), and retire does not count that shared dashboard as this space’s dashboard.
 
 Engine data per `chatId`:
 

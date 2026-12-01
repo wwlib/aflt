@@ -103,7 +103,7 @@ Prefer this or **tmux** for unattended runs — not `nohup`.
 
 ```bash
 aflt loop start .agentfleet/loop.json --json
-aflt dashboard --serve --port 8787
+aflt --space td-copilot dashboard --serve --port 8787
 ```
 
 Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from
@@ -123,7 +123,7 @@ empty `git init` repo (M0 = `seed-m0.js`, no AI call).
 AFLT_SPACE=td-copilot aflt dashboard --serve --port 8787
 ```
 
-Open `http://127.0.0.1:8787/` → Loops tab. Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example the default space's), pass a free `--port`; each named space also records its own port (`aflt space ls`).
+Open `http://127.0.0.1:8787/` → Loops tab. Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
 
 ![Loops tab: hello-aflt completed with eval scores per phase](images/dashboard-loops.png)
 
