@@ -421,6 +421,19 @@ describe('aflt loop milestone 3', () => {
       /3\/10 runs/
     );
     assert.equal(ui.loopStatusClass('waiting'), 'waiting');
+    assert.equal(
+      ui.loopStatusClass('pending', { status: 'pending', active: true, lockAlive: false }),
+      'paused'
+    );
+    assert.equal(
+      ui.loopStatusClass('pending', { status: 'pending', active: true, lockAlive: true }),
+      'pending'
+    );
+    assert.equal(
+      ui.loopStatusClass('pending', { status: 'pending', active: true, lockAlive: false }),
+      'paused'
+    );
+    assert.equal(ui.loopStatusClass('pending', { status: 'pending', active: true, lockAlive: true }), 'pending');
 
     const list = ui.renderLoopsListHtml(
       [

@@ -37,6 +37,7 @@ const loopLib = require('../lib/loop');
 const doctorLib = require('../lib/doctor');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
+const spaceRehome = require('../lib/space-rehome');
 const evalMeasure = require('../scripts/eval/measure');
 const {
   parseArgs,
@@ -545,6 +546,16 @@ Usage:
                             Print the current space name, or (default).
   aflt space remove <name> [--force] [--json]
                             Remove a named space directory. Refuses non-empty
+  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME
+                            [--dry-run] [--json] [--project NAME | --cwd PATH | --loop NAME]
+                            Copy matching sessions, runs/, loops/, and message
+                            logs into another space (creates the destination
+                            space when missing). Copy → verify → delete source
+                            artifacts; writes a manifest for --undo MANIFEST.
+                            Skips missing/test temp cwds; refuses destination
+                            session id collisions. Does not move project dirs.
+  aflt space rehome --undo MANIFEST [--dry-run] [--json]
+                            Restore a prior rehome from its manifest + backup.
                             without --force. Never removes the default home.
   aflt eval measure [--json] [--out DIR]
                             Hermetic self-measurement: suite summary (pass/fail/
@@ -648,11 +659,14 @@ const LOOP_USAGE =
   'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | start <file> | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
 
 const SPACE_USAGE =
-  'usage: aflt space list|ls|create|current|remove [--json]\n' +
+  'usage: aflt space list|ls|create|current|remove|rehome [--json]\n' +
   '  aflt space list|ls [--json]\n' +
   '  aflt space create <name> [--json]\n' +
   '  aflt space current [--json]\n' +
-  '  aflt space remove <name> [--force] [--json]';
+  '  aflt space remove <name> [--force] [--json]\n' +
+  '  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+  '      [--project NAME | --cwd PATH | --loop NAME]\n' +
+  '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
 
 const SERVICE_USAGE =
   'usage: aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]';
@@ -6580,8 +6594,9 @@ function cmdMsg(argv) {
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
       });
     } else if (dryRun) {
-      process.stdout.write(`${result.message.id}\n`);
-      process.stderr.write('[dry-run] validated; wrote nothing\n');
+      process.stderr.write(
+        `[dry-run] validated; would assign ${result.message.id}; wrote nothing\n`
+      );
       if (result.skipped && result.skipped.length) {
         process.stderr.write(
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
@@ -6650,10 +6665,7 @@ function cmdInbox(argv) {
       session.id,
       { complete: markComplete }
     );
-    for (const m of inbox) {
-      m.status = markComplete ? 'completed' : 'read';
-      m.read = true;
-    }
+    messages.refreshInboxStatuses(inbox, session.id);
   }
 
   if (asJson) {
@@ -8617,12 +8629,7 @@ function cmdSpace(argv) {
   const { args, flags } = parseArgs(argv || []);
   const sub = args[0];
   const asJson = Boolean(flags.json);
-  const usage =
-    'usage: aflt space list|ls|create|current|remove [--json]\n' +
-    '  aflt space list|ls [--json]\n' +
-    '  aflt space create <name> [--json]\n' +
-    '  aflt space current [--json]\n' +
-    '  aflt space remove <name> [--force] [--json]';
+  const usage = SPACE_USAGE;
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
   }
@@ -8697,7 +8704,136 @@ function cmdSpace(argv) {
     return;
   }
 
+  if (sub === 'rehome') {
+    const dryRun = Boolean(flags['dry-run'] || flags.dryRun);
+    if (flags.undo != null && flags.undo !== true) {
+      const manifest = String(flags.undo);
+      try {
+        const result = spaceRehome.undoRehome(manifest, { dryRun });
+        if (asJson) {
+          emitJson(result);
+          return;
+        }
+        if (dryRun) {
+          process.stdout.write(`undo plan: ${manifest}\n`);
+          process.stdout.write(`  from (restore): ${result.manifest.fromHome}\n`);
+          process.stdout.write(`  remove copy at: ${result.manifest.toHome}\n`);
+          return;
+        }
+        process.stdout.write(
+          `undone rehome (${result.restoredSessions} session row(s); artifacts restored from backup)\n`
+        );
+        process.stdout.write(`  manifest: ${manifest}\n`);
+        return;
+      } catch (err) {
+        fail(err.message || String(err), { json: asJson });
+      }
+    }
+
+    const fromArg = flags.from != null && flags.from !== true ? String(flags.from) : 'default';
+    const group = flags.group != null && flags.group !== true ? String(flags.group) : '';
+    const toName = flags.to != null && flags.to !== true ? String(flags.to) : '';
+    if (!group || !toName) {
+      fail(
+        'usage: aflt space rehome --from default --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+          '       (with --project NAME | --cwd PATH | --loop NAME as required by --group)',
+        { json: asJson }
+      );
+    }
+
+    const opts = {
+      from: fromArg,
+      group,
+      to: toName,
+      dryRun,
+      project: flags.project != null && flags.project !== true ? flags.project : null,
+      cwd: flags.cwd != null && flags.cwd !== true ? flags.cwd : null,
+      loop: flags.loop != null && flags.loop !== true ? flags.loop : null,
+    };
+
+    if (dryRun) {
+      try {
+        const plan = spaceRehome.planRehome(opts);
+        if (asJson) {
+          emitJson({ ok: true, dryRun: true, plan });
+          return;
+        }
+        printRehomePlan(plan);
+        return;
+      } catch (err) {
+        fail(err.message || String(err), { json: asJson });
+      }
+    }
+
+    try {
+      const result = spaceRehome.executeRehome(opts);
+      if (asJson) {
+        emitJson({
+          ok: true,
+          manifestPath: result.manifestPath,
+          toHome: result.plan.toHome,
+          sessionIds: result.plan.sessionIds,
+          loops: result.plan.loops,
+          skipped: result.plan.skipped,
+          warnings: result.plan.warnings,
+        });
+        return;
+      }
+      process.stdout.write(
+        `rehomed ${result.plan.sessionIds.length} session(s)` +
+          (result.plan.loops.length ? `, ${result.plan.loops.length} loop(s)` : '') +
+          ` → space ${result.plan.toName}\n`
+      );
+      process.stdout.write(`  manifest: ${result.manifestPath}\n`);
+      if (result.plan.skipped.junk.length || result.plan.skipped.missingCwd.length) {
+        const sj = result.plan.skipped.junk.length;
+        const sm = result.plan.skipped.missingCwd.length;
+        if (sj) process.stdout.write(`  skipped junk: ${sj}\n`);
+        if (sm) process.stdout.write(`  skipped missing cwd: ${sm}\n`);
+      }
+      for (const w of result.plan.warnings) {
+        if (w.type === 'herdr-live' || w.type === 'loop-runner' || w.type === 'definition-in-fleet') {
+          process.stderr.write(`warning: ${w.message}\n`);
+        }
+      }
+      return;
+    } catch (err) {
+      if (err.plan && asJson) {
+        emitJson({ ok: false, error: err.message, code: err.code, plan: err.plan });
+        process.exitCode = 1;
+        return;
+      }
+      fail(err.message || String(err), { json: asJson });
+    }
+  }
+
   fail(`unknown space subcommand: ${sub}\n${usage}`, { json: asJson });
+}
+
+function printRehomePlan(plan) {
+  process.stdout.write(`rehome plan (${plan.refused ? 'REFUSED' : 'ok'})\n`);
+  process.stdout.write(`  from: ${plan.fromHome}\n`);
+  process.stdout.write(`  to:   ${plan.toHome}${plan.createSpace ? ' (will create space)' : ''}\n`);
+  process.stdout.write(`  group: ${plan.group}\n`);
+  process.stdout.write(`  sessions: ${plan.sessionIds.length}\n`);
+  if (plan.loops.length) process.stdout.write(`  loops: ${plan.loops.join(', ')}\n`);
+  for (const s of plan.sessions) {
+    process.stdout.write(`    ${s.id}  ${s.title || '-'}  cwd=${s.cwd || '-'}\n`);
+  }
+  for (const rel of plan.paths) process.stdout.write(`  copy: ${rel}\n`);
+  if (plan.skipped.junk.length) {
+    process.stdout.write(`  skipped junk: ${plan.skipped.junk.length}\n`);
+    for (const row of plan.skipped.junk) {
+      process.stdout.write(`    ${row.id || row.loop || '-'}  ${row.cwd || ''}\n`);
+    }
+  }
+  if (plan.skipped.missingCwd.length) {
+    process.stdout.write(`  skipped missing cwd: ${plan.skipped.missingCwd.length}\n`);
+  }
+  for (const w of plan.warnings) {
+    process.stderr.write(`warning: ${w.message}\n`);
+  }
+  if (plan.refused) process.stderr.write('error: refusing rehome because destination already has matching session ids\n');
 }
 
 function cmdService(argv) {

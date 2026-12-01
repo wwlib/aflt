@@ -85,6 +85,7 @@ describe('task-scoped messaging', () => {
       messaging: messaging === null ? null : messaging,
     });
     let outsider = null;
+    let otherMaster = null;
     if (otherTeam) {
       const m2 = registry.add({
         title: 'OtherMaster',
@@ -95,6 +96,7 @@ describe('task-scoped messaging', () => {
         role: 'master',
         messaging: true,
       });
+      otherMaster = m2;
       outsider = registry.add({
         title: 'OtherMaster-w1',
         chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0098',
@@ -114,7 +116,7 @@ describe('task-scoped messaging', () => {
       status: 'active',
       messaging: messaging === null ? null : messaging,
     });
-    return { master, w1, w2, outsider, lone };
+    return { master, w1, w2, outsider, lone, otherMaster };
   }
 
   it('default-off: msg/inbox refuse until enabled', () => {
@@ -183,6 +185,37 @@ describe('task-scoped messaging', () => {
     const blocked = af(['msg', 'master', 'nope'], { AGENTFLEET_SESSION: w.id });
     assert.equal(blocked.status, 1, blocked.stderr);
     assert.match(blocked.stderr, /messaging not enabled/);
+  });
+
+  it('master direct sends use dm logs for lone sessions and other masters', () => {
+    const { master, lone, otherMaster } = seedTeam({ messaging: true, otherTeam: true });
+    assert.ok(otherMaster);
+
+    const toLone = af(['msg', lone.title, 'hello lone', '--from', master.id, '--json']);
+    assert.equal(toLone.status, 0, toLone.stderr);
+    const loneBody = JSON.parse(toLone.stdout);
+    assert.equal(loneBody.message.scope, 'dm');
+    assert.ok(loneBody.message.team.startsWith('dm__'));
+
+    const loneInbox = af(['inbox', '--json', '--unread'], { AGENTFLEET_SESSION: lone.id });
+    assert.equal(loneInbox.status, 0, loneInbox.stderr);
+    assert.ok(
+      JSON.parse(loneInbox.stdout).messages.some((m) => m.id === loneBody.message.id)
+    );
+
+    const toOther = af(['msg', otherMaster.title, 'hello master', '--from', master.id, '--json']);
+    assert.equal(toOther.status, 0, toOther.stderr);
+    const otherBody = JSON.parse(toOther.stdout);
+    assert.equal(otherBody.message.scope, 'dm');
+    assert.ok(otherBody.message.team.startsWith('dm__'));
+
+    const otherInbox = af(['inbox', '--json', '--unread'], {
+      AGENTFLEET_SESSION: otherMaster.id,
+    });
+    assert.equal(otherInbox.status, 0, otherInbox.stderr);
+    assert.ok(
+      JSON.parse(otherInbox.stdout).messages.some((m) => m.id === otherBody.message.id)
+    );
   });
 
   it('sibling ok; cross-team DM ok when both opted in; master alias still needs a team', () => {
@@ -279,6 +312,12 @@ describe('task-scoped messaging', () => {
       af(['inbox', '--status', 'completed', '--json'], { AGENTFLEET_SESSION: master.id }).stdout
     ).messages;
     assert.ok(afterDone.some((m) => m.id === sent.message.id && m.status === 'completed'));
+
+    const markReadOut = af(['inbox', '--mark-read', '--json'], { AGENTFLEET_SESSION: master.id });
+    assert.equal(markReadOut.status, 0, markReadOut.stderr);
+    const marked = JSON.parse(markReadOut.stdout).messages.find((m) => m.id === sent.message.id);
+    assert.equal(marked.status, 'completed');
+    assert.equal(marked.read, true);
   });
 
   it('master and all-siblings aliases; partial delivery when some disabled', () => {
@@ -357,6 +396,14 @@ describe('task-scoped messaging', () => {
 
   it('read receipts / unread; --dry-run writes nothing; --json single value', () => {
     const { master, w1 } = seedTeam({ messaging: true });
+    const messagesDir = path.join(home, 'messages');
+    assert.ok(!fs.existsSync(messagesDir));
+
+    const dryFresh = af(['msg', master.title, 'dry-no-dir', '--from', w1.id, '--dry-run', '--json']);
+    assert.equal(dryFresh.status, 0, dryFresh.stderr);
+    assert.equal(JSON.parse(dryFresh.stdout).dryRun, true);
+    assert.ok(!fs.existsSync(messagesDir));
+
     const sent = af(['msg', 'master', 'please look', '--from', w1.id, '--json']);
     assert.equal(sent.status, 0, sent.stderr);
     const msg = JSON.parse(sent.stdout).message;
@@ -364,10 +411,19 @@ describe('task-scoped messaging', () => {
     const dry = af(['msg', 'master', 'dry', '--from', w1.id, '--dry-run', '--json']);
     assert.equal(dry.status, 0, dry.stderr);
     assert.equal(JSON.parse(dry.stdout).dryRun, true);
+    assert.equal(
+      fs.readdirSync(messagesDir).filter((n) => n.endsWith('.lock')).length,
+      0
+    );
 
-    const logPath = path.join(home, 'messages', `${master.id}.jsonl`);
+    const logPath = path.join(messagesDir, `${master.id}.jsonl`);
     const before = fs.readFileSync(logPath, 'utf8');
     assert.ok(!before.includes('"text":"dry"'));
+
+    const dryText = af(['msg', 'master', 'dry-text', '--from', w1.id, '--dry-run']);
+    assert.equal(dryText.status, 0, dryText.stderr);
+    assert.equal(dryText.stdout.trim(), '');
+    assert.match(dryText.stderr, /\[dry-run\] validated; would assign m-/);
 
     const ls = af(['ls', '--json', '--all']);
     assert.equal(ls.status, 0, ls.stderr);
