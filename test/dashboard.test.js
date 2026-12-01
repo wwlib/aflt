@@ -2978,3 +2978,26 @@ describe('aflt dashboard', () => {
   });
 });
 
+describe('dashboard status-note order', () => {
+  it('loadMemoryProjects lists the later same-second completed note first', () => {
+    const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-dash-notes-'));
+    const notes = path.join(mem, 'dash', 'status-notes');
+    fs.mkdirSync(notes, { recursive: true });
+    const stamp = '2026-12-01T074959';
+    const writeHello = path.join(notes, `${stamp}-loop-write-hello-passed.md`);
+    const completed = path.join(notes, `${stamp}-loop-acceptance-summary.md`);
+    fs.writeFileSync(writeHello, '# Loop hello-script: loop.phase.passed\n\nLoop status: running\n');
+    fs.writeFileSync(completed, '# Loop hello-script: loop.completed\n\nLoop status: completed\n');
+    const t0 = Date.parse('2026-12-01T12:49:59.890Z');
+    fs.utimesSync(writeHello, t0 / 1000, t0 / 1000);
+    fs.utimesSync(completed, (t0 + 12) / 1000, (t0 + 12) / 1000);
+    const dashboard = require('../lib/dashboard');
+    const loaded = dashboard.loadMemoryProjects(mem);
+    const project = loaded.projects.find((row) => row.project === 'dash');
+    assert.ok(project);
+    const statusDocs = project.documents.filter((d) => d.kind === 'status');
+    assert.equal(statusDocs[0].title, 'Loop hello-script: loop.completed');
+    assert.match(statusDocs[0].content, /Loop status: completed/);
+    fs.rmSync(mem, { recursive: true, force: true });
+  });
+});

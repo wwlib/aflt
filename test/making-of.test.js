@@ -562,3 +562,12 @@ cat "${stubDir}/stream.jsonl"
     }
   });
 });
+
+describe('making-of phase timeline bar', () => {
+  it('script-only phases (zero calls/credits) share the bar equally', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'templates', 'making-of', 'view.html'), 'utf8');
+    assert.match(src, /flex:\$\{tot>0\?Math\.max\(w\(p\)\/tot,0\.02\):1\}/);
+    assert.match(src, /text-overflow:ellipsis/);
+    assert.match(src, /#phSel'\)\.innerHTML='<option value="">All phases<\/option>'\+D\.phases\.map/);
+  });
+});

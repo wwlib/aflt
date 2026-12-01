@@ -187,14 +187,33 @@ describe('dashboard space switcher', () => {
     assert.ok(!link.url.includes('0.0.0.0'));
   });
 
-  it('resolveSpaceDashboardLink does not treat blocked port 8792 as live dashboard', () => {
+  it('resolveSpaceDashboardLink does not advertise a dashboard served on blocked port 8792', () => {
     fs.writeFileSync(
       path.join(otherHome, 'config.json'),
       JSON.stringify({ dashboard: { port: 8792 } }, null, 2) + '\n'
     );
-    const link = viewSpace.resolveSpaceDashboardLink(otherSpace, { servePort: 8800 });
-    assert.equal(link.live, false);
-    assert.equal(link.url, null);
+    const blockedServe = viewSpace.resolveSpaceDashboardLink(otherSpace, { servePort: 8792 });
+    assert.equal(blockedServe.live, false);
+    assert.equal(blockedServe.url, null);
+    const recordedOnly = viewSpace.resolveSpaceDashboardLink(otherSpace, {});
+    assert.equal(recordedOnly.live, false);
+    assert.equal(recordedOnly.url, null);
+  });
+
+  it('resolveSpaceDashboardLink uses this process port for ?space= even when recorded port differs', () => {
+    fs.writeFileSync(
+      path.join(otherHome, 'config.json'),
+      JSON.stringify({ dashboard: { port: 8789 } }, null, 2) + '\n'
+    );
+    const link = viewSpace.resolveSpaceDashboardLink(otherSpace, {
+      servePort: 18791,
+      bindHost: '127.0.0.1',
+      requestHost: '127.0.0.1',
+    });
+    assert.equal(link.sameServer, true);
+    assert.equal(link.live, true);
+    assert.equal(link.port, 18791);
+    assert.equal(link.url, 'http://127.0.0.1:18791/?space=lab');
   });
 
   it('collectStateForView reads another space without changing AGENTFLEET_HOME', () => {

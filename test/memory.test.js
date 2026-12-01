@@ -1557,3 +1557,53 @@ process.exit(0);
   });
 
 });
+
+
+describe('status-note recency (same-second loop notes)', () => {
+  let folder;
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-notes-recency-'));
+    fs.mkdirSync(path.join(folder, 'status-notes'), { recursive: true });
+  });
+  afterEach(() => {
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('latestStatusNote prefers later mtime when filename timestamps tie', () => {
+    const memory = require('../lib/memory');
+    const notes = path.join(folder, 'status-notes');
+    const stamp = '2026-12-01T074959';
+    const writeHello = path.join(notes, `${stamp}-loop-write-hello-passed.md`);
+    const checkHello = path.join(notes, `${stamp}-loop-check-hello-passed.md`);
+    const completed = path.join(notes, `${stamp}-loop-acceptance-summary.md`);
+    const t0 = Date.parse('2026-12-01T12:49:59.890Z');
+    fs.writeFileSync(writeHello, '# Loop hello-script: loop.phase.passed\n\nLoop status: running\n');
+    fs.writeFileSync(checkHello, '# Loop hello-script: loop.phase.passed\n\nLoop status: running\n');
+    fs.writeFileSync(completed, '# Loop hello-script: loop.completed\n\nLoop status: completed\n');
+    const utime = (file, ms) => {
+      const sec = ms / 1000;
+      fs.utimesSync(file, sec, sec);
+    };
+    utime(writeHello, t0);
+    utime(checkHello, t0 + 8);
+    utime(completed, t0 + 12);
+    const latest = memory.latestStatusNote(folder);
+    assert.equal(latest.file, `${stamp}-loop-acceptance-summary.md`);
+    assert.equal(latest.title, 'Loop hello-script: loop.completed');
+    const ordered = memory.sortStatusNoteFilenamesNewestFirst(
+      [path.basename(writeHello), path.basename(checkHello), path.basename(completed)],
+      notes
+    );
+    assert.equal(ordered[0], `${stamp}-loop-acceptance-summary.md`);
+  });
+
+  it('parseStatusNoteFilenameDate keeps millisecond stamps newer than second-only ties', () => {
+    const memory = require('../lib/memory');
+    const a = memory.parseStatusNoteFilenameDate('2026-12-01T074959886-loop-write-hello-passed.md');
+    const b = memory.parseStatusNoteFilenameDate('2026-12-01T074959903-loop-completed.md');
+    const c = memory.parseStatusNoteFilenameDate('2026-12-01T074959-loop-write-hello-passed.md');
+    assert.ok(a.timeKey < b.timeKey);
+    assert.equal(c.timeKey, '2026-12-01T074959000');
+    assert.ok(c.timeKey < a.timeKey);
+  });
+});
