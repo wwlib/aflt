@@ -2896,6 +2896,242 @@ describe('aflt dashboard', () => {
     assert.match(ui.makingOfSessionHref('sid/odd'), /\/making-of\/session\/sid%2Fodd/);
   });
 
+  it('detail pane Making of link uses the selected session id and viewed space', async () => {
+    const selectedId = 'loop-hello-world-ddf67f';
+    const otherId = 'loop-hello-loop-df3942';
+    const viewSpace = 'hello-world';
+    const selected = seedSession(home, {
+      title: 'hello-world phase',
+      project: 'hello',
+      status: 'done',
+      id: selectedId,
+      lastUsed: '2026-12-01T12:00:00.000Z',
+    });
+    seedSession(home, {
+      title: 'loop-root',
+      project: 'hello',
+      status: 'done',
+      id: otherId,
+      lastUsed: '2026-12-01T11:00:00.000Z',
+    });
+    const dash = loadDashboard(home);
+    const state = {
+      ...dash.collectState({
+        now: '2026-12-01T18:00:00.000Z',
+        herdrFetch: { ok: true, terminals: [], checkedAt: '2026-12-01T18:00:00.000Z' },
+        isAlive: () => false,
+      }),
+      actions: { herdrFocusToken: 'tok', actionToken: 'tok' },
+      dashboard: {
+        serveSpace: null,
+        viewSpace,
+        viewOnly: true,
+        schedulerHere: false,
+        spaces: [
+          { name: null, label: '(default)', serve: true },
+          { name: viewSpace, label: viewSpace, serve: false },
+        ],
+      },
+    };
+    assert.ok(state.sessions.some((s) => s.id === selected.id));
+
+    const elements = new Map();
+    const storage = { 'aflt.dashboard.hideDormant': '0' };
+    function makeElement(_ns, tagName) {
+      return {
+        html: '',
+        handlers: {},
+        attributes: {},
+        style: {},
+        hidden: false,
+        children: [],
+        checked: tagName === 'input' ? false : undefined,
+        tagName,
+        value: '',
+        dataset: {},
+        options: [],
+        parent: null,
+        get innerHTML() {
+          return this.html;
+        },
+        set innerHTML(v) {
+          this.html = String(v == null ? '' : v);
+        },
+        get textContent() {
+          return this._text || '';
+        },
+        set textContent(v) {
+          this._text = String(v == null ? '' : v);
+        },
+        setAttribute(name, value) {
+          this.attributes[name] = String(value);
+        },
+        getAttribute(name) {
+          return Object.prototype.hasOwnProperty.call(this.attributes, name)
+            ? this.attributes[name]
+            : null;
+        },
+        appendChild(child) {
+          this.children.push(child);
+          if (tagName === 'select' || this.tagName === 'select') this.options.push(child);
+          child.parent = this;
+          return child;
+        },
+        addEventListener(type, listener) {
+          this.handlers[type] = listener;
+        },
+        getBoundingClientRect() {
+          return { width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600 };
+        },
+      };
+    }
+    function element(id) {
+      if (id === 'aflt-dashboard-data') return null; // live mode
+      if (!elements.has(id)) {
+        const tag =
+          id === 'space-select' || id === 'project-select' || id === 'history-sort'
+            ? 'select'
+            : id === 'hide-dormant' || id === 'show-archived'
+              ? 'input'
+              : id.includes('dialog')
+                ? 'dialog'
+                : 'div';
+        elements.set(id, makeElement(null, tag));
+      }
+      return elements.get(id);
+    }
+    element('graph').parent = element('graph-view');
+    element('graph-view').parent = element('stage');
+    element('hide-dormant').checked = false;
+    element('show-archived').checked = false;
+
+    let resolveBoot;
+    const booted = new Promise((r) => {
+      resolveBoot = r;
+    });
+    const browser = vm.createContext({
+      document: {
+        getElementById: element,
+        createElementNS: makeElement,
+        createElement: (tag) => makeElement(null, tag),
+        activeElement: null,
+      },
+      window: {
+        addEventListener() {},
+        confirm: () => true,
+        history: { replaceState() {} },
+      },
+      location: {
+        hostname: '127.0.0.1',
+        href: `http://127.0.0.1/?space=${viewSpace}`,
+        search: `?space=${viewSpace}`,
+        pathname: '/',
+        hash: '',
+      },
+      localStorage: {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : null),
+        setItem: (k, v) => {
+          storage[k] = String(v);
+        },
+      },
+      URL,
+      URLSearchParams,
+      matchMedia: () => ({ matches: true }),
+      setInterval() {},
+      setTimeout(fn) {
+        if (typeof fn === 'function') setImmediate(fn);
+        return 1;
+      },
+      clearTimeout() {},
+      clearInterval() {},
+      requestAnimationFrame(fn) {
+        if (typeof fn === 'function') setImmediate(fn);
+        return 1;
+      },
+      cancelAnimationFrame() {},
+      fetch(url) {
+        const u = String(url);
+        if (u.startsWith('/api/state')) {
+          return Promise.resolve({ ok: true, json: async () => state }).then((r) => {
+            setImmediate(() => resolveBoot());
+            return r;
+          });
+        }
+        if (u.startsWith('/api/history')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ history: [], leftOff: null, messages: { items: [] } }),
+          });
+        }
+        return Promise.resolve({ ok: true, json: async () => ({}) });
+      },
+      EventSource: function EventSource() {
+        this.onmessage = null;
+        this.onerror = null;
+        this.close = () => {};
+      },
+    });
+    const src = fs.readFileSync(path.join(__dirname, '..', 'templates', 'dashboard', 'dashboard.js'), 'utf8');
+    vm.runInContext(src, browser);
+    await booted;
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+
+    // Expand project so both session rows (and their Making of links) exist in the tree.
+    element('history-tree').handlers.click({
+      target: {
+        closest: (sel) => {
+          if (sel === '[data-action]') return null;
+          if (sel === 'button[data-twist]') {
+            return { disabled: false, getAttribute: () => 'project:hello' };
+          }
+          return null;
+        },
+      },
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    assert.match(element('history-tree').innerHTML, new RegExp(`data-id="${selectedId}"`));
+    assert.match(element('history-tree').innerHTML, new RegExp(`data-id="${otherId}"`));
+    assert.match(
+      element('history-tree').innerHTML,
+      new RegExp(`/making-of/session/${otherId}\\?space=${viewSpace}`)
+    );
+
+    element('history-tree').handlers.click({
+      target: {
+        closest: (sel) => {
+          if (sel === '[data-action]') return null;
+          if (sel === 'button[data-twist]') return null;
+          if (sel === '.history-row') {
+            return {
+              getAttribute: (k) =>
+                k === 'data-id' ? selectedId : k === 'data-kind' ? 'session' : null,
+            };
+          }
+          return null;
+        },
+      },
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    await new Promise((r) => setImmediate(r));
+
+    const detailHtml = element('detail').innerHTML;
+    assert.match(detailHtml, new RegExp(`<h2>[^<]*${selected.title}`));
+    assert.match(
+      detailHtml,
+      new RegExp(
+        `session-actions[\\s\\S]*session-making-of[\\s\\S]*href="/making-of/session/${selectedId}\\?space=${viewSpace}"`
+      )
+    );
+    // The detail pane must not point at the other session (querySelector artifact trap).
+    assert.doesNotMatch(
+      detailHtml,
+      new RegExp(`session-actions[\\s\\S]*href="/making-of/session/${otherId}`)
+    );
+  });
+
 
   it('timeline scale helpers resolve presets, zoom/pan, and spread overlapping markers', () => {
     clearDashboardModules();

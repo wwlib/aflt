@@ -379,4 +379,150 @@ describe('dashboard space switcher', () => {
     assert.ok(Array.isArray(res.body.spaces), JSON.stringify(res.body));
     assert.ok(res.body.spaces.some((s) => s && s.name === otherSpace), JSON.stringify(res.body.spaces));
   });
+
+  it('Making of and History read runs/ from the viewed space, not the serve home', async () => {
+    const sessionId = 'viewed-sess-mo-hist-001';
+    const call = {
+      v: 1,
+      phase: null,
+      index: 1,
+      timestamp: '2026-12-01T15:00:00.000Z',
+      engine: 'cursor',
+      model: 'Auto',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      input: [{ type: 'user', text: 'Reply with pong' }],
+      output: { text: 'pong', reasoning: '', reasoningEncrypted: false, toolRequests: [] },
+      toolCalls: [],
+      tokens: { in: 12, out: 4 },
+      cost: null,
+      costBasis: null,
+    };
+    const turn = {
+      v: 1,
+      sessionId,
+      engine: 'cursor',
+      at: '2026-12-01T15:00:01.000Z',
+      prompt: 'Reply with pong',
+      reply: 'pong',
+      usage: { totalInput: 12, inputTokens: 12, outputTokens: 4, model: 'Auto', accuracy: 'reported' },
+    };
+    const runDirB = path.join(otherHome, 'runs', sessionId);
+    fs.mkdirSync(runDirB, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(runDirB, 'calls.jsonl'), JSON.stringify(call) + '\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(runDirB, 'turns.jsonl'), JSON.stringify(turn) + '\n', { mode: 0o600 });
+    fs.writeFileSync(
+      path.join(runDirB, 'usage-summary.json'),
+      JSON.stringify({
+        v: 1,
+        totalInput: 12,
+        outputTokens: 4,
+        totalTokens: 16,
+        accuracy: 'reported',
+        cli: 'cursor',
+      }) + '\n',
+      { mode: 0o600 }
+    );
+    fs.writeFileSync(
+      path.join(otherHome, 'sessions.json'),
+      JSON.stringify(
+        {
+          version: 1,
+          sessions: [
+            {
+              id: sessionId,
+              title: 'viewed-making-of',
+              project: 'viewed-proj',
+              chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+              cwd: otherHome,
+              engine: 'cursor',
+              status: 'done',
+              created: '2026-12-01T14:00:00.000Z',
+              lastUsed: '2026-12-01T15:00:02.000Z',
+            },
+          ],
+        },
+        null,
+        2
+      ) + '\n',
+      { mode: 0o600 }
+    );
+
+    const dashboard = loadDashboard(serveHome, userHome);
+    assert.equal(process.env.AGENTFLEET_HOME, serveHome);
+    serverHandle = dashboard.createDashboardServer({
+      port: 0,
+      loopScheduler: false,
+      captureTurns: false,
+      herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
+    });
+    await new Promise((resolve, reject) => {
+      serverHandle.server.once('error', reject);
+      serverHandle.server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = serverHandle.server.address().port;
+    const spaceQ = `${viewSpace.VIEW_SPACE_QUERY}=${encodeURIComponent(otherSpace)}`;
+
+    const withSpace = await new Promise((resolve, reject) => {
+      http
+        .get(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path: `/making-of/session/${sessionId}.json?${spaceQ}`,
+            timeout: 8000,
+          },
+          (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () => {
+              resolve({
+                status: res.statusCode,
+                body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'),
+              });
+            });
+          }
+        )
+        .on('error', reject);
+    });
+    assert.equal(withSpace.status, 200, JSON.stringify(withSpace.body));
+    assert.ok(withSpace.body.totals && withSpace.body.totals.calls > 0, JSON.stringify(withSpace.body.totals));
+    assert.equal(withSpace.body.calls.length, 1);
+    assert.match(withSpace.body.calls[0].output.text, /pong/);
+    assert.equal(process.env.AGENTFLEET_HOME, serveHome);
+
+    const withoutSpace = await new Promise((resolve, reject) => {
+      http
+        .get(
+          { hostname: '127.0.0.1', port, path: `/making-of/session/${sessionId}.json`, timeout: 8000 },
+          (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () => {
+              let body = Buffer.concat(chunks).toString('utf8');
+              try {
+                body = JSON.parse(body || '{}');
+              } catch (_) {
+                /* plain 404 text */
+              }
+              resolve({ status: res.statusCode, body });
+            });
+          }
+        )
+        .on('error', reject);
+    });
+    assert.equal(withoutSpace.status, 404);
+
+    const histWith = await httpGet(port, `/api/history?${spaceQ}&session=${encodeURIComponent(sessionId)}`);
+    assert.equal(histWith.status, 200, JSON.stringify(histWith.body));
+    assert.ok(Array.isArray(histWith.body.history) && histWith.body.history.length > 0, JSON.stringify(histWith.body));
+    assert.ok(
+      histWith.body.history.some((e) => e && (e.prompt === 'Reply with pong' || e.reply === 'pong')),
+      JSON.stringify(histWith.body.history)
+    );
+    assert.equal(process.env.AGENTFLEET_HOME, serveHome);
+
+    const histWithout = await httpGet(port, `/api/history?session=${encodeURIComponent(sessionId)}`);
+    assert.equal(histWithout.status, 200);
+    assert.equal((histWithout.body.history || []).length, 0);
+  });
 });

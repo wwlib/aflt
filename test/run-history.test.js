@@ -161,4 +161,33 @@ describe('run-history', () => {
     assert.equal(failed.sessionId, session.id);
     assert.ok(String(ok.prompt || '').length <= runHistory.MARKER_TEXT_MAX + 1);
   });
+
+  it('runLogDir and historyEventsFromTurns honor an explicit home != process home', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'af-runhist-other-'));
+    try {
+      const session = { id: 'foreign-home-sess', title: 'Foreign', engine: 'cursor' };
+      const dir = runHistory.runLogDir(session.id, { home: other });
+      assert.equal(dir, path.join(other, 'runs', session.id));
+      assert.notEqual(dir, path.join(home, 'runs', session.id));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'turns.jsonl'),
+        JSON.stringify({
+          v: 1,
+          sessionId: session.id,
+          engine: 'cursor',
+          at: '2026-12-01T16:00:00.000Z',
+          prompt: 'from other home',
+          reply: 'ok',
+        }) + '\n'
+      );
+      const empty = runHistory.historyEventsFromTurns(session, { redact: false });
+      assert.equal(empty.length, 0);
+      const events = runHistory.historyEventsFromTurns(session, { home: other, redact: false });
+      assert.equal(events.length, 1);
+      assert.equal(events[0].prompt, 'from other home');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
 });

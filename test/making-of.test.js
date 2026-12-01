@@ -669,6 +669,49 @@ cat "${stubDir}/stream.jsonl"
     assert.doesNotMatch(JSON.stringify(data.phases.map((p) => p.phase)), /write-hello|m0|m1/);
   });
 
+  it('runDir and collectSession read an explicit fleetHome when process home differs', () => {
+    const sessionId = 'foreign-home-mo-001';
+    const foreign = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-mo-foreign-'));
+    try {
+      const run = path.join(foreign, 'runs', sessionId);
+      fs.mkdirSync(run, { recursive: true });
+      const call = {
+        v: 1,
+        phase: null,
+        index: 1,
+        timestamp: '2026-12-01T17:00:00.000Z',
+        engine: 'cursor',
+        model: 'Auto',
+        chatId: null,
+        input: [{ type: 'user', text: 'foreign home call' }],
+        output: { text: 'from-foreign', reasoning: '', reasoningEncrypted: false, toolRequests: [] },
+        toolCalls: [],
+        tokens: null,
+        cost: null,
+        costBasis: null,
+      };
+      fs.writeFileSync(path.join(run, 'calls.jsonl'), JSON.stringify(call) + '\n');
+      fs.writeFileSync(
+        path.join(foreign, 'sessions.json'),
+        JSON.stringify({
+          version: 1,
+          sessions: [{ id: sessionId, title: 'foreign', engine: 'cursor', status: 'done', cwd: foreign }],
+        }) + '\n'
+      );
+      const mo = require('../lib/making-of');
+      assert.equal(mo.runDir(sessionId), path.join(home, 'runs', sessionId));
+      assert.equal(mo.runDir(sessionId, { fleetHome: foreign }), path.join(foreign, 'runs', sessionId));
+      const empty = mo.buildSessionRecord(sessionId, {});
+      assert.equal(empty.calls.length, 0);
+      const data = mo.collectSession(sessionId, { fleetHome: foreign });
+      assert.equal(data.totals.calls, 1);
+      assert.equal(data.calls[0].output.text, 'from-foreign');
+      assert.equal(process.env.AGENTFLEET_HOME, home);
+    } finally {
+      fs.rmSync(foreign, { recursive: true, force: true });
+    }
+  });
+
   it('dashboard serves /making-of/session/<id> without colliding with loop routes', async () => {
     const sessionId = seedStandaloneSession();
     seedLoop();
