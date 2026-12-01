@@ -334,6 +334,11 @@ describe('aflt loop milestone 3', () => {
   });
 
   it('dashboard API: save, start, approve, and state.loops', async () => {
+    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(
+      process.env.AGENTFLEET_HOME || home
+    );
+    process.env.AGENTFLEET_HOME = space.home;
+    clearMods();
     const loop = require('../lib/loop');
     const dash = require('../lib/dashboard');
 
@@ -368,11 +373,16 @@ describe('aflt loop milestone 3', () => {
         body: { path: saved.path },
       });
       assert.equal(start.status, 200, start.body);
+      assert.ok(
+        fs.existsSync(path.join(space.home, 'loops', 'api-m3', 'state.json')),
+        'start should write state into the viewed space home'
+      );
 
       // Run until gate waiting (inject via library with same home).
       const runResult = await loop.resumeLoop(
         'api-m3',
         runOpts({
+          env: afEnv({ AGENTFLEET_HOME: space.home }),
           runPrompt: async () => {
             throw new Error('should wait at gate');
           },

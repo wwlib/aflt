@@ -1,7 +1,13 @@
 'use strict';
 
-/** Active ?space= view (null = default home). Set by the live dashboard UI. */
+/** Active ?space= viewed named space (null when none). Set by the live dashboard UI. */
 let dashboardViewSpaceName = null;
+
+const NO_SPACES_EMPTY_HTML =
+  '<div class="empty no-spaces-empty" role="status">' +
+  '<p><strong>No spaces yet.</strong></p>' +
+  '<p>Create one with <code>aflt space create &lt;name&gt;</code>, then reload this dashboard.</p>' +
+  '</div>';
 
 function withDashboardSpaceQuery(href) {
   if (!dashboardViewSpaceName) return href;
@@ -9,25 +15,85 @@ function withDashboardSpaceQuery(href) {
   return href + join + 'space=' + encodeURIComponent(dashboardViewSpaceName);
 }
 
+function isDefaultLikeSpaceName(raw) {
+  if (raw == null) return true;
+  const s = String(raw).trim();
+  return s === '' || s === 'default' || s === '(default)';
+}
+
+/**
+ * Named-space rows only (drop any legacy null/(default) entries).
+ * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
+ */
+function namedSpaceRows(rows) {
+  return (Array.isArray(rows) ? rows : []).filter(function (r) {
+    return r && r.name != null && !isDefaultLikeSpaceName(r.name);
+  });
+}
+
+/**
+ * Pick a named space from the API list.
+ *
+ * Call as pickViewSpaceName(spaces, preferred) or
+ * pickViewSpaceName(spaces, { preferred, serveName, preferServe }).
+ *
+ * When preferServe is set and serveName is still listed, the serve space wins
+ * (used when the URL has no ?space= so per-space dashboards keep their home).
+ * Else preferred (e.g. localStorage) if listed; else the first named space.
+ */
+function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
+  let preferred;
+  let serveName;
+  let preferServe = false;
+  if (
+    preferredOrOpts &&
+    typeof preferredOrOpts === 'object' &&
+    !Array.isArray(preferredOrOpts) &&
+    (Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferred') ||
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'serveName') ||
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferServe'))
+  ) {
+    preferred = preferredOrOpts.preferred;
+    serveName = preferredOrOpts.serveName;
+    preferServe = Boolean(preferredOrOpts.preferServe);
+  } else {
+    preferred = preferredOrOpts;
+    if (maybeOpts && typeof maybeOpts === 'object') {
+      serveName = maybeOpts.serveName;
+      preferServe = Boolean(maybeOpts.preferServe);
+    }
+  }
+  const list = namedSpaceRows(spaces);
+  if (!list.length) return null;
+  const names = {};
+  for (let i = 0; i < list.length; i++) {
+    names[String(list[i].name)] = true;
+  }
+  if (preferServe && serveName != null && !isDefaultLikeSpaceName(serveName)) {
+    const sn = String(serveName).trim();
+    if (names[sn]) return sn;
+  }
+  if (preferred != null && !isDefaultLikeSpaceName(preferred)) {
+    const want = String(preferred).trim();
+    if (names[want]) return want;
+  }
+  return list[0].name != null ? String(list[0].name) : null;
+}
+
 /**
  * Ensure the Space dropdown includes the currently viewed `?space=` name even
  * when that space was missing from the API option list (e.g. symlink not yet
- * enumerated). Does not mark it as the serve space.
+ * enumerated). Does not mark it as the serve space. Never adds a (default) row.
  *
  * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
  * @param {string|null|undefined} viewSpaceName
  */
 function ensureViewedSpaceOption(rows, viewSpaceName) {
-  const list = Array.isArray(rows) ? rows.slice() : [];
-  const want =
-    viewSpaceName == null || viewSpaceName === '' || viewSpaceName === 'default' || viewSpaceName === '(default)'
-      ? null
-      : String(viewSpaceName);
+  const list = namedSpaceRows(rows);
+  const want = isDefaultLikeSpaceName(viewSpaceName) ? null : String(viewSpaceName).trim();
   if (want == null) return list;
   const has = list.some(function (r) {
-    if (!r) return false;
-    const n = r.name == null ? '' : String(r.name);
-    return n === want;
+    return r && String(r.name) === want;
   });
   if (!has) {
     list.push({ name: want, label: want, serve: false });
@@ -1821,7 +1887,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     DEFAULT_GRAPH_SPREAD, DEFAULT_TIMELINE_PRESET, TIMELINE_PRESET_MS, TIMELINE_MIN_SPAN_MS,
     GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
     GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET, GRAPH_LABEL_CHAR_WIDTH, GRAPH_LABEL_LINE_HEIGHT,
-    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption, graphNodeBounds,
+    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption,
+    isDefaultLikeSpaceName, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -2192,23 +2259,31 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const params = new URLSearchParams(window.location.search);
         if (!params.has(VIEW_SPACE_QUERY)) return undefined;
         const raw = params.get(VIEW_SPACE_QUERY);
-        if (raw == null || raw === '' || raw === 'default' || raw === '(default)') return null;
+        if (isDefaultLikeSpaceName(raw)) return null;
         return String(raw).trim();
       } catch (_) {
         return undefined;
       }
     }
 
-    function resolveInitialViewSpacePick() {
-      const fromUrl = parseViewSpaceFromUrl();
-      if (fromUrl !== undefined) return fromUrl;
+    function readSavedViewSpace() {
       try {
         const saved = localStorage.getItem(VIEW_SPACE_STORAGE);
-        if (saved === '' || saved === 'default' || saved === '(default)') return null;
-        if (saved != null && String(saved).trim()) return String(saved).trim();
+        if (!isDefaultLikeSpaceName(saved) && saved != null && String(saved).trim()) {
+          return String(saved).trim();
+        }
       } catch (_) {
         /* ignore */
       }
+      return null;
+    }
+
+    function resolveInitialViewSpacePick() {
+      const fromUrl = parseViewSpaceFromUrl();
+      // Explicit named ?space= wins. Absent / default-like: defer to the server
+      // (named serve space) then localStorage — do not fetch ?space=saved yet so a
+      // per-space dashboard opened at / still lands on its serve space.
+      if (fromUrl !== undefined && fromUrl !== null) return fromUrl;
       return undefined;
     }
 
@@ -2244,6 +2319,17 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function hasNoSpaces(data) {
+      if (!data) return false;
+      if (data.noSpaces || (data.dashboard && data.dashboard.noSpaces)) return true;
+      // Only treat an explicit spaces list as authoritative (snapshots / unit
+      // collectState payloads without dashboard.spaces are not "no spaces").
+      if (data.dashboard && Array.isArray(data.dashboard.spaces)) {
+        return namedSpaceRows(data.dashboard.spaces).length === 0;
+      }
+      return false;
+    }
+
     function renderSpaceSelect(spaces) {
       if (!spaceSelect) return;
       const rows = ensureViewedSpaceOption(
@@ -2251,11 +2337,21 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         viewSpaceName
       );
       spaceSelect.innerHTML = '';
+      if (!rows.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '(no spaces)';
+        spaceSelect.appendChild(opt);
+        spaceSelect.disabled = true;
+        spaceSelect.value = '';
+        return;
+      }
+      spaceSelect.disabled = false;
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i] || {};
         const opt = document.createElement('option');
-        opt.value = row.name == null ? '' : row.name;
-        let label = row.label || row.name || '(default)';
+        opt.value = String(row.name);
+        let label = row.label || row.name;
         if (row.serve) label += ' · serving';
         opt.textContent = label;
         spaceSelect.appendChild(opt);
@@ -2263,6 +2359,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const want = viewSpaceName == null ? '' : String(viewSpaceName);
       if ([].some.call(spaceSelect.options, function (o) { return o.value === want; })) {
         spaceSelect.value = want;
+      } else if (rows[0] && rows[0].name) {
+        spaceSelect.value = String(rows[0].name);
       }
     }
 
@@ -2277,10 +2375,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         spaceSelect.dataset.bound = '1';
         spaceSelect.addEventListener('change', function () {
           const next = spaceSelect.value ? String(spaceSelect.value).trim() : null;
-          if (next === (viewSpaceName == null ? '' : viewSpaceName) || (!next && viewSpaceName == null)) {
-            return;
-          }
-          viewSpaceName = next || null;
+          if (!next || next === viewSpaceName) return;
+          viewSpaceName = next;
           dashboardViewSpaceName = viewSpaceName;
           reloadViewState().catch(function (err) {
             setActionMessage(String(err && err.message ? err.message : err), true);
@@ -2778,11 +2874,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         metaEl.textContent = spacePrefix() + 'completion error · ' + state.completions.errors.join('; ');
         return;
       }
-      const viewNote = viewOnly
-        ? schedulerHere
-          ? ''
-          : 'other space (writes here; scheduler on serve space) · '
-        : '';
+      let viewNote = '';
+      if (state.noSpaces || (state.dashboard && state.dashboard.noSpaces)) {
+        viewNote = 'no spaces · ';
+      } else if (viewOnly && !schedulerHere) {
+        // Serve may be the fleet-root home (no named · serving row) — avoid "(default)".
+        viewNote = 'writes here; scheduler not running for this space · ';
+      }
       metaEl.textContent =
         spacePrefix() +
         viewNote +
@@ -4055,8 +4153,43 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function setNoSpacesPanelChrome(hidden) {
+      // Hide LAST 24H / LAST 7D / RECENT (and detail/docs) so empty state is only the create hint.
+      // Use setShown — author CSS like `.sparks { display: grid }` overrides bare [hidden].
+      const sparks = typeof document.querySelector === 'function' ? document.querySelector('.sparks') : null;
+      const timeline = typeof document.querySelector === 'function' ? document.querySelector('.timeline') : null;
+      const memory = typeof document.querySelector === 'function' ? document.querySelector('.memory-panel') : null;
+      setShown(sparks, !hidden);
+      setShown(timeline, !hidden);
+      setShown(memory, !hidden);
+      setShown(detailEl, !hidden);
+      if (statsEl) {
+        if (hidden) statsEl.innerHTML = '';
+        setShown(statsEl, !hidden);
+      }
+    }
+
+    function renderNoSpacesEmpty() {
+      setNoSpacesPanelChrome(true);
+      if (historyTreeEl) historyTreeEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (svg) {
+        // Clear graph canvas without throwing when empty.
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+      }
+      if (loopsListEl) loopsListEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (loopsDetailEl) loopsDetailEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (detailEl) detailEl.innerHTML = '';
+      if (eventsEl) eventsEl.innerHTML = '';
+      if (spark24) spark24.innerHTML = '';
+      if (spark7) spark7.innerHTML = '';
+    }
+
     function renderHistoryTree() {
       if (!state || !historyTreeEl) return;
+      if (hasNoSpaces(state)) {
+        historyTreeEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        return;
+      }
       markerPayload.clear();
       const tree = state.historyTree;
       if (!sortTouched) {
@@ -4830,6 +4963,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         );
       }
       updateHerdrRemoteNote();
+      if (hasNoSpaces(state)) {
+        // firstState calls setView after applyState; do not re-show side chrome.
+        stopLoop();
+        dismissGraphTooltip();
+        renderNoSpacesEmpty();
+        return;
+      }
       if (graph) {
         // Graph panel replaces stats/sparklines; hide History-only side sections.
         setShown(statsEl, false);
@@ -5113,6 +5253,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function renderLoopsListFromState() {
       if (!loopsListEl) return;
+      if (hasNoSpaces(state)) {
+        loopsListEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        if (loopsDetailEl) loopsDetailEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        return;
+      }
       const loops = (state && state.loops && state.loops.loops) || [];
       loopsListEl.innerHTML = renderLoopsListHtml(loops, selectedLoopName);
     }
@@ -5703,6 +5848,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
       state = next;
       applyViewMetaFromState(next);
+      if (hasNoSpaces(state)) {
+        lastUpdatedAt = Date.now();
+        tickMeta();
+        renderNoSpacesEmpty();
+        return;
+      }
+      setNoSpacesPanelChrome(false);
       if (!selectedId) {
         const first = (state.projects || []).find(function (p) {
           return p.memory && (p.memory.summary || (p.memory.documents || []).length);
@@ -5867,19 +6019,72 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       return;
     }
 
+    const urlSpacePick = parseViewSpaceFromUrl();
+    const urlHasNamedSpace = urlSpacePick !== undefined && urlSpacePick !== null;
     const pendingPick = resolveInitialViewSpacePick();
     if (pendingPick !== undefined) viewSpaceName = pendingPick;
 
-    fetch('/api/state' + apiViewQuery())
-      .then(function (r) {
-        return r.json();
-      })
+    function finalizeViewSpaceFromState(data) {
+      const spaces = (data && data.dashboard && data.dashboard.spaces) || [];
+      if (hasNoSpaces(data)) {
+        viewSpaceName = null;
+        dashboardViewSpaceName = null;
+        return data;
+      }
+      const serveName = data && data.dashboard ? data.dashboard.serveSpace : null;
+      const serverView = data && data.dashboard ? data.dashboard.viewSpace : null;
+      let picked;
+      if (urlHasNamedSpace) {
+        picked = pickViewSpaceName(spaces, viewSpaceName != null ? viewSpaceName : serverView);
+      } else {
+        // No ?space=: named serve wins over localStorage; else saved; else first/server.
+        picked = pickViewSpaceName(spaces, {
+          preferServe: true,
+          serveName: serveName,
+          preferred: readSavedViewSpace() || serverView,
+        });
+      }
+      if (picked !== viewSpaceName) {
+        viewSpaceName = picked;
+        dashboardViewSpaceName = viewSpaceName;
+      } else {
+        dashboardViewSpaceName = viewSpaceName;
+      }
+      return data;
+    }
+
+    function loadInitialState() {
+      return fetch('/api/state' + apiViewQuery())
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (data) {
+          finalizeViewSpaceFromState(data);
+          // If our preferred pick was invalid, the first response may be for a
+          // missing space — re-fetch the resolved named view once.
+          const resolved = viewSpaceName;
+          const responded = data && data.dashboard ? data.dashboard.viewSpace : null;
+          if (resolved && responded && resolved !== responded && !hasNoSpaces(data)) {
+            return fetch('/api/state?' + VIEW_SPACE_QUERY + '=' + encodeURIComponent(resolved))
+              .then(function (r2) {
+                return r2.json();
+              })
+              .then(function (data2) {
+                finalizeViewSpaceFromState(data2);
+                return data2;
+              });
+          }
+          if (!resolved && !hasNoSpaces(data) && responded) {
+            viewSpaceName = responded;
+            dashboardViewSpaceName = responded;
+          }
+          return data;
+        });
+    }
+
+    loadInitialState()
       .then(function (data) {
         applyViewMetaFromState(data);
-        if (viewSpaceName === undefined) {
-          viewSpaceName = data && data.dashboard ? data.dashboard.viewSpace : null;
-          dashboardViewSpaceName = viewSpaceName;
-        }
         syncViewSpaceToUrl();
         persistViewSpacePick();
         firstState(data);

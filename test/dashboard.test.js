@@ -77,6 +77,24 @@ function seedSession(home, partial) {
   });
 }
 
+/**
+ * Dashboard HTTP views are named-space-only. Move fleet-root sessions/runs into
+ * $HOME/.agentfleet/spaces/<name> (same root as listNamedSpaceDirs) so
+ * createDashboardServer /api/state (no ?space=) can see them.
+ */
+function promoteFleetRootToNamedSpace(fleetHome, name = 'dash') {
+  const spacesRoot = path.join(process.env.HOME || fleetHome, '.agentfleet', 'spaces');
+  const spaceHome = path.join(spacesRoot, name);
+  fs.mkdirSync(spaceHome, { recursive: true, mode: 0o700 });
+  for (const rel of ['sessions.json', 'runs', 'loops', 'doc-checkpoints', 'doc-bot-pending.json']) {
+    const src = path.join(fleetHome, rel);
+    const dst = path.join(spaceHome, rel);
+    if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
+    fs.renameSync(src, dst);
+  }
+  return { name, home: spaceHome };
+}
+
 function httpRequest(port, pathname, opts = {}) {
   return new Promise((resolve, reject) => {
     const { body, ...reqOpts } = opts;
@@ -404,8 +422,9 @@ describe('aflt dashboard', () => {
 
   it('requires a local authenticated POST for Herdr focus and never writes the registry', async () => {
     const session = seedSession(home, { title: 'Focus me', project: 'alpha' });
+    const space = promoteFleetRootToNamedSpace(home);
     const dash = loadDashboard(home);
-    const registryFile = path.join(home, 'sessions.json');
+    const registryFile = path.join(space.home, 'sessions.json');
     const before = fs.readFileSync(registryFile, 'utf8');
     const focused = [];
     let fail = false;
@@ -1136,6 +1155,7 @@ describe('aflt dashboard', () => {
     fs.mkdirSync(path.join(repo, 'alpha', 'status-notes'), { recursive: true });
     const note = path.join(repo, 'alpha', 'status-notes', '2026-11-16-note.md');
     fs.writeFileSync(note, '# Proposal\nDraft');
+    promoteFleetRootToNamedSpace(home);
     const handle = dash.createDashboardServer({
       sessions: [], memoryRepo: repo, enrichmentById: {},
       sseIntervalMs: 60_000, registryPollMs: 60_000,
@@ -1665,6 +1685,7 @@ describe('aflt dashboard', () => {
       lastUsed: '2024-01-01T00:00:00.000Z',
       created: '2024-01-01T00:00:00.000Z',
     });
+    promoteFleetRootToNamedSpace(home);
 
     const dash = loadDashboard(home);
     const registry = require('../lib/registry');
@@ -1720,7 +1741,11 @@ describe('aflt dashboard', () => {
       assert.match(sse.body, /^data: /m);
       const line = sse.body.split('\n').find((l) => l.startsWith('data: '));
       const ssePayload = JSON.parse(line.slice(6));
-      assert.ok(ssePayload.sessions.some((s) => s.title === 'dash-alpha'));
+      // SSE tracks the serve home (fleet root here). Named-space sessions are on /api/state.
+      assert.ok(Array.isArray(ssePayload.sessions));
+      assert.ok(!ssePayload.sessions.some((s) => s.title === 'dash-alpha'));
+      assert.equal(payload.dashboard.viewSpace, 'dash');
+      assert.ok(payload.dashboard.spaces.some((s) => s.name === 'dash'));
 
       assert.equal(saveCalls, 0);
       assert.equal(updateCalls, 0);
@@ -1815,11 +1840,12 @@ describe('aflt dashboard', () => {
 
   it('captures native completion messages over live SSE and exposes their notes without changing the registry', async () => {
     const session = seedSession(home, { title: 'Feature', project: 'alpha', engine: 'copilot', status: 'active' });
+    const space = promoteFleetRootToNamedSpace(home);
     const repo = path.join(home, 'memory');
     fs.mkdirSync(repo);
     const source = path.join(process.env.AGENTFLEET_COPILOT_HOME, 'session-state', session.chatId, 'events.jsonl');
     fs.mkdirSync(path.dirname(source), { recursive: true });
-    const registryFile = path.join(home, 'sessions.json');
+    const registryFile = path.join(space.home, 'sessions.json');
     const before = fs.readFileSync(registryFile, 'utf8');
     const dash = loadDashboard(home);
     const handle = dash.createDashboardServer({
@@ -1897,9 +1923,11 @@ describe('aflt dashboard', () => {
       runHost: os.hostname(),
       lastUsed: '2026-11-19T12:00:00.000Z',
     });
-    const runDir = path.join(home, 'runs', child.id);
-    fs.mkdirSync(runDir, { recursive: true });
-    fs.writeFileSync(path.join(runDir, 'log.txt'), 'keep\n', 'utf8');
+    const runDirRoot = path.join(home, 'runs', child.id);
+    fs.mkdirSync(runDirRoot, { recursive: true });
+    fs.writeFileSync(path.join(runDirRoot, 'log.txt'), 'keep\n', 'utf8');
+    const space = promoteFleetRootToNamedSpace(home);
+    const runDir = path.join(space.home, 'runs', child.id);
 
     const dash = loadDashboard(home);
     const handle = dash.createDashboardServer({
@@ -1979,30 +2007,43 @@ describe('aflt dashboard', () => {
       assert.ok(idleBody.archived.some((s) => s.id === child.id || s.id === parent.id));
       assert.ok(!idleBody.archived.some((s) => s.id === busy.id));
 
-      assert.ok(loadRegistry(home).findExact(child.id).archived);
+      const fleetHomeEnv = process.env.HOME;
+      const fleetAfEnv = process.env.AGENTFLEET_HOME;
+      const withSpaceRegistry = (fn) => {
+        const reg = loadRegistry(space.home);
+        const out = fn(reg);
+        process.env.HOME = fleetHomeEnv;
+        process.env.AGENTFLEET_HOME = fleetAfEnv;
+        clearDashboardModules();
+        return out;
+      };
+      assert.ok(withSpaceRegistry((reg) => reg.findExact(child.id).archived));
       const del = await httpRequest(port, '/api/session/delete', {
         method: 'POST',
         headers,
         body: { id: child.id },
       });
       assert.equal(del.status, 200, del.body);
-      assert.ok(!loadRegistry(home).findExact(child.id));
+      assert.ok(!withSpaceRegistry((reg) => reg.findExact(child.id)));
       assert.ok(fs.existsSync(path.join(runDir, 'log.txt')));
       // Parent links: deleting parent clears child parent — seed a fresh child of parent.
-      const orphan = seedSession(home, {
+      const orphan = seedSession(space.home, {
         title: 'OrphanA',
         project: 'archui',
         status: 'done',
         id: 'orphan-a-444444',
         parent: parent.id,
       });
+      process.env.HOME = fleetHomeEnv;
+      process.env.AGENTFLEET_HOME = fleetAfEnv;
+      clearDashboardModules();
       const delParent = await httpRequest(port, '/api/session/delete', {
         method: 'POST',
         headers,
         body: { id: parent.id },
       });
       assert.equal(delParent.status, 200, delParent.body);
-      assert.equal(loadRegistry(home).findExact(orphan.id).parent, null);
+      assert.equal(withSpaceRegistry((reg) => reg.findExact(orphan.id).parent), null);
     } finally {
       await handle.close();
     }
@@ -2734,6 +2775,7 @@ describe('aflt dashboard', () => {
     // Project rows never carry aggregated child markers (server payload).
     assert.ok(!byName.alpha.markers || byName.alpha.markers.length === 0);
 
+    promoteFleetRootToNamedSpace(home);
     const handle = dash.createDashboardServer({
       memoryRepo: mem,
       enrichmentById: {},
@@ -3087,8 +3129,8 @@ describe('aflt dashboard', () => {
         viewSpace,
         viewOnly: true,
         schedulerHere: false,
+        noSpaces: false,
         spaces: [
-          { name: null, label: '(default)', serve: true },
           { name: viewSpace, label: viewSpace, serve: false },
         ],
       },

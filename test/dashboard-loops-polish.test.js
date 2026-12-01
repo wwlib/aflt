@@ -80,6 +80,8 @@ describe('dashboard loops polish', () => {
   }
 
   async function withServer(fn) {
+    const { promoteFleetRootToNamedSpace } = require('./_named-space-view');
+    promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME);
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({
       loopScheduler: false,

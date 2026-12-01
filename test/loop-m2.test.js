@@ -406,6 +406,9 @@ exit 0
     const dash = require('../lib/dashboard');
     const file = writeLoopFile(cwd, 'api.json', baseDef({ name: 'api-loop' }));
     loop.startFromFile(file);
+    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(home);
+    // Point the process fleet home at the viewed space so loadState matches API writes.
+    process.env.AGENTFLEET_HOME = space.home;
 
     const handle = dash.createDashboardServer({
       loopScheduler: false,

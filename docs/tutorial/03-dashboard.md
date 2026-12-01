@@ -40,12 +40,15 @@ refresh always target that home. Mutation APIs (archive, loop start/approve,
 Herdr focus) apply to whichever space you are **viewing** — the header **Space**
 dropdown or `?space=<name>` on the URL.
 
-The dropdown lists the default fleet home `(default)` and every named space under
-`~/.agentfleet/spaces/`. Pick one to load that space's History, Graph, Loops, and
-**Making of** data. The choice is stored in `localStorage` and mirrored in the URL
-(`?space=` wins on reload). When you view another space, the meta line notes that
-writes land there but this process does not run that space's loop scheduler; the
-UI shows a short notice after cross-space loop actions.
+The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
+`(default)` row for the fleet-root home). With no `?space=`, a dashboard started
+with `--space NAME` opens that serve space; otherwise a still-valid saved pick
+wins, else the first named space — and the UI puts `?space=` in the URL. If there
+are no named spaces yet, it shows an empty state (`aflt space create <name>`)
+instead of the default home. The choice is stored in `localStorage` and mirrored
+in the URL (`?space=` wins on reload). When you view a space this process is not
+serving, the meta line notes that writes land there but the loop scheduler is not
+running for that space; the UI shows a short notice after cross-space loop actions.
 
 You do not need a second `dashboard --serve` on another port just to inspect or
 mutate another space from one tab. You still run `aflt --space tutorial dashboard

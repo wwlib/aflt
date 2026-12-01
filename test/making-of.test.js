@@ -575,6 +575,7 @@ cat "${stubDir}/stream.jsonl"
 
   it('dashboard serves /making-of/<loop>, commit diffs and artifacts only', async () => {
     seedLoop();
+    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
     handle.server.listen(0, '127.0.0.1');
@@ -826,6 +827,7 @@ cat "${stubDir}/stream.jsonl"
   it('dashboard serves /making-of/session/<id> without colliding with loop routes', async () => {
     const sessionId = seedStandaloneSession();
     seedLoop();
+    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
     handle.server.listen(0, '127.0.0.1');
