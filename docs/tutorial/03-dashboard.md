@@ -35,22 +35,22 @@ Blocks until SIGINT/SIGTERM.
 
 ## Space switcher (read other fleets from one server)
 
-The dashboard you start is the **serving** space: its loop scheduler, SSE
-refresh, and mutation APIs (archive, loop start/approve, Herdr focus) always
-target that home only.
+The dashboard you start is the **serving** space: its loop scheduler and SSE
+refresh always target that home. Mutation APIs (archive, loop start/approve,
+Herdr focus) apply to whichever space you are **viewing** — the header **Space**
+dropdown or `?space=<name>` on the URL.
 
-The header **Space** dropdown lists the default fleet home `(default)` and every
-named space under `~/.agentfleet/spaces/`. Pick one to load that space's
-History, Graph, Loops, and **Making of** views read-only. The choice is stored in
-`localStorage` and mirrored in the URL as `?space=<name>` so you can bookmark or
-share it (`?space=` wins on reload). The meta line shows **view-only** when you
-are not on the serving space; actions return a clear error and, when known, a link
-to that space's own dashboard URL (from `config.json` or `dashboard-serve.json`).
+The dropdown lists the default fleet home `(default)` and every named space under
+`~/.agentfleet/spaces/`. Pick one to load that space's History, Graph, Loops, and
+**Making of** data. The choice is stored in `localStorage` and mirrored in the URL
+(`?space=` wins on reload). When you view another space, the meta line notes that
+writes land there but this process does not run that space's loop scheduler; the
+UI shows a short notice after cross-space loop actions.
 
-You do not need a second `dashboard --serve` on another port just to inspect
-another space. You still run `aflt --space tutorial dashboard --serve` (or a
-LaunchAgent per space) when you want **writes** and unattended loop scheduling
-against that space.
+You do not need a second `dashboard --serve` on another port just to inspect or
+mutate another space from one tab. You still run `aflt --space tutorial dashboard
+--serve` (or a LaunchAgent per space) when you want **that** space's scheduler to
+pick up active loops unattended.
 
 ## History, Graph, Gantt
 

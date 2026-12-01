@@ -8243,7 +8243,7 @@ async function cmdLoop(argv) {
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
   }
-  if (['run', 'start', 'status', 'resume', 'approve'].includes(sub)) {
+  if (['run', 'start', 'status', 'resume', 'approve', 'pause', 'stop'].includes(sub)) {
     const loopInit = require('../lib/loop-init');
     let spaceCwd = process.cwd();
     if ((sub === 'run' || sub === 'start') && args[1]) {

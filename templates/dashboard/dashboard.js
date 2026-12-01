@@ -1407,6 +1407,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     let viewSpaceName = undefined;
     let serveSpaceName = null;
     let viewOnly = false;
+    let schedulerHere = true;
     let viewPollTimer = null;
     let sseHandle = null;
     const hideDormantEl = document.getElementById('hide-dormant');
@@ -1785,6 +1786,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!data || !data.dashboard) return;
       serveSpaceName = data.dashboard.serveSpace;
       viewOnly = Boolean(data.dashboard.viewOnly);
+      schedulerHere = data.dashboard.schedulerHere !== false;
       dashboardViewSpaceName = viewSpaceName;
       renderSpaceSelect(data.dashboard.spaces);
       if (spaceSelect && !spaceSelect.dataset.bound) {
@@ -1841,7 +1843,18 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     function actionsAllowed() {
-      return !snapshotData && !viewOnly && Boolean(actionToken()) && isHerdrFocusLocal();
+      return !snapshotData && Boolean(actionToken()) && isHerdrFocusLocal();
+    }
+
+    function formatViewWriteNotice(result) {
+      const vw = result && result.viewWrite ? result.viewWrite : null;
+      if (!vw) return null;
+      if (vw.schedulerHere) return null;
+      let text = vw.schedulerNotice || 'Saved in the viewed space.';
+      if (vw.dashboardUrl && !vw.sameServer) {
+        text += ' Dashboard: ' + vw.dashboardUrl;
+      }
+      return text;
     }
 
     function setActionMessage(text, isError) {
@@ -1899,9 +1912,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postDashboardAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          viewOnly
-            ? 'View-only: switch to the serving space or open that space’s dashboard to run actions.'
-            : 'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          'Archive/delete only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         updateHerdrRemoteNote();
@@ -1917,14 +1928,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       });
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) {
-        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
-          setActionMessage(
-            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
-            true
-          );
-        }
         throw new Error(result.error || 'Request failed');
       }
+      const notice = formatViewWriteNotice(result);
+      if (notice) setActionMessage(notice, false);
       if (result.state) applyState(result.state, { forceRebuild: true });
       return result;
     }
@@ -2273,7 +2280,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         metaEl.textContent = spacePrefix() + 'completion error · ' + state.completions.errors.join('; ');
         return;
       }
-      const viewNote = viewOnly ? 'view-only · ' : '';
+      const viewNote = viewOnly
+        ? schedulerHere
+          ? ''
+          : 'other space (writes here; scheduler on serve space) · '
+        : '';
       metaEl.textContent =
         spacePrefix() +
         viewNote +
@@ -4594,9 +4605,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     async function postLoopAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
-          viewOnly
-            ? 'View-only: switch to the serving space or open that space’s dashboard to control loops.'
-            : 'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
+          'Loop controls only work on the Mini — open this dashboard at 127.0.0.1 locally.',
           true
         );
         throw new Error('actions require local dashboard');
@@ -4611,13 +4620,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       });
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) {
-        if (result && result.code === 'DASHBOARD_VIEW_SPACE_WRITE' && result.dashboardUrl) {
-          setActionMessage(
-            String(result.error || 'Action not allowed in this view.') + ' Open ' + result.dashboardUrl,
-            true
-          );
-        }
         throw new Error(result.error || 'Request failed');
+      }
+      const notice = formatViewWriteNotice(result);
+      if (notice) setActionMessage(notice, false);
+      if (result && result.state) {
+        applyState(result.state);
+        restartViewRefresh();
       }
       return result;
     }

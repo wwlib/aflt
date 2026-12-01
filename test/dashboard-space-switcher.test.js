@@ -8,16 +8,18 @@ const os = require('os');
 const path = require('path');
 
 const viewSpace = require('../lib/dashboard-view-space');
+const loopLib = require('../lib/loop');
 
 function mkHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-space-sw-'));
 }
 
-function seedSessions(home, title) {
+function seedSessions(home, title, idSuffix) {
   const dir = path.dirname(path.join(home, 'sessions.json'));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const id = idSuffix || title.replace(/\s+/g, '-');
   const session = {
-    id: `sess-${title}-000001`,
+    id: `sess-${id}-000001`,
     title,
     chatId: 'aaaaaaaa-bbbb-cccc-dddd-000000000001',
     cwd: home,
@@ -35,7 +37,14 @@ function seedSessions(home, title) {
 }
 
 function clearDashboardMods() {
-  for (const m of ['../lib/dashboard', '../lib/dashboard-view-space', '../lib/loop', '../lib/registry']) {
+  for (const m of [
+    '../lib/dashboard',
+    '../lib/dashboard-view-space',
+    '../lib/loop',
+    '../lib/registry',
+    '../lib/archive',
+    '../lib/purge',
+  ]) {
     try {
       delete require.cache[require.resolve(m)];
     } catch (_) {
@@ -154,12 +163,38 @@ describe('dashboard space switcher', () => {
 
   it('listSpacesForApi includes default and named spaces', () => {
     const serveCtx = viewSpace.serveSpaceContext({ name: null, home: serveHome });
-    const listed = viewSpace.listSpacesForApi(serveCtx, { host: '127.0.0.1' });
+    const listed = viewSpace.listSpacesForApi(serveCtx, { host: '127.0.0.1', servePort: 8787 });
     assert.equal(listed.serveSpace, null);
     assert.ok(Array.isArray(listed.spaces));
     assert.equal(listed.spaces.length, 2);
     assert.equal(listed.spaces[0].label, '(default)');
     assert.equal(listed.spaces[1].name, otherSpace);
+  });
+
+  it('resolveSpaceDashboardLink uses ?space= on same server port', () => {
+    fs.writeFileSync(
+      path.join(otherHome, 'config.json'),
+      JSON.stringify({ dashboard: { port: 8799 } }, null, 2) + '\n'
+    );
+    const link = viewSpace.resolveSpaceDashboardLink(otherSpace, {
+      servePort: 8799,
+      bindHost: '127.0.0.1',
+      requestHost: 'mini.local',
+    });
+    assert.equal(link.sameServer, true);
+    assert.ok(link.url.includes('?space=lab'));
+    assert.ok(link.url.includes('mini.local:8799'));
+    assert.ok(!link.url.includes('0.0.0.0'));
+  });
+
+  it('resolveSpaceDashboardLink does not treat blocked port 8792 as live dashboard', () => {
+    fs.writeFileSync(
+      path.join(otherHome, 'config.json'),
+      JSON.stringify({ dashboard: { port: 8792 } }, null, 2) + '\n'
+    );
+    const link = viewSpace.resolveSpaceDashboardLink(otherSpace, { servePort: 8800 });
+    assert.equal(link.live, false);
+    assert.equal(link.url, null);
   });
 
   it('collectStateForView reads another space without changing AGENTFLEET_HOME', () => {
@@ -170,6 +205,7 @@ describe('dashboard space switcher', () => {
     const state = viewSpace.collectStateForView(view, serveCtx, dashboard.collectState, {
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
+      servePort: 8788,
     });
     assert.equal(process.env.AGENTFLEET_HOME, before);
     assert.equal(state.space, otherSpace);
@@ -177,6 +213,7 @@ describe('dashboard space switcher', () => {
     assert.ok(titles.includes('other-space'));
     assert.ok(!titles.includes('serve-only'));
     assert.equal(state.dashboard.viewOnly, true);
+    assert.equal(state.dashboard.schedulerHere, false);
     assert.equal(state.dashboard.serveSpace, null);
     assert.equal(state.dashboard.viewSpace, otherSpace);
   });
@@ -199,6 +236,7 @@ describe('dashboard space switcher', () => {
     assert.equal(other.status, 200);
     assert.equal(other.body.space, otherSpace);
     assert.equal(other.body.dashboard.viewOnly, true);
+    assert.equal(other.body.dashboard.schedulerHere, false);
 
     const serve = await httpGet(port, '/api/state');
     assert.equal(serve.status, 200);
@@ -207,8 +245,9 @@ describe('dashboard space switcher', () => {
     assert.ok((serve.body.sessions || []).some((s) => s.title === 'serve-only'));
   });
 
-  it('rejects write actions while viewing another space', async () => {
+  it('writes archive to viewed space without changing process.env', async () => {
     const dashboard = loadDashboard(serveHome, userHome);
+    const envBefore = process.env.AGENTFLEET_HOME;
     serverHandle = dashboard.createDashboardServer({
       port: 0,
       loopScheduler: false,
@@ -220,7 +259,7 @@ describe('dashboard space switcher', () => {
       serverHandle.server.listen(0, '127.0.0.1', resolve);
     });
     const port = serverHandle.server.address().port;
-    const tokenRes = await httpGet(port, '/api/state');
+    const tokenRes = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
     const token = tokenRes.body.actions.actionToken;
     assert.ok(token);
 
@@ -230,9 +269,78 @@ describe('dashboard space switcher', () => {
       { id: 'sess-other-space-000001' },
       token
     );
-    assert.equal(res.status, 403);
-    assert.equal(res.body.code, viewSpace.FOREIGN_WRITE_CODE);
-    assert.ok(res.body.dashboardUrl);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.viewWrite.schedulerHere, false);
+    assert.equal(process.env.AGENTFLEET_HOME, envBefore);
+
+    const otherRegistry = JSON.parse(fs.readFileSync(path.join(otherHome, 'sessions.json'), 'utf8'));
+    assert.ok(otherRegistry.sessions[0].archived);
+    const serveRegistry = JSON.parse(fs.readFileSync(path.join(serveHome, 'sessions.json'), 'utf8'));
+    assert.ok(!serveRegistry.sessions[0].archived);
+  });
+
+  it('loop resume in viewed space does not tick serve scheduler', async () => {
+    const loopName = 'viewed-loop';
+    fs.mkdirSync(path.join(otherHome, 'loops', loopName), { recursive: true });
+    fs.writeFileSync(
+      path.join(otherHome, 'loops', loopName, 'state.json'),
+      JSON.stringify(
+        {
+          name: loopName,
+          status: 'paused',
+          active: false,
+          phaseId: 'm0',
+          phaseIndex: 0,
+          attempt: 1,
+          step: 'run',
+          runsUsed: 0,
+          phases: { m0: { id: 'm0' } },
+          definition: { name: loopName, phases: [{ id: 'm0' }] },
+          pauseRequested: false,
+          stopRequested: false,
+        },
+        null,
+        2
+      ) + '\n'
+    );
+
+    const tickCalls = [];
+    const dashboard = loadDashboard(serveHome, userHome);
+    serverHandle = dashboard.createDashboardServer({
+      port: 0,
+      loopScheduler: true,
+      loopSchedulerHandle: {
+        tick: () => {
+          tickCalls.push('tick');
+          return Promise.resolve();
+        },
+        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
+        isRunning: () => false,
+        stop: () => Promise.resolve(),
+      },
+      captureTurns: false,
+      herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
+    });
+    await new Promise((resolve, reject) => {
+      serverHandle.server.once('error', reject);
+      serverHandle.server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = serverHandle.server.address().port;
+    const tokenRes = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
+    const token = tokenRes.body.actions.actionToken;
+
+    const res = await httpPost(
+      port,
+      `/api/loops/${loopName}/resume?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`,
+      { force: true },
+      token
+    );
+    assert.equal(res.status, 200);
+    assert.equal(tickCalls.length, 0);
+    const st = loopLib.loadStateFromHome(otherHome, loopName);
+    assert.equal(st.active, true);
+    assert.equal(st.status, 'pending');
   });
 
   it('GET /api/spaces lists spaces', async () => {

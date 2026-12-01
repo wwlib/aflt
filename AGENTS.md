@@ -12,10 +12,10 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-11-30)
 
+- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads or writes another named space’s fleet home without changing the server’s `AGENTFLEET_HOME`. SSE and the loop scheduler stay on the launched space; cross-space writes land in the viewed home (API returns `viewWrite.schedulerHere`). Same-server links prefer `?space=`; blocked/non-listening ports are not advertised. `loop pause` / `stop` auto-apply project space. Tests: `test/dashboard-space-switcher.test.js`, `test/loop-project-space.test.js`.
 - **`aflt space rehome`** — `aflt space rehome --from default --group project|cwd|loop --to NAME [--dry-run]` (with `--project` / `--cwd` / `--loop`) copies matching registry rows, `runs/<id>/`, `loops/<name>/`, and related `messages/` logs into a named space (creates it when missing), verifies copies, then deletes from the source; session `cwd` values are unchanged. Skips missing or test-temp cwds; refuses destination id collisions; warns on live Herdr/runner.lock. Manifest under `<from>/rehome/` + `aflt space rehome --undo MANIFEST`. Tests: `test/space-rehome.test.js`.
 - **Loop fleet home in tests + scheduler stale cwd** — loop APIs resolve `$AGENTFLEET_HOME` from `opts.env` (and `runLoop` async context) so gate/approve helpers do not write into the live default home. The test bootstrap sets a throwaway `AGENTFLEET_HOME` when unset. The dashboard scheduler marks loops with missing/refused cwd as `failed` (`loop.scheduler.blocked`, `active: false`) instead of retrying every poll. Loops list shows runner lock, cwd missing, and `lastError`; stale `pending` without a live lock is not styled as running. Tests: `test/loop-hermetic-home.test.js`.
 - **Messaging fixes** — master direct sends to non-team sessions use DM logs; `inbox --mark-read` / MCP `read_inbox` keep `completed` in returned rows; `aflt msg --dry-run` does not create `messages/` or team locks. Tests: `test/messages.test.js`, `test/mcp.test.js`.
-- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads another named space’s History/Graph/Loops/`/api/state` and `/making-of` without changing the server’s `AGENTFLEET_HOME`. SSE, scheduler, and mutations stay on the launched space; viewing elsewhere is read-only (403 with target dashboard URL). Tests: `test/dashboard-space-switcher.test.js`.
 
 ## What's new (2026-11-27)
 
@@ -292,9 +292,9 @@ aflt projects [<id>] [--json]
 
 aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
 # Live local activity dashboard (read-only by default). Default bind 127.0.0.1:8787.
-# Space switcher: UI dropdown + ?space= read another fleet home (request-scoped;
-# does not change AGENTFLEET_HOME). SSE, scheduler, and mutations stay on the
-# launched space only; view-only elsewhere (GET /api/spaces lists homes).
+# Space switcher: UI dropdown + ?space= read/write another fleet home (request-scoped;
+# does not change AGENTFLEET_HOME). SSE and in-process scheduler stay on the
+# launched space; mutations target the viewed home (GET /api/spaces lists homes).
 # History-first UI (tree + activity-only Gantt markers with zoom/pan/presets);
 # Graph toggle keeps the star view (zoom/pan/fit + Spread slider). Shared states:
 # Working/Waiting/Idle/Completed/Failed. Click a row for prompt/reply history

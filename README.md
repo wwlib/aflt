@@ -321,10 +321,11 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 the project's `.agentfleet.json`. With `AGENTFLEET_HOME` unset, use
 `aflt dashboard --serve` (optionally `aflt --space <name>` for the **serving**
 space) and open the printed URL. Use the header **Space** dropdown or `?space=`
-on the URL to **read** another fleet home without starting another server; loop
-start/approve/archive and similar actions apply only to the space that launched
-this process (view-only otherwise). Named spaces still record their own
-dashboard port for a dedicated serve when you need writes there.
+on the URL to **read or write** another fleet home without starting another
+server (mutations target the viewed space; the in-process loop scheduler stays
+on the launched space). Start that space's own dashboard or LaunchAgent when
+you need its scheduler to run active loops. Named spaces still record their own
+dashboard port when a dedicated serve is listening.
 The server starts a scheduler that can run registered active loops and write
 their state/configured memory notes; it is not always a passive viewer.
 Snapshots start no scheduler.
@@ -548,7 +549,7 @@ aflt loop validate examples/loops/self-improve.json
 
 `force` defaults to **false** (no Cursor `--force` / Copilot `--allow-all-tools`) unless the definition sets `force: true` or you pass `aflt loop run --force`. By default, `loop run` requires a clean empty git repo outside the running aflt checkout and the definition. Project-local definitions can use `"workdir": { "mode": "project" }` to accept their own clean non-empty project tree; `--allow-existing` explicitly bypasses the default guard. A definition can opt into `"workdir": { "mode": "worktree", "base": "origin/main", "path": "~/tmp/aflt-self" }` to accept a clean non-empty git worktree that is not the running aflt checkout (`aflt loop run … --create-worktree` runs `git worktree add` for a missing `path`). A definition can also set `"protected": { "paths": ["scripts/eval/**"] }` so a phase whose diff against its base commit touches those globs fails immediately (no fix attempts), which stops a worker from editing its own eval harness. `--dry-run` prints the resolved cwd, permission mode (`force` / `restricted` / `mixed`), and model. Model resolution: phase `model`, else definition `model`, else `COPILOT_MODEL` for Copilot, else `config.json` `defaultModel` (alias `model`).
 
-New project: `aflt init <name> [--guidance FILE]` (briefs in [`examples/guidance/`](examples/guidance/)) then `aflt loop init` drafts `.agentfleet/loop.json` from `SPEC.md` / `AGENTS.md` and checks it (see [tutorial 14](docs/tutorial/14-new-project.md)). Eval-contract loops: `eval.coverage` on the eval milestone; when a `live-eval` phase is present it runs right after the eval milestone and `gate: "approve"` goes on the phase after it (`protected.fromPhase`, optional `budget.maxTokens`). Use `aflt init <name> --dir . --existing` in an existing repo; `aflt init --isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning (unset it afterward for auto-space). With `AGENTFLEET_HOME` unset, `loop run` / `start` / `status` / `resume` / `approve` apply the project space from `.agentfleet.json`; `loop pause` / `stop` need `--space`. An `"approve"` gate reports cost so far (Copilot credits/$; Cursor: cost unknown). Unattended: `loop start` + `dashboard --serve` or tmux — not `nohup`. `improveModel` sets the model of plan-next improve rounds (they do not inherit the planner's model). Starting a loop snapshots prompt files and outside check scripts into `loops/<name>/`.
+New project: `aflt init <name> [--guidance FILE]` (briefs in [`examples/guidance/`](examples/guidance/)) then `aflt loop init` drafts `.agentfleet/loop.json` from `SPEC.md` / `AGENTS.md` and checks it (see [tutorial 14](docs/tutorial/14-new-project.md)). Eval-contract loops: `eval.coverage` on the eval milestone; when a `live-eval` phase is present it runs right after the eval milestone and `gate: "approve"` goes on the phase after it (`protected.fromPhase`, optional `budget.maxTokens`). Use `aflt init <name> --dir . --existing` in an existing repo; `aflt init --isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning (unset it afterward for auto-space). With `AGENTFLEET_HOME` unset, `loop run` / `start` / `status` / `resume` / `approve` / `pause` / `stop` apply the project space from `.agentfleet.json`. An `"approve"` gate reports cost so far (Copilot credits/$; Cursor: cost unknown). Unattended: `loop start` + `dashboard --serve` or tmux — not `nohup`. `improveModel` sets the model of plan-next improve rounds (they do not inherit the planner's model). Starting a loop snapshots prompt files and outside check scripts into `loops/<name>/`.
 
 ```bash
 aflt loop init --dry-run                     # print the drafting prompt
