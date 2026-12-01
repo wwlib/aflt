@@ -9,6 +9,32 @@ function withDashboardSpaceQuery(href) {
   return href + join + 'space=' + encodeURIComponent(dashboardViewSpaceName);
 }
 
+/**
+ * Ensure the Space dropdown includes the currently viewed `?space=` name even
+ * when that space was missing from the API option list (e.g. symlink not yet
+ * enumerated). Does not mark it as the serve space.
+ *
+ * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
+ * @param {string|null|undefined} viewSpaceName
+ */
+function ensureViewedSpaceOption(rows, viewSpaceName) {
+  const list = Array.isArray(rows) ? rows.slice() : [];
+  const want =
+    viewSpaceName == null || viewSpaceName === '' || viewSpaceName === 'default' || viewSpaceName === '(default)'
+      ? null
+      : String(viewSpaceName);
+  if (want == null) return list;
+  const has = list.some(function (r) {
+    if (!r) return false;
+    const n = r.name == null ? '' : String(r.name);
+    return n === want;
+  });
+  if (!has) {
+    list.push({ name: want, label: want, serve: false });
+  }
+  return list;
+}
+
 function makingOfHref(loopName) {
   return withDashboardSpaceQuery('/making-of/' + encodeURIComponent(loopName));
 }
@@ -400,12 +426,18 @@ function renderGraphHint(project, session) {
     escapeHtml(summary ? summary.moved : 'No Doc Bot summary recorded for this project.') + '</p>';
 }
 
+function pluralCount(n, singular, plural) {
+  const count = Number(n);
+  const label = count === 1 ? singular : plural;
+  return String(Number.isFinite(count) ? count : n) + ' ' + label;
+}
+
 function formatMakingOfTotals(totals, commitsCount) {
   const t = totals || {};
   const A = t.aflt || {};
   const bits = [];
-  if (t.calls != null) bits.push(t.calls + ' calls');
-  if (t.toolCalls != null) bits.push(t.toolCalls + ' tools');
+  if (t.calls != null) bits.push(pluralCount(t.calls, 'call', 'calls'));
+  if (t.toolCalls != null) bits.push(pluralCount(t.toolCalls, 'tool', 'tools'));
   // Prefer positive engine totals; Cursor often leaves tokensIn=0 and puts counts on aflt.*.
   const tokIn = Number(t.tokensIn) || Number(A.totalInput) || 0;
   const tokOut = Number(t.tokensOut) || Number(A.outputTokens) || 0;
@@ -415,7 +447,7 @@ function formatMakingOfTotals(totals, commitsCount) {
     const sec = Math.round(Number(t.durationMs) / 100) / 10;
     bits.push(sec + 's');
   }
-  if (commitsCount != null) bits.push(commitsCount + ' commits');
+  if (commitsCount != null) bits.push(pluralCount(commitsCount, 'commit', 'commits'));
   return bits.join(' · ') || 'No making-of totals yet';
 }
 
@@ -689,7 +721,7 @@ function graphForceParams(spread) {
     collideMult: 1.5 + s * 1.0,
     collideForce: 0.035 + s * 0.02,
     hubRadiusFactor: 0.14 + s * 0.2,
-    sessionOrbit: 42 + s * 40,
+    sessionOrbit: 56 + s * 48,
     centerPull: 0.003 + (1 - s) * 0.004,
   };
 }
@@ -706,9 +738,15 @@ function clampGraphZoom(value) {
  * Fit world-space nodes into a viewport via translate + scale.
  * Returns { scale, tx, ty } for: x' = x * scale + tx.
  */
+/** Approximate glyph width factor for 11px graph labels (CSS px / font-size). */
+const GRAPH_LABEL_CHAR_WIDTH = 0.62;
+/** Extra world-space height per wrapped label line below the first. */
+const GRAPH_LABEL_LINE_HEIGHT = 12;
+
 /**
  * Axis-aligned bounds of a graph node in world space, including the label
- * drawn below the circle (text-anchor middle at y + r + 14).
+ * drawn below the circle (text-anchor middle at y + r + GRAPH_LABEL_Y_OFFSET).
+ * Multi-line labels (`\n`) use the longest line for width and add line height.
  */
 function graphNodeBounds(n) {
   const r = n && n.r != null ? Number(n.r) : 8;
@@ -716,14 +754,23 @@ function graphNodeBounds(n) {
   const y = n ? Number(n.y) : NaN;
   const radius = Number.isFinite(r) && r > 0 ? r : 8;
   const label = n && n.label != null ? String(n.label) : '';
-  const fontSize = n && n.kind === 'project' ? 11 : 11;
-  const half = label ? (label.length * fontSize * 0.55) / 2 : 0;
+  const lines = label ? label.split('\n').filter(Boolean) : [];
+  const fontSize = 11;
+  let longest = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].length > longest) longest = lines[i].length;
+  }
+  const half = longest ? (longest * fontSize * GRAPH_LABEL_CHAR_WIDTH) / 2 : 0;
+  const labelH = lines.length
+    ? GRAPH_LABEL_BELOW + Math.max(0, lines.length - 1) * GRAPH_LABEL_LINE_HEIGHT
+    : 0;
   return {
     minX: x - Math.max(radius, half),
     maxX: x + Math.max(radius, half),
     minY: y - radius,
-    maxY: y + radius + (label ? GRAPH_LABEL_BELOW : 0),
+    maxY: y + radius + labelH,
     labelYOffset: GRAPH_LABEL_Y_OFFSET,
+    labelLines: lines.length,
   };
 }
 
@@ -1659,6 +1706,109 @@ function emptyLoopPhaseForm(index) {
   };
 }
 
+/**
+ * Axis model for History sparkline charts.
+ * Series buckets are activity-event counts (session last-activity + timeline
+ * events) over the window: 24 hourly buckets or 7 daily buckets.
+ *
+ * @param {number[]} series
+ * @param {'24h'|'7d'} kind
+ */
+function sparkAxisModel(series, kind) {
+  const vals = Array.isArray(series) ? series.map((n) => Number(n) || 0) : [];
+  const max = vals.length ? Math.max(0, ...vals) : 0;
+  const yMax = Math.max(1, max);
+  const yMid = yMax > 1 ? Math.round(yMax / 2) : null;
+  const yTicks = yMid != null && yMid !== 0 && yMid !== yMax ? [yMax, yMid, 0] : [yMax, 0];
+  const isDay = kind === '7d';
+  const xLabels = isDay ? ['−7d', '−3d', 'today'] : ['−24h', '−12h', 'now'];
+  const unit = isDay ? 'events / day' : 'events / hour';
+  const unitShort = 'events';
+  return {
+    values: vals,
+    max: max,
+    yMax: yMax,
+    yTicks: yTicks,
+    xLabels: xLabels,
+    unit: unit,
+    unitShort: unitShort,
+    kind: isDay ? '7d' : '24h',
+    empty: !vals.length || vals.every(function (v) { return v === 0; }),
+  };
+}
+
+/**
+ * Build labeled sparkline HTML. Line stays in a stretched SVG; tick labels are
+ * plain HTML so preserveAspectRatio="none" cannot distort them.
+ */
+function sparkChartHtml(series, color, kind) {
+  const model = sparkAxisModel(series, kind);
+  const w = 280;
+  const h = 40;
+  const d = (function () {
+    const vals = model.values.length ? model.values : [0];
+    const max = model.yMax;
+    const step = w / Math.max(vals.length - 1, 1);
+    return vals
+      .map(function (v, i) {
+        const x = i * step;
+        const y = h - (v / max) * (h - 4) - 2;
+        return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+      })
+      .join(' ');
+  })();
+  const yHtml = model.yTicks
+    .map(function (t) {
+      return '<span class="spark-ytick">' + escapeHtml(String(t)) + '</span>';
+    })
+    .join('');
+  const xHtml = model.xLabels
+    .map(function (lab) {
+      return '<span class="spark-xtick">' + escapeHtml(lab) + '</span>';
+    })
+    .join('');
+  // Tick marks as non-text SVG lines (safe to stretch).
+  const tickLines = [
+    '<line class="spark-grid" x1="0" y1="2" x2="0" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="' + w + '" y1="2" x2="' + w + '" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="0" y1="' + (h - 2) + '" x2="' + w + '" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="0" y1="2" x2="' + w + '" y2="2" />',
+    '<line class="spark-tick" x1="0" y1="' + (h / 2) + '" x2="4" y2="' + (h / 2) + '" />',
+    '<line class="spark-tick" x1="' + (w / 2) + '" y1="' + (h - 2) + '" x2="' + (w / 2) + '" y2="' + (h - 6) + '" />',
+  ].join('');
+  return (
+    '<div class="spark-frame" data-kind="' +
+    escapeHtml(model.kind) +
+    '">' +
+    '<div class="spark-y" aria-hidden="true">' +
+    yHtml +
+    '</div>' +
+    '<div class="spark-main">' +
+    '<svg class="spark" viewBox="0 0 ' +
+    w +
+    ' ' +
+    h +
+    '" preserveAspectRatio="none" role="img" aria-label="' +
+    escapeHtml(model.unit) +
+    '">' +
+    tickLines +
+    '<path d="' +
+    d +
+    '" fill="none" stroke="' +
+    escapeHtml(color || 'currentColor') +
+    '" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '</svg>' +
+    '<div class="spark-x" aria-hidden="true">' +
+    xHtml +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '<div class="spark-unit">' +
+    escapeHtml(model.unit) +
+    '</div>'
+  );
+}
+
 if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
   module.exports = {
     mergeSimPreserve, renderProjectMemory, renderGraphHint, renderMarkdown, resolveDocumentLink,
@@ -1670,8 +1820,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     GRAPH_SPREAD_STORAGE_KEY, TIMELINE_PRESET_STORAGE_KEY, TIMELINE_VIEW_STORAGE_KEY,
     DEFAULT_GRAPH_SPREAD, DEFAULT_TIMELINE_PRESET, TIMELINE_PRESET_MS, TIMELINE_MIN_SPAN_MS,
     GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
-    GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET,
-    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, graphNodeBounds,
+    GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET, GRAPH_LABEL_CHAR_WIDTH, GRAPH_LABEL_LINE_HEIGHT,
+    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -1680,7 +1830,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     loopIsFinished,
     loopSyncSignature, loopDetailNeedsSync,
     renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, mergeEditedLoopPhase,
-    emptyLoopPhaseForm, escapeHtml,
+    emptyLoopPhaseForm, escapeHtml, pluralCount,
+    sparkAxisModel, sparkChartHtml,
   };
 } else {
   (function () {
@@ -2095,7 +2246,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function renderSpaceSelect(spaces) {
       if (!spaceSelect) return;
-      const rows = spaces || (state && state.dashboard && state.dashboard.spaces) || [];
+      const rows = ensureViewedSpaceOption(
+        spaces || (state && state.dashboard && state.dashboard.spaces) || [],
+        viewSpaceName
+      );
       spaceSelect.innerHTML = '';
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i] || {};
@@ -2652,16 +2806,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         .join(' ');
     }
 
-    function drawSpark(el, series, color) {
-      const w = 280;
-      const h = 40;
-      const d = sparkPath(series, w, h);
-      el.innerHTML =
-        '<path d="' +
-        d +
-        '" fill="none" stroke="' +
-        color +
-        '" stroke-width="1.6" stroke-linejoin="round"/>';
+    function drawSpark(el, series, color, kind) {
+      if (!el) return;
+      el.innerHTML = sparkChartHtml(series, color, kind || '24h');
     }
 
     function renderStats(s) {
@@ -3157,8 +3304,17 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           model.nodes[i].vx = 0;
           model.nodes[i].vy = 0;
         }
+        // Re-fit once after the layout settles so the bbox (nodes + labels)
+        // is centered in the viewport (initial fit used pre-settle positions).
+        if (!model.fitAfterSettle) {
+          model.fitAfterSettle = true;
+          graphNeedsFit = true;
+        }
         return;
       }
+      model.fitAfterSettle = false;
+      // Keep the fitted view centered while the layout cools (nodes still drift).
+      if (model.alpha < 0.12) graphNeedsFit = true;
       const alpha = model.alpha;
       const nodes = model.nodes;
       const links = model.links;
@@ -3171,7 +3327,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           let dy = b.y - a.y;
           let d2 = dx * dx + dy * dy || 1;
           const dist = Math.sqrt(d2);
-          const min = (a.r + b.r) * params.collideMult;
+          // Expand collide by label half-width so long / wrapped titles clear hubs.
+          const aB = graphNodeBounds(a);
+          const bB = graphNodeBounds(b);
+          const aPad = Math.max(a.r, (aB.maxX - aB.minX) / 2);
+          const bPad = Math.max(b.r, (bB.maxX - bB.minX) / 2);
+          const min = (aPad + bPad) * Math.max(0.85, params.collideMult * 0.72);
           if (dist < min) {
             const f = ((min - dist) / dist) * params.collideForce * alpha;
             dx *= f;
@@ -3476,7 +3637,19 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         c.setAttribute('style', '--cp-node-color: ' + (COLORS[live] || COLORS.idle));
         label.setAttribute('x', n.x);
         label.setAttribute('text-anchor', 'middle');
-        label.textContent = n.label;
+        const labelLines = String(n.label || '').split('\n').filter(Boolean);
+        while (label.firstChild) label.removeChild(label.firstChild);
+        if (labelLines.length <= 1) {
+          label.textContent = labelLines[0] || '';
+        } else {
+          for (let li = 0; li < labelLines.length; li++) {
+            const tspan = document.createElementNS(ns, 'tspan');
+            tspan.setAttribute('x', String(n.x));
+            tspan.setAttribute('dy', li === 0 ? '0' : String(GRAPH_LABEL_LINE_HEIGHT));
+            tspan.textContent = labelLines[li];
+            label.appendChild(tspan);
+          }
+        }
 
         if (n.kind === 'project') {
           c.setAttribute('class', 'hub');
@@ -4598,11 +4771,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!state) return;
       const built = buildSim(state);
       if (!sim || opts.forceRebuild || simStale) {
-        sim = Object.assign({}, built, { alpha: 1, nodeSetChanged: true });
+        sim = Object.assign({}, built, { alpha: 1, nodeSetChanged: true, fitAfterSettle: false });
         if (!graphViewInitialized || opts.fit) graphNeedsFit = true;
       } else {
         sim = mergeSimPreserve(sim, built, { preserveAlpha: true, reheatAlpha: 0.85 });
         if (sim.nodeSetChanged && !graphViewInitialized) graphNeedsFit = true;
+        if (sim.alpha > 0.002) sim.fitAfterSettle = false;
       }
       simStale = false;
       renderGraphTooltip();
@@ -5538,8 +5712,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       lastUpdatedAt = Date.now();
       tickMeta();
       renderStats(state);
-      drawSpark(spark24, state.sparkline24h, 'var(--cp-accent)');
-      drawSpark(spark7, state.sparkline7d, 'var(--cp-link)');
+      drawSpark(spark24, state.sparkline24h, 'var(--cp-accent)', '24h');
+      drawSpark(spark7, state.sparkline7d, 'var(--cp-link)', '7d');
       renderEvents(state);
       renderHistoryTree();
       renderDetail();
@@ -5645,14 +5819,46 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       };
     }
 
+    function parseViewFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('view')) {
+          const raw = String(params.get('view') || '')
+            .trim()
+            .toLowerCase();
+          if (raw === 'graph' || raw === 'loops' || raw === 'history') return raw;
+        }
+        const hash = String(window.location.hash || '')
+          .replace(/^#/, '')
+          .trim()
+          .toLowerCase();
+        if (hash === 'graph' || hash === 'loops' || hash === 'history') return hash;
+        if (hash.indexOf('view=') === 0) {
+          const v = hash.slice(5);
+          if (v === 'graph' || v === 'loops' || v === 'history') return v;
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      return null;
+    }
+
     function firstState(data) {
       applyState(data, { forceRebuild: true });
-      if (data && data.defaultView === 'graph') setView('graph');
-      else if (data && data.defaultView === 'loops') {
+      const fromUrl = parseViewFromUrl();
+      const want =
+        fromUrl ||
+        (data && (data.defaultView === 'graph' || data.defaultView === 'loops' || data.defaultView === 'history')
+          ? data.defaultView
+          : 'history');
+      if (want === 'graph') setView('graph');
+      else if (want === 'loops') {
         setView('loops');
         const rows = (data.loops && data.loops.loops) || [];
         const pick = rows.find(function (l) { return l && l.active; }) || rows[0];
         if (pick && pick.name) selectLoop(pick.name);
+      } else {
+        setView('history');
       }
     }
 

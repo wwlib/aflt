@@ -325,4 +325,61 @@ describe('named spaces', () => {
     util.applySpaceSelection({ sawSpace: true, spaceFlag: 'ports', env: process.env });
     assert.equal(spaceLib.resolveDashboardPort({}), created.port);
   });
+
+  it('listNamedSpaceDirs includes a symlink to a directory; skips broken links and files', () => {
+    const spacesRoot = path.join(home, '.agentfleet', 'spaces');
+    fs.mkdirSync(spacesRoot, { recursive: true, mode: 0o700 });
+    const real = fs.mkdtempSync(path.join(home, 'real-space-'));
+    fs.writeFileSync(path.join(real, 'config.json'), '{}\n');
+    const linkPath = path.join(spacesRoot, 'linked');
+    fs.symlinkSync(real, linkPath);
+
+    const broken = path.join(spacesRoot, 'broken');
+    fs.symlinkSync(path.join(home, 'missing-target-xyz'), broken);
+    fs.writeFileSync(path.join(spacesRoot, 'notafile'), 'nope\n');
+
+    assert.equal(spaceLib.isNamedSpaceDirEntry(linkPath), true);
+    assert.equal(spaceLib.isNamedSpaceDirEntry(broken), false);
+    assert.equal(spaceLib.isNamedSpaceDirEntry(path.join(spacesRoot, 'notafile')), false);
+
+    const listed = spaceLib.listNamedSpaceDirs({ spacesRoot });
+    assert.deepEqual(
+      listed.map((s) => s.name),
+      ['linked']
+    );
+    assert.equal(listed[0].path, linkPath);
+
+    const cli = af(['space', 'list', '--json'], { AGENTFLEET_HOME: null });
+    assert.equal(cli.status, 0, cli.stderr + cli.stdout);
+    const payload = JSON.parse(cli.stdout);
+    assert.ok(
+      (payload.spaces || []).some((s) => s.name === 'linked'),
+      JSON.stringify(payload.spaces)
+    );
+    assert.ok(!(payload.spaces || []).some((s) => s.name === 'broken'));
+    assert.ok(!(payload.spaces || []).some((s) => s.name === 'notafile'));
+  });
+
+  it('space remove --force unlinks a spaces/<name> symlink without deleting the target tree', () => {
+    const spacesRoot = path.join(home, '.agentfleet', 'spaces');
+    fs.mkdirSync(spacesRoot, { recursive: true, mode: 0o700 });
+    const real = fs.mkdtempSync(path.join(home, 'real-keep-'));
+    const marker = path.join(real, 'KEEP.txt');
+    fs.writeFileSync(marker, 'stay\n');
+    fs.writeFileSync(path.join(real, 'config.json'), JSON.stringify({ project: 'x' }, null, 2) + '\n');
+    const linkPath = path.join(spacesRoot, 'symlab');
+    fs.symlinkSync(real, linkPath);
+
+    assert.throws(
+      () => spaceLib.removeSpace('symlab', { spacesRoot }),
+      (err) => err && err.code === 'SPACE_NOT_EMPTY'
+    );
+
+    const removed = spaceLib.removeSpace('symlab', { spacesRoot, force: true });
+    assert.equal(removed.ok, true);
+    assert.equal(removed.symlink, true);
+    assert.equal(fs.existsSync(linkPath), false);
+    assert.ok(fs.existsSync(marker), 'target tree must remain');
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'stay\n');
+  });
 });

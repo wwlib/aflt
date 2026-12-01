@@ -822,4 +822,20 @@ srv.listen(port, '127.0.0.1', () => {
     assert.equal(defaultReg.sessions.length, 1);
     assert.equal(defaultReg.sessions[0].id, 'default-sess');
   });
+
+  it('how-to documents that a valid --archive waives memory_unpushed', () => {
+    const howTo = fs.readFileSync(
+      path.join(__dirname, '..', 'docs', 'how-to', 'retire-a-space.md'),
+      'utf8'
+    );
+    assert.match(howTo, /Unpushed in-space memory/i);
+    assert.match(howTo, /valid `--archive` zip/i);
+    assert.match(howTo, /zip includes the memory tree/i);
+    assert.match(howTo, /`--no-archive` still refuses/);
+    // Must not claim unconditional refusal of unpushed memory.
+    assert.doesNotMatch(
+      howTo,
+      /Refuses[^.\n]*unpushed in-space memory,/
+    );
+  });
 });

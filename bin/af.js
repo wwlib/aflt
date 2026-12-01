@@ -568,8 +568,10 @@ Usage:
                             Checked delete of a named space (dry-run default).
                             Refuses env overrides, a stray per-space LaunchAgent
                             / per-space dashboard (shared switcher dashboard is
-                            not a blocker), active loops, busy sessions,
-                            unpushed in-space memory, stale archive. Prefers
+                            not a blocker), active loops, busy sessions, stale
+                            archive. Unpushed in-space memory is waived when a
+                            valid --archive zip is supplied (zip includes the
+                            memory tree); --no-archive still refuses. Prefers
                             --archive from space archive; with --apply purges
                             sessions then remove --force. Never stops processes
                             itself.

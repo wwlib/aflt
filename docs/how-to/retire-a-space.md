@@ -7,7 +7,7 @@ The **normal** dashboard model is **one shared dashboard** (typically the defaul
 ## What this does
 
 - **`aflt space archive <name>`** — builds a verified 0600 zip of the space directory plus engine chat data (Copilot session-state / Cursor chats + transcripts). Read-only with respect to the space and engine trees; only its private staging dir is deleted. Redacts `config.json` `notify.key`. Never copies `mcp-oauth-config` / `session-token-keys`.
-- **`aflt space retire <name>`** — dry-run by default. Refuses env overrides, a per-space LaunchAgent, a live **per-space** dashboard, active loops, busy sessions, unpushed in-space memory, and a missing/stale archive. With `--apply` it purges every session (including archived/done) then `space remove --force`. It **never** stops processes for you.
+- **`aflt space retire <name>`** — dry-run by default. Refuses env overrides, a per-space LaunchAgent, a live **per-space** dashboard, active loops, busy sessions, and a missing/stale archive. Unpushed in-space memory is also a blocker unless a valid `--archive` zip is supplied (the zip includes the memory tree); `--no-archive` still refuses. With `--apply` it purges every session (including archived/done) then `space remove --force`. It **never** stops processes for you.
 - Soft-hide **`aflt archive`** (no `space`) only sets the registry `archived` flag. It is **not** a zip and does not delete anything.
 
 Manual equivalent: stop strays and sessions below → `space archive` (right before retire) → `purge --apply --yes` for each id → `space remove --force`.

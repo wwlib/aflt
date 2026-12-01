@@ -171,6 +171,38 @@ describe('dashboard space switcher', () => {
     assert.equal(listed.spaces[1].name, otherSpace);
   });
 
+  it('listSpacesForApi includes a symlink-backed named space', () => {
+    const spaceLib = require('../lib/space');
+    const spacesRoot = path.join(userHome, '.agentfleet', 'spaces');
+    const real = fs.mkdtempSync(path.join(userHome, 'symlink-space-'));
+    fs.writeFileSync(path.join(real, 'config.json'), JSON.stringify({ dashboard: { port: 8798 } }, null, 2) + '\n');
+    const linkName = 'symview';
+    fs.symlinkSync(real, path.join(spacesRoot, linkName));
+    assert.ok(spaceLib.listNamedSpaceDirs({ spacesRoot }).some((s) => s.name === linkName));
+
+    const serveCtx = viewSpace.serveSpaceContext({ name: null, home: serveHome });
+    const listed = viewSpace.listSpacesForApi(serveCtx, { host: '127.0.0.1', servePort: 8787 });
+    assert.ok(listed.spaces.some((s) => s.name === linkName), JSON.stringify(listed.spaces));
+    assert.equal(listed.spaces.find((s) => s.name === linkName).serve, false);
+  });
+
+  it('ensureViewedSpaceOption keeps ?space= selected when missing from the list', () => {
+    delete require.cache[require.resolve('../templates/dashboard/dashboard.js')];
+    const ui = require('../templates/dashboard/dashboard.js');
+    const rows = [
+      { name: null, label: '(default)', serve: true },
+      { name: 'lab', label: 'lab', serve: false },
+    ];
+    const withView = ui.ensureViewedSpaceOption(rows, 'ghost');
+    assert.equal(withView.length, 3);
+    assert.equal(withView[2].name, 'ghost');
+    assert.equal(withView[2].serve, false);
+    assert.equal(withView[0].serve, true);
+    // Already present: unchanged length.
+    assert.equal(ui.ensureViewedSpaceOption(rows, 'lab').length, 2);
+    assert.equal(ui.ensureViewedSpaceOption(rows, null).length, 2);
+  });
+
   it('resolveSpaceDashboardLink uses ?space= on same server port', () => {
     fs.writeFileSync(
       path.join(otherHome, 'config.json'),

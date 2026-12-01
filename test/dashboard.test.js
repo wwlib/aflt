@@ -314,27 +314,46 @@ describe('aflt dashboard', () => {
     assert.equal((snapshot.match(/<line /g) || []).length, expected.length);
   });
 
-  it('prefers session titles on graph labels and ellipsizes long ids at a word boundary', () => {
+  it('prefers session titles on graph labels and wraps/ellipsizes long ids at a word boundary', () => {
     const dash = loadDashboard(home);
-    const ids = ['pla-funnel-lifecycle-29c501', 'pla-funnel-lifecycle-29c502', '123456789012345678', 'short'];
+    const longTitle = 'regular-session-with-a-long-descriptive-title';
+    const ids = [
+      'pla-funnel-lifecycle-29c501',
+      'pla-funnel-lifecycle-29c502',
+      '123456789012345678',
+      'short',
+      'regular-session-with-a-long-descriptive-title-bdd2b4',
+    ];
     const state = dash.aggregateDashboard({
       sessions: [
         { id: ids[0], title: 'Long agent', project: 'alpha' },
         { id: ids[1], project: 'alpha' },
         { id: ids[2], project: 'alpha' },
         { id: ids[3], project: 'alpha' },
+        { id: ids[4], title: longTitle, project: 'alpha' },
       ],
     });
     assert.deepEqual(state.sessions.map((s) => s.id), ids);
-    assert.deepEqual(state.sessions.map((s) => s.nodeLabel), [
-      'Long agent', 'pla-funnel-lifecycle…', '123456789012345678', 'short',
-    ]);
+    const labels = state.sessions.map((s) => s.nodeLabel);
+    assert.equal(labels[0], 'Long agent');
+    // Long id wraps onto two lines instead of truncating at the old 22-char cap.
+    assert.ok(labels[1].includes('\n'), 'expected wrapped id label: ' + labels[1]);
+    assert.ok(!labels[1].includes('pla-funne...29c501'));
+    assert.ok(labels[1].length > 22 || labels[1].includes('\n'));
+    assert.equal(labels[2], '123456789012345678');
+    assert.equal(labels[3], 'short');
+    // Long human title is not chopped at 22 chars ("regular-session-with…").
+    assert.ok(!/^regular-session-with…$/.test(labels[4]));
+    assert.ok(labels[4].includes('long-descriptive') || labels[4].includes('descriptive-title'));
+    assert.ok(labels[4].includes('\n') || labels[4].length > 22);
+    assert.ok(dash.SESSION_NODE_LABEL_LINE > 22 || dash.SESSION_NODE_LABEL_LINES >= 2);
+
     const svg = dash.renderSvg(state);
-    assert.ok(svg.includes('>Long agent</text>'));
-    assert.ok(svg.includes('>pla-funnel-lifecycle…</text>'));
+    assert.ok(svg.includes('>Long agent</text>') || svg.includes('Long agent</tspan>'));
     assert.ok(svg.includes('Session ID: pla-funnel-lifecycle-29c501\n'));
-    assert.ok(!svg.includes('>pla-funnel-lifecycle-29c501</text>'));
     assert.ok(!svg.includes('pla-funne...29c501'));
+    // Full title stays in the tooltip/aria path even when the visible label wraps.
+    assert.ok(svg.includes('Session ID: regular-session-with-a-long-descriptive-title-bdd2b4\n'));
   });
 
   it('focuses the uniquely live labeled terminal rather than stale saved Herdr metadata', async () => {
@@ -2913,6 +2932,55 @@ describe('aflt dashboard', () => {
     const hubBounds = ui.graphNodeBounds({ x: 0, y: 0, r: 30, label: 'polish-verify', kind: 'project' });
     assert.ok(hubBounds.maxY >= 30 + ui.GRAPH_LABEL_Y_OFFSET);
 
+    // Multi-line labels expand the fit bbox (height + longest-line width).
+    const oneLine = ui.graphNodeBounds({
+      x: 0,
+      y: 0,
+      r: 8,
+      label: 'regular-session-with…',
+      kind: 'session',
+    });
+    const twoLine = ui.graphNodeBounds({
+      x: 0,
+      y: 0,
+      r: 8,
+      label: 'regular-session-with-a-\nlong-descriptive-title',
+      kind: 'session',
+    });
+    assert.ok(twoLine.maxY > oneLine.maxY);
+    assert.equal(twoLine.labelLines, 2);
+
+    // Fit centers the label-inclusive bbox in the viewport.
+    const polishNodes = [
+      { x: 470, y: 420, r: 20, label: 'polish-verify', kind: 'project' },
+      { x: 320, y: 420, r: 8, label: 'regular-session-with-a-\nlong-descriptive-title', kind: 'session' },
+      { x: 560, y: 340, r: 8, label: 'loop-greeting-loop', kind: 'session' },
+      { x: 680, y: 260, r: 8, label: 'loop-write-greeting', kind: 'session' },
+      { x: 660, y: 480, r: 8, label: 'loop-write-farewell', kind: 'session' },
+    ];
+    const vw = 1019;
+    const vh = 835;
+    const centered = ui.fitGraphView(polishNodes, vw, vh);
+    assert.ok(centered.scale > 1);
+    assert.ok(centered.scale <= ui.GRAPH_FIT_ZOOM_MAX);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of polishNodes) {
+      const b = ui.graphNodeBounds(n);
+      minX = Math.min(minX, b.minX);
+      minY = Math.min(minY, b.minY);
+      maxX = Math.max(maxX, b.maxX);
+      maxY = Math.max(maxY, b.maxY);
+    }
+    const left = minX * centered.scale + centered.tx;
+    const right = vw - (maxX * centered.scale + centered.tx);
+    const top = minY * centered.scale + centered.ty;
+    const bottom = vh - (maxY * centered.scale + centered.ty);
+    assert.ok(Math.abs(left - right) < 1e-6, `left ${left} vs right ${right}`);
+    assert.ok(Math.abs(top - bottom) < 1e-6, `top ${top} vs bottom ${bottom}`);
+
     assert.match(ui.graphViewTransform(fitted), /translate\(/);
     assert.match(ui.graphViewTransform(fitted), /scale\(/);
 
@@ -2925,6 +2993,59 @@ describe('aflt dashboard', () => {
     assert.equal(panned.tx, -90);
     assert.equal(panned.ty, -55);
     assert.equal(ui.clampGraphZoom(99), ui.GRAPH_ZOOM_MAX);
+  });
+
+  it('formatMakingOfTotals uses singular for 1 call/tool/commit', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(ui.pluralCount(1, 'commit', 'commits'), '1 commit');
+    assert.equal(ui.pluralCount(0, 'commit', 'commits'), '0 commits');
+    assert.equal(ui.pluralCount(2, 'commit', 'commits'), '2 commits');
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 1, toolCalls: 1 }, 1),
+      /1 call · 1 tool · 1 commit/
+    );
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 8, toolCalls: 15 }, 1),
+      /8 calls · 15 tools · 1 commit/
+    );
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 0, toolCalls: 0 }, 0),
+      /0 calls · 0 tools · 0 commits/
+    );
+  });
+
+  it('sparkAxisModel / sparkChartHtml label axes without stretching text', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    const empty24 = ui.sparkAxisModel([], '24h');
+    assert.equal(empty24.empty, true);
+    assert.deepEqual(empty24.xLabels, ['−24h', '−12h', 'now']);
+    assert.match(empty24.unit, /events \/ hour/);
+    assert.ok(empty24.yTicks.includes(0));
+    assert.ok(empty24.yTicks.includes(1));
+
+    const series = [0, 0, 2, 4, 1];
+    const model7 = ui.sparkAxisModel(series, '7d');
+    assert.equal(model7.max, 4);
+    assert.deepEqual(model7.xLabels, ['−7d', '−3d', 'today']);
+    assert.match(model7.unit, /events \/ day/);
+    assert.ok(model7.yTicks.length >= 2);
+    assert.equal(model7.yTicks[0], 4);
+    assert.equal(model7.yTicks[model7.yTicks.length - 1], 0);
+
+    const html = ui.sparkChartHtml(series, 'var(--cp-accent)', '24h');
+    assert.match(html, /spark-frame/);
+    assert.match(html, /spark-ytick/);
+    assert.match(html, /spark-xtick/);
+    assert.match(html, /−24h/);
+    assert.match(html, /now/);
+    assert.match(html, /events \/ hour/);
+    assert.match(html, /preserveAspectRatio="none"/);
+    // Axis labels are HTML text, not inside the stretched spark SVG path-only region.
+    assert.match(html, /<div class="spark-y"/);
+    assert.match(html, /<div class="spark-x"/);
+    assert.equal(html.includes('<script'), false);
   });
 
   it('builds History making-of session links and preserves ?space=', () => {
@@ -3511,6 +3632,8 @@ describe('aflt dashboard', () => {
     assert.match(sessionHtml, /Recent history/);
     assert.match(sessionHtml, /Fix the greeting eval/);
     assert.match(sessionHtml, /8 calls/);
+    assert.match(sessionHtml, /1 commit(?:\s|<|$)/);
+    assert.doesNotMatch(sessionHtml, /1 commits/);
     // Making of block comes before left-off / recent history.
     assert.ok(sessionHtml.indexOf('graph-panel-making') < sessionHtml.indexOf('Last prompt'));
     assert.match(
