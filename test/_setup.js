@@ -58,6 +58,17 @@ for (const key of [
 
 applyGitEnvToProcess();
 
+// Default fleet home for the suite: never write loop/registry state into a
+// developer's real ~/.agentfleet when a test forgot to set AGENTFLEET_HOME.
+const defaultHermeticHome = path.join(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-test-fleet-')),
+  '.agentfleet'
+);
+if (!process.env.AGENTFLEET_HOME || !String(process.env.AGENTFLEET_HOME).trim()) {
+  fs.mkdirSync(defaultHermeticHome, { recursive: true, mode: 0o700 });
+  process.env.AGENTFLEET_HOME = defaultHermeticHome;
+}
+
 process.env.AGENTFLEET_TEST_HERMETIC = '1';
 process.env.AGENTFLEET_HC_BIN = stubHc;
 process.env.AGENTFLEET_HERDR_APP_BIN = stubApp;

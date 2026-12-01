@@ -157,10 +157,13 @@ describe('loop runner eval.coverage', () => {
   let fleet;
   let repo;
   let stubBin;
+  let prevAfHome;
   beforeEach(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-ecov-home-'));
     fleet = path.join(home, '.agentfleet');
     fs.mkdirSync(fleet, { recursive: true });
+    prevAfHome = process.env.AGENTFLEET_HOME;
+    process.env.AGENTFLEET_HOME = fleet;
     stubBin = path.join(home, 'cursor-agent');
     fs.writeFileSync(stubBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'af-ecov-repo-'));
@@ -170,6 +173,8 @@ describe('loop runner eval.coverage', () => {
   afterEach(() => {
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
+    if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
+    else process.env.AGENTFLEET_HOME = prevAfHome;
   });
 
   it('retries eval phase on thin fixture coverage (fix attempts)', async () => {

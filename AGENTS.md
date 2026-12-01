@@ -12,6 +12,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-11-30)
 
+- **Loop fleet home in tests + scheduler stale cwd** — loop APIs resolve `$AGENTFLEET_HOME` from `opts.env` (and `runLoop` async context) so gate/approve helpers do not write into the live default home. The test bootstrap sets a throwaway `AGENTFLEET_HOME` when unset. The dashboard scheduler marks loops with missing/refused cwd as `failed` (`loop.scheduler.blocked`, `active: false`) instead of retrying every poll. Loops list shows runner lock, cwd missing, and `lastError`; stale `pending` without a live lock is not styled as running. Tests: `test/loop-hermetic-home.test.js`.
 - **Messaging fixes** — master direct sends to non-team sessions use DM logs; `inbox --mark-read` / MCP `read_inbox` keep `completed` in returned rows; `aflt msg --dry-run` does not create `messages/` or team locks. Tests: `test/messages.test.js`, `test/mcp.test.js`.
 - **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads another named space’s History/Graph/Loops/`/api/state` and `/making-of` without changing the server’s `AGENTFLEET_HOME`. SSE, scheduler, and mutations stay on the launched space; viewing elsewhere is read-only (403 with target dashboard URL). Tests: `test/dashboard-space-switcher.test.js`.
 
