@@ -2720,6 +2720,10 @@ describe('aflt dashboard', () => {
       assert.ok(body.leftOff);
       assert.ok(body.history.some((e) => e.type === 'prompt-reply' && e.prompt === 'Fix the tests'));
       assert.match(body.history.find((e) => e.type === 'prompt-reply').reply, /All green/);
+      assert.ok(body.leftOff.lastPrompt);
+      assert.match(body.leftOff.lastPrompt.text || '', /Fix the tests/);
+      assert.ok(body.leftOff.lastResponse);
+      assert.match(body.leftOff.lastResponse.text || '', /All green/);
       assert.equal(body.messages.issue, 2);
       assert.equal(body.messages.deferred, false);
       assert.ok(Array.isArray(body.messages.items));
@@ -3263,6 +3267,100 @@ describe('aflt dashboard', () => {
     assert.equal(short, '17:35');
     const long = ui.formatTimelineAxisLabel(local.getTime(), 10 * 24 * 60 * 60 * 1000);
     assert.equal(long, '11/20');
+  });
+
+  it('renderLeftOff shows last prompt/response and keeps the empty condition tight', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.match(
+      ui.renderLeftOff({ completion: null, statusNote: null, checkpoint: null, lastPrompt: null, lastResponse: null }),
+      /Nothing recorded yet for this selection/
+    );
+    assert.match(ui.renderLeftOff(null), /Nothing recorded yet for this selection/);
+
+    const withExchange = ui.renderLeftOff({
+      completion: null,
+      statusNote: null,
+      checkpoint: null,
+      lastPrompt: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionId: 's1',
+        sessionTitle: 'Worker <x>',
+        text: 'Fix <tests> & ship',
+        source: 'run-log',
+      },
+      lastResponse: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionId: 's1',
+        sessionTitle: 'Worker <x>',
+        text: 'All **green**',
+        pending: false,
+        source: 'run-log',
+      },
+    });
+    assert.match(withExchange, /Last prompt/);
+    assert.match(withExchange, /Last response/);
+    assert.match(withExchange, /Fix &lt;tests&gt; &amp; ship/);
+    assert.doesNotMatch(withExchange, /Fix <tests>/);
+    assert.match(withExchange, /Worker &lt;x&gt;/);
+    assert.match(withExchange, /All/);
+    assert.doesNotMatch(withExchange, /Nothing recorded yet/);
+
+    const pending = ui.renderLeftOff({
+      lastPrompt: {
+        at: '2026-12-01T16:00:00.000Z',
+        sessionTitle: 'Running',
+        text: 'still going',
+      },
+      lastResponse: {
+        at: '2026-12-01T16:00:00.000Z',
+        sessionTitle: 'Running',
+        text: null,
+        pending: true,
+      },
+    });
+    assert.match(pending, /Last prompt/);
+    assert.match(pending, /still going/);
+    assert.match(pending, /Last response/);
+    assert.match(pending, /Response pending/);
+
+    const withCompletion = ui.renderLeftOff({
+      completion: {
+        sessionTitle: 'Done sess',
+        at: '2026-12-01T14:00:00.000Z',
+        summary: 'Finished the job',
+      },
+      statusNote: {
+        title: 'Pickup',
+        date: '2026-12-01',
+        path: 'status-notes/note.md',
+        preview: 'Left off on auth.',
+      },
+      checkpoint: null,
+      lastPrompt: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionTitle: 'Done sess',
+        text: 'last ask',
+      },
+      lastResponse: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionTitle: 'Done sess',
+        text: 'last answer',
+        pending: false,
+      },
+    });
+    assert.match(withCompletion, /Latest Task Complete/);
+    assert.match(withCompletion, /Finished the job/);
+    assert.match(withCompletion, /Last prompt/);
+    assert.match(withCompletion, /last ask/);
+    assert.match(withCompletion, /Last response/);
+    assert.match(withCompletion, /last answer/);
+    assert.match(withCompletion, /Latest status note/);
+    assert.match(withCompletion, /Left off on auth/);
+    const taskIdx = withCompletion.indexOf('Latest Task Complete');
+    const promptIdx = withCompletion.indexOf('Last prompt');
+    const noteIdx = withCompletion.indexOf('Latest status note');
+    assert.ok(taskIdx >= 0 && promptIdx > taskIdx && noteIdx > promptIdx);
   });
 });
 

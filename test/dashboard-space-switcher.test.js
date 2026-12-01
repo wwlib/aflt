@@ -519,10 +519,18 @@ describe('dashboard space switcher', () => {
       histWith.body.history.some((e) => e && (e.prompt === 'Reply with pong' || e.reply === 'pong')),
       JSON.stringify(histWith.body.history)
     );
+    assert.ok(histWith.body.leftOff, JSON.stringify(histWith.body));
+    assert.ok(histWith.body.leftOff.lastPrompt, JSON.stringify(histWith.body.leftOff));
+    assert.match(histWith.body.leftOff.lastPrompt.text || '', /Reply with pong/);
+    assert.ok(histWith.body.leftOff.lastResponse, JSON.stringify(histWith.body.leftOff));
+    assert.match(histWith.body.leftOff.lastResponse.text || '', /pong/);
+    assert.equal(histWith.body.leftOff.lastResponse.pending, false);
     assert.equal(process.env.AGENTFLEET_HOME, serveHome);
 
     const histWithout = await httpGet(port, `/api/history?session=${encodeURIComponent(sessionId)}`);
     assert.equal(histWithout.status, 200);
     assert.equal((histWithout.body.history || []).length, 0);
+    assert.equal(histWithout.body.leftOff && histWithout.body.leftOff.lastPrompt, null);
+    assert.equal(histWithout.body.leftOff && histWithout.body.leftOff.lastResponse, null);
   });
 });

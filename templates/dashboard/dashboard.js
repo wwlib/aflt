@@ -281,6 +281,87 @@ function renderTaskCompletion(completion) {
       escapeHtml(completion.notePath) + '</code></p>' : '') + '</section>';
 }
 
+function leftOffExchangeMeta(item) {
+  if (!item) return '';
+  const bits = [];
+  if (item.sessionTitle) bits.push(escapeHtml(item.sessionTitle));
+  if (item.at) bits.push(escapeHtml(formatLocalDateTime(item.at)));
+  if (!bits.length) return '';
+  return '<p class="completion-meta">' + bits.join(' · ') + '</p>';
+}
+
+/**
+ * "Where we left off" panel: completion, last prompt/response from run logs / turns,
+ * status note, and open checkpoint. Empty only when none of those exist.
+ */
+function renderLeftOff(leftOff) {
+  const hasPrompt = Boolean(leftOff && leftOff.lastPrompt && String(leftOff.lastPrompt.text || '').trim());
+  const hasResponse = Boolean(
+    leftOff &&
+      leftOff.lastResponse &&
+      (leftOff.lastResponse.pending || String(leftOff.lastResponse.text || '').trim())
+  );
+  if (
+    !leftOff ||
+    (!leftOff.completion && !leftOff.statusNote && !leftOff.checkpoint && !hasPrompt && !hasResponse)
+  ) {
+    return '<p class="empty">Nothing recorded yet for this selection.</p>';
+  }
+  let html = renderTaskCompletion(leftOff.completion);
+  if (hasPrompt || hasResponse) {
+    const metaSrc = leftOff.lastPrompt || leftOff.lastResponse;
+    if (hasPrompt) {
+      html +=
+        '<section class="status-note-preview"><div class="label">Last prompt</div>' +
+        leftOffExchangeMeta(metaSrc) +
+        '<div class="completion-body">' +
+        escapeHtml(leftOff.lastPrompt.text) +
+        '</div></section>';
+    }
+    if (hasPrompt || hasResponse) {
+      const pending = Boolean(leftOff.lastResponse && leftOff.lastResponse.pending);
+      const replyBody = pending
+        ? escapeHtml('Response pending / not recorded yet.')
+        : renderMarkdown((leftOff.lastResponse && leftOff.lastResponse.text) || '', {
+            documentLinks: false,
+          });
+      html +=
+        '<section class="status-note-preview"><div class="label">Last response</div>' +
+        (hasPrompt ? '' : leftOffExchangeMeta(leftOff.lastResponse)) +
+        '<div class="completion-body">' +
+        replyBody +
+        '</div></section>';
+    }
+  }
+  const note = leftOff.statusNote;
+  if (note) {
+    html +=
+      '<section class="status-note-preview"><div class="label">Latest status note</div>' +
+      '<p class="completion-meta">' +
+      escapeHtml(note.title || note.path || '') +
+      (note.date ? ' · ' + escapeHtml(note.date) : '') +
+      '</p><div class="completion-body">' +
+      renderMarkdown(note.preview || '', { documentLinks: false }) +
+      '</div></section>';
+  }
+  const cp = leftOff.checkpoint;
+  if (cp) {
+    const flags = [];
+    if (cp.state) flags.push(cp.state);
+    if (cp.missing) flags.push('missing');
+    if (cp.overdue) flags.push('overdue');
+    html +=
+      '<section class="checkpoint-preview"><div class="label">Doc checkpoint</div>' +
+      '<p class="completion-meta">' +
+      escapeHtml(flags.join(' · ') || 'open') +
+      (cp.requestedAt ? ' · requested ' + escapeHtml(cp.requestedAt) : '') +
+      '</p>' +
+      (cp.reason ? '<p>' + escapeHtml(cp.reason) + '</p>' : '') +
+      '</section>';
+  }
+  return html;
+}
+
 function renderGraphHint(project, session) {
   if (session) {
     return '<p>State: <strong>' + escapeHtml(activityLabel(session)) + '</strong></p>' +
@@ -1372,7 +1453,7 @@ function emptyLoopPhaseForm(index) {
 if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
   module.exports = {
     mergeSimPreserve, renderProjectMemory, renderGraphHint, renderMarkdown, resolveDocumentLink,
-    renderTaskCompletion, formatLocalDateTime, activityLabel, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
+    renderTaskCompletion, renderLeftOff, formatLocalDateTime, activityLabel, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
     STATE_LABELS, FILTER_PRIORITY,
     HIDE_DORMANT_STORAGE_KEY, SHOW_ARCHIVED_STORAGE_KEY, DEFAULT_DORMANT_AFTER_MS,
     GRAPH_SPREAD_STORAGE_KEY, TIMELINE_PRESET_STORAGE_KEY, TIMELINE_VIEW_STORAGE_KEY,
@@ -3851,33 +3932,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           ? { path: note.path, title: note.title, date: note.date || null, preview: previewLines(note.content, 8) }
           : null,
         checkpoint: open ? cp : null,
+        // Pre-load snapshot has no run log / turns; real /api/history fills these.
+        lastPrompt: null,
+        lastResponse: null,
       };
-    }
-
-    function renderLeftOff(leftOff) {
-      if (!leftOff || (!leftOff.completion && !leftOff.statusNote && !leftOff.checkpoint)) {
-        return '<p class="empty">Nothing recorded yet for this selection.</p>';
-      }
-      let html = renderTaskCompletion(leftOff.completion);
-      const note = leftOff.statusNote;
-      if (note) {
-        html += '<section class="status-note-preview"><div class="label">Latest status note</div>' +
-          '<p class="completion-meta">' + esc(note.title || note.path || '') +
-          (note.date ? ' · ' + esc(note.date) : '') + '</p><div class="completion-body">' +
-          safeMarkdown(note.preview || '') + '</div></section>';
-      }
-      const cp = leftOff.checkpoint;
-      if (cp) {
-        const flags = [];
-        if (cp.state) flags.push(cp.state);
-        if (cp.missing) flags.push('missing');
-        if (cp.overdue) flags.push('overdue');
-        html += '<section class="checkpoint-preview"><div class="label">Doc checkpoint</div>' +
-          '<p class="completion-meta">' + esc(flags.join(' · ') || 'open') +
-          (cp.requestedAt ? ' · requested ' + esc(cp.requestedAt) : '') + '</p>' +
-          (cp.reason ? '<p>' + esc(cp.reason) + '</p>' : '') + '</section>';
-      }
-      return html;
     }
 
     function historyItemKey(ev, idx) {
