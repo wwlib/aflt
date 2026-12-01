@@ -52,13 +52,15 @@ mutate another space from one tab. You still run `aflt --space tutorial dashboar
 --serve` (or a LaunchAgent per space) when you want **that** space's scheduler to
 pick up active loops unattended.
 
-## History, Graph, Gantt
+## History, Graph, Gantt, Loops
 
-Default UI is **History**: collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Toggle **Graph** for the star view (zoom/pan, Fit, Spread).
+**History** is the default tab: a collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Turn markers show when a run finished — not live “working” spans. **Graph** is the optional star view (zoom/pan, Fit, Spread) with the same state colors.
 
-Shared state vocabulary and colors: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
+**Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (scheduler, pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, while the in-process loop scheduler stays on the space that process was started with. Only start extra ports (8788+ recorded per space) when you need unattended scheduling in that space — pick a free port (`aflt space list --json`); never reuse a port another app already binds.
 
-The third tab, **Loops**, lists `aflt loop` runs in this space: status, engine/model, budget, token rollup, step pipeline, phase tree with eval scores, eval tails, and start / pause / resume / stop / approve. Each loop has a **Making of** button that opens `/making-of/<loop>` (every AI call, commit, diff and artifact). See [09 — Loops](09-loops.md).
+Shared state vocabulary: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
+
+Each loop row has **Making of** (`/making-of/<loop>`). See [09 — Loops](09-loops.md).
 
 ![Loops view of a completed hello-aflt run](../images/dashboard-loops.png)
 

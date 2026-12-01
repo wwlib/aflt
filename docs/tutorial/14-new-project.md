@@ -40,7 +40,7 @@ aflt init my-app --dir . --existing --yes
 ```
 
 It creates `./tile-dungeon` (or `--dir PATH`), runs `git init`, creates a space
-named after the project (or `--space NAME`; `--no-space` uses the current one)
+named after the project (or `--space NAME`; `--no-space` skips space creation and keeps the default home — legacy)
 and writes starter `SPEC.md`, `AGENTS.md` and `.agentfleet.json`
 (`project`, `space`, `engine`, `budget`, `loop`). On a terminal it asks five
 plain questions (goal, stack, how we know it works, credits, hours); `--yes`

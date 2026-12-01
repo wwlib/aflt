@@ -6,7 +6,8 @@
 - Create, list, show current, safely remove a space, and rehome fleet artifacts between homes
 - Switch the Herdr af sessions panel between spaces
 - Know per-space home, port, LaunchAgent label, memory, and notify-off default
-- Leave default / no-space behavior unchanged when you omit `--space`
+- Use a named space for new sessions and loops (`aflt init` creates one by default)
+- Legacy default home only when you explicitly pass `--no-space`
 
 ## Selection
 
@@ -22,7 +23,7 @@ aflt <command> …
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
 - Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
-- **No `--space` / no `AFLT_SPACE`** → today’s default home (`~/.agentfleet`)
+- **No `--space` / no `AFLT_SPACE`** → default home (`~/.agentfleet`) for reads (`ls`, `dashboard`, …); `aflt new` / `run` / `loop init` / `loop run` refuse it unless `.agentfleet.json` sets `space` or you pass `--no-space`
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands

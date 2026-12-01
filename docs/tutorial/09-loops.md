@@ -34,8 +34,7 @@ respects the runner lock (one process per loop), resumes dead locks on server
 start, and honors pause/stop from the API. Foreground `aflt loop run` / `resume`
 spawn a **detached** runner child (survives closing the launching shell); stop it
 with `aflt loop stop <name>` (signals the recorded runner pid — do not
-pattern-kill processes). When the project has a named space, pass `--space` on
-**stop** and **pause** (they do not auto-apply the project space). Optional
+pattern-kill processes). `loop pause` and `loop stop` auto-apply the project space like `run`/`start`; pass `--space` to override. Optional
 `budget.maxTokens` caps total reported tokens when engines record usage;
 enforcement is skipped when usage is unknown.
 
@@ -43,7 +42,9 @@ enforcement is skipped when usage is unknown.
 `status`, `resume`, `approve`, `pause`, and `stop` read the `space` from
 `.agentfleet.json` (from project cwd or the definition path on run/start), unless
 a space is already selected by `--space` or `AFLT_SPACE`. The dashboard and
-`making-of` follow `?space=` / the Space dropdown instead.
+`making-of` follow `?space=` / the Space dropdown instead. `aflt init` creates a
+space by default; `loop run` and `loop init` refuse the default home unless the
+project records `space` or you pass `--no-space`.
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 
