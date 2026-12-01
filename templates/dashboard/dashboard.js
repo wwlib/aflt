@@ -3,10 +3,18 @@
 /** Active ?space= view (null = default home). Set by the live dashboard UI. */
 let dashboardViewSpaceName = null;
 
+function withDashboardSpaceQuery(href) {
+  if (!dashboardViewSpaceName) return href;
+  const join = href.indexOf('?') >= 0 ? '&' : '?';
+  return href + join + 'space=' + encodeURIComponent(dashboardViewSpaceName);
+}
+
 function makingOfHref(loopName) {
-  const base = '/making-of/' + encodeURIComponent(loopName);
-  if (!dashboardViewSpaceName) return base;
-  return base + '?space=' + encodeURIComponent(dashboardViewSpaceName);
+  return withDashboardSpaceQuery('/making-of/' + encodeURIComponent(loopName));
+}
+
+function makingOfSessionHref(sessionId) {
+  return withDashboardSpaceQuery('/making-of/session/' + encodeURIComponent(sessionId));
 }
 
 function escapeHtml(value) {
@@ -163,6 +171,11 @@ const DEFAULT_DORMANT_AFTER_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_GRAPH_SPREAD = 0.3;
 const GRAPH_ZOOM_MIN = 0.25;
 const GRAPH_ZOOM_MAX = 4;
+/** Fit / default view never magnifies a small graph to fill the viewport. */
+const GRAPH_FIT_ZOOM_MAX = 1;
+const GRAPH_FIT_PADDING = 64;
+/** World-space distance from node center to the bottom of a label (r is added separately). */
+const GRAPH_LABEL_BELOW = 18;
 const DEFAULT_TIMELINE_PRESET = '7d';
 const TIMELINE_MIN_SPAN_MS = 60 * 60 * 1000;
 const TIMELINE_PRESET_MS = {
@@ -404,11 +417,33 @@ function clampGraphZoom(value) {
  * Fit world-space nodes into a viewport via translate + scale.
  * Returns { scale, tx, ty } for: x' = x * scale + tx.
  */
+/**
+ * Axis-aligned bounds of a graph node in world space, including the label
+ * drawn below the circle (text-anchor middle at y + r + 14).
+ */
+function graphNodeBounds(n) {
+  const r = n && n.r != null ? Number(n.r) : 8;
+  const x = n ? Number(n.x) : NaN;
+  const y = n ? Number(n.y) : NaN;
+  const radius = Number.isFinite(r) && r > 0 ? r : 8;
+  const label = n && n.label != null ? String(n.label) : '';
+  const fontSize = n && n.kind === 'project' ? 11 : 11;
+  const half = label ? (label.length * fontSize * 0.55) / 2 : 0;
+  return {
+    minX: x - Math.max(radius, half),
+    maxX: x + Math.max(radius, half),
+    minY: y - radius,
+    maxY: y + radius + (label ? GRAPH_LABEL_BELOW : 0),
+  };
+}
+
 function fitGraphView(nodes, viewportW, viewportH, opts) {
   opts = opts || {};
-  const pad = opts.padding != null ? Number(opts.padding) : 48;
+  const defaultPad = GRAPH_FIT_PADDING;
+  const pad = opts.padding != null ? Number(opts.padding) : defaultPad;
   const minScale = opts.minScale != null ? Number(opts.minScale) : GRAPH_ZOOM_MIN;
-  const maxScale = opts.maxScale != null ? Number(opts.maxScale) : GRAPH_ZOOM_MAX;
+  // Default / FIT: never zoom in past 1. Manual + still uses GRAPH_ZOOM_MAX.
+  const maxScale = opts.maxScale != null ? Number(opts.maxScale) : GRAPH_FIT_ZOOM_MAX;
   if (!nodes || !nodes.length || !(viewportW > 0) || !(viewportH > 0)) {
     return { scale: 1, tx: 0, ty: 0 };
   }
@@ -419,25 +454,26 @@ function fitGraphView(nodes, viewportW, viewportH, opts) {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     if (!n) continue;
-    const r = n.r != null ? Number(n.r) : 8;
     const x = Number(n.x);
     const y = Number(n.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    minX = Math.min(minX, x - r);
-    minY = Math.min(minY, y - r);
-    maxX = Math.max(maxX, x + r);
-    maxY = Math.max(maxY, y + r);
+    const b = graphNodeBounds(n);
+    minX = Math.min(minX, b.minX);
+    minY = Math.min(minY, b.minY);
+    maxX = Math.max(maxX, b.maxX);
+    maxY = Math.max(maxY, b.maxY);
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
     return { scale: 1, tx: 0, ty: 0 };
   }
   const bw = Math.max(maxX - minX, 1);
   const bh = Math.max(maxY - minY, 1);
-  const availW = Math.max(viewportW - 2 * (Number.isFinite(pad) ? pad : 48), 1);
-  const availH = Math.max(viewportH - 2 * (Number.isFinite(pad) ? pad : 48), 1);
+  const padN = Number.isFinite(pad) ? pad : defaultPad;
+  const availW = Math.max(viewportW - 2 * padN, 1);
+  const availH = Math.max(viewportH - 2 * padN, 1);
   let scale = Math.min(availW / bw, availH / bh);
   const lo = Number.isFinite(minScale) ? minScale : GRAPH_ZOOM_MIN;
-  const hi = Number.isFinite(maxScale) ? maxScale : GRAPH_ZOOM_MAX;
+  const hi = Number.isFinite(maxScale) ? maxScale : GRAPH_FIT_ZOOM_MAX;
   scale = Math.max(lo, Math.min(hi, scale));
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
@@ -1341,7 +1377,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     HIDE_DORMANT_STORAGE_KEY, SHOW_ARCHIVED_STORAGE_KEY, DEFAULT_DORMANT_AFTER_MS,
     GRAPH_SPREAD_STORAGE_KEY, TIMELINE_PRESET_STORAGE_KEY, TIMELINE_VIEW_STORAGE_KEY,
     DEFAULT_GRAPH_SPREAD, DEFAULT_TIMELINE_PRESET, TIMELINE_PRESET_MS, TIMELINE_MIN_SPAN_MS,
-    GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX,
+    GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
+    makingOfHref, makingOfSessionHref, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -2075,13 +2112,24 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function sessionMakingOfLinkHtml(session) {
+      if (!session || !session.id) return '';
+      return (
+        '<a class="session-making-of" href="' +
+        esc(makingOfSessionHref(session.id)) +
+        '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this session">Making of</a>'
+      );
+    }
+
     function sessionActionButtonsHtml(session) {
       if (!session || snapshotData) return '';
       const local = actionsAllowed();
       const disabled = local ? '' : ' disabled title="Only on the Mini (127.0.0.1)"';
+      const making = sessionMakingOfLinkHtml(session);
       if (session.archived) {
         return (
           '<div class="session-actions">' +
+          making +
           '<button type="button" data-action="unarchive" data-id="' +
           esc(session.id) +
           '"' +
@@ -2106,6 +2154,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const kids = (session.children || []).length;
       return (
         '<div class="session-actions">' +
+        making +
         '<button type="button" data-action="archive" data-id="' +
         esc(session.id) +
         '"' +
@@ -2167,6 +2216,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (enriched.archived) {
         return (
           '<span class="row-actions">' +
+          sessionMakingOfLinkHtml(enriched) +
           '<button type="button" data-action="unarchive" data-id="' +
           esc(enriched.id) +
           '"' +
@@ -2191,6 +2241,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const kids = (enriched.children || []).length;
       return (
         '<span class="row-actions">' +
+        sessionMakingOfLinkHtml(enriched) +
         '<button type="button" data-action="archive" data-id="' +
         esc(enriched.id) +
         '"' +

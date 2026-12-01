@@ -396,7 +396,9 @@ body {
   display: inline-flex;
 }
 .history-row .row-actions button,
+.history-row .row-actions a.session-making-of,
 .session-actions button,
+.session-actions a.session-making-of,
 .project-actions button {
   font: inherit;
   font-size: 0.72rem;
@@ -406,9 +408,14 @@ body {
   background: var(--cp-surface);
   color: var(--cp-text-muted);
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 .history-row .row-actions button:hover,
+.history-row .row-actions a.session-making-of:hover,
 .session-actions button:hover,
+.session-actions a.session-making-of:hover,
 .project-actions button:hover {
   color: var(--cp-text);
   border-color: var(--cp-border-strong);
@@ -1398,9 +1405,9 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   pointer-events: auto;
 }
 .session-label {
-  fill: var(--cp-text-muted);
-  font-size: 10px;
-  font-family: Consolas, "Courier New", Courier, monospace;
+  fill: var(--cp-text);
+  font-size: 11px;
+  font-weight: 500;
   pointer-events: auto;
 }
 .node-hit.selected .hub,

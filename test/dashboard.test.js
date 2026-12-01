@@ -314,18 +314,27 @@ describe('aflt dashboard', () => {
     assert.equal((snapshot.match(/<line /g) || []).length, expected.length);
   });
 
-  it('shortens long node labels while preserving full session identities and short IDs', () => {
+  it('prefers session titles on graph labels and ellipsizes long ids at a word boundary', () => {
     const dash = loadDashboard(home);
     const ids = ['pla-funnel-lifecycle-29c501', 'pla-funnel-lifecycle-29c502', '123456789012345678', 'short'];
-    const state = dash.aggregateDashboard({ sessions: ids.map((id) => ({ id, project: 'alpha' })) });
+    const state = dash.aggregateDashboard({
+      sessions: [
+        { id: ids[0], title: 'Long agent', project: 'alpha' },
+        { id: ids[1], project: 'alpha' },
+        { id: ids[2], project: 'alpha' },
+        { id: ids[3], project: 'alpha' },
+      ],
+    });
     assert.deepEqual(state.sessions.map((s) => s.id), ids);
     assert.deepEqual(state.sessions.map((s) => s.nodeLabel), [
-      'pla-funne...29c501', 'pla-funne...29c502', '123456789012345678', 'short',
+      'Long agent', 'pla-funnel-lifecycle…', '123456789012345678', 'short',
     ]);
     const svg = dash.renderSvg(state);
-    assert.ok(svg.includes('>pla-funne...29c501</text>'));
+    assert.ok(svg.includes('>Long agent</text>'));
+    assert.ok(svg.includes('>pla-funnel-lifecycle…</text>'));
     assert.ok(svg.includes('Session ID: pla-funnel-lifecycle-29c501\n'));
     assert.ok(!svg.includes('>pla-funnel-lifecycle-29c501</text>'));
+    assert.ok(!svg.includes('pla-funne...29c501'));
   });
 
   it('focuses the uniquely live labeled terminal rather than stale saved Herdr metadata', async () => {
@@ -1324,7 +1333,7 @@ describe('aflt dashboard', () => {
     assert.doesNotMatch(css, /\.edge\.parent\s*\{[^}]*stroke-dasharray/);
     const nodeLayer = graphWorld.children[2];
     const longSession = nodeLayer.children.find((n) => n.getAttribute('data-id') === 'pla-funnel-lifecycle-29c501');
-    assert.equal(longSession.children[1].textContent, 'pla-funne...29c501');
+    assert.equal(longSession.children[1].textContent, 'Long agent');
     assert.match(longSession.getAttribute('aria-label'), /^pla-funnel-lifecycle-29c501/);
     longSession.dispatch('mouseenter', {});
     assert.match(element('graph-tooltip').innerHTML, /Session ID: <code>pla-funnel-lifecycle-29c501<\/code>/);
@@ -1397,7 +1406,7 @@ describe('aflt dashboard', () => {
     assert.equal(element('project-select').value, 'project:alpha');
     assert.match(element('project-memory').innerHTML, /Alpha/);
     const session = nodeLayer.children.find((n) => n.getAttribute('data-id') === 'beta-session');
-    assert.equal(session.children[1].textContent, 'beta-session');
+    assert.equal(session.children[1].textContent, 'Beta worker');
     assert.equal(session.children[1].getAttribute('visibility'), 'visible');
     assert.equal(session.children[1].getAttribute('class'), 'session-label');
     assert.equal(session.children[1].getAttribute('y'), String(Number(session.children[0].getAttribute('cy')) + 22));
@@ -2175,6 +2184,8 @@ describe('aflt dashboard', () => {
     });
     assert.match(element('history-tree').innerHTML, /data-id="live-dom-555555"/);
     assert.match(element('history-tree').innerHTML, /data-action="archive"/);
+    assert.match(element('history-tree').innerHTML, /href="\/making-of\/session\/live-dom-555555"/);
+    assert.match(element('history-tree').innerHTML, /session-making-of/);
     assert.doesNotMatch(element('history-tree').innerHTML, /data-id="arch-dom-666666"/);
 
     element('show-archived').checked = true;
@@ -2823,14 +2834,46 @@ describe('aflt dashboard', () => {
 
     const fitted = ui.fitGraphView(
       [
-        { x: 100, y: 100, r: 10 },
-        { x: 200, y: 180, r: 8 },
+        { x: 100, y: 100, r: 10, label: 'hello', kind: 'session' },
+        { x: 200, y: 180, r: 8, label: 'world', kind: 'session' },
       ],
       800,
-      600,
-      { padding: 40 }
+      600
     );
-    assert.ok(fitted.scale > 1);
+    assert.ok(fitted.scale <= 1);
+    assert.equal(fitted.scale, ui.GRAPH_FIT_ZOOM_MAX);
+    assert.equal(ui.GRAPH_FIT_ZOOM_MAX, 1);
+    assert.ok(ui.GRAPH_ZOOM_MAX > 1);
+
+    const noLabel = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 20, label: '', kind: 'project' },
+        { x: 80, y: 0, r: 10, label: '', kind: 'session' },
+      ],
+      400,
+      300,
+      { padding: 20, maxScale: 4 }
+    );
+    const withLabel = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 20, label: 'short', kind: 'project' },
+        { x: 80, y: 0, r: 10, label: 'a-very-long-session-title', kind: 'session' },
+      ],
+      400,
+      300,
+      { padding: 20, maxScale: 4 }
+    );
+    assert.ok(withLabel.scale < noLabel.scale);
+
+    const crowded = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 40, label: 'alpha', kind: 'project' },
+        { x: 900, y: 700, r: 20, label: 'far-session', kind: 'session' },
+      ],
+      400,
+      300
+    );
+    assert.ok(crowded.scale < 1);
     assert.match(ui.graphViewTransform(fitted), /translate\(/);
     assert.match(ui.graphViewTransform(fitted), /scale\(/);
 
@@ -2844,6 +2887,15 @@ describe('aflt dashboard', () => {
     assert.equal(panned.ty, -55);
     assert.equal(ui.clampGraphZoom(99), ui.GRAPH_ZOOM_MAX);
   });
+
+  it('builds History making-of session links and preserves ?space=', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(ui.makingOfSessionHref('box-hello-ef6ffb'), '/making-of/session/box-hello-ef6ffb');
+    assert.equal(ui.makingOfHref('hello-eval'), '/making-of/hello-eval');
+    assert.match(ui.makingOfSessionHref('sid/odd'), /\/making-of\/session\/sid%2Fodd/);
+  });
+
 
   it('timeline scale helpers resolve presets, zoom/pan, and spread overlapping markers', () => {
     clearDashboardModules();

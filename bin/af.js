@@ -4543,17 +4543,23 @@ async function executeHeadlessRun(session, opts = {}) {
     /* ignore turn capture errors */
   }
 
-  // Loop workers (spawned from a script phase): keep their AI calls for making-of.
-  if (session.loopWorker && session.loopWorker.loop) {
+  // Making-of: archive the engine record and write calls.jsonl for every
+  // headless run (regular sessions, loop workers, and non-loop sessions).
+  // Loop *phases* already call recordPhase in lib/loop.js; this path is
+  // `aflt run` / spawn, which previously skipped anything that was not a
+  // loop worker — so History had no calls.jsonl for a normal session.
+  try {
     require('../lib/making-of').recordPhase({
       sessionId: session.id,
       chatId: session.chatId || null,
       engine: engineName,
       stdout: result.stdout || '',
       runStartedAt,
-      phase: session.loopWorker.phase || null,
+      phase: (session.loopWorker && session.loopWorker.phase) || null,
       env: process.env,
     });
+  } catch (_) {
+    /* ignore making-of archive errors */
   }
 
   // Present extracted text to callers (preserve aflt --json / log semantics).
