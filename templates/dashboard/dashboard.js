@@ -63,7 +63,12 @@ function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
       preferServe = Boolean(maybeOpts.preferServe);
     }
   }
-  const list = namedSpaceRows(spaces);
+  // Alphabetical by name — "first" fallback must not depend on API/dir order.
+  const list = namedSpaceRows(spaces)
+    .slice()
+    .sort(function (a, b) {
+      return String(a.name).localeCompare(String(b.name));
+    });
   if (!list.length) return null;
   const names = {};
   for (let i = 0; i < list.length; i++) {
@@ -2335,7 +2340,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const rows = ensureViewedSpaceOption(
         spaces || (state && state.dashboard && state.dashboard.spaces) || [],
         viewSpaceName
-      );
+      )
+        .slice()
+        .sort(function (a, b) {
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
       spaceSelect.innerHTML = '';
       if (!rows.length) {
         const opt = document.createElement('option');

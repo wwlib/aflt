@@ -1,4 +1,4 @@
-// aflt space selection for the af sessions panel. Pure helpers (no herdr /
+// aflt space selection for the aflt sessions panel. Pure helpers (no herdr /
 // gpui-kit imports) so the node test suite can load this file directly.
 //
 // "aflt space" = a named AgentFleet home under ~/.agentfleet/spaces/<name>.
@@ -20,7 +20,10 @@ export function normalizeAfltSpace(name) {
   return s;
 }
 
-/** Label for the header / picker. */
+/**
+ * Label for the header / picker.
+ * "(none)" only when there is no selected space (zero spaces / not yet chosen).
+ */
 export function afltSpaceLabel(name) {
   return normalizeAfltSpace(name) || "(none)";
 }
@@ -66,13 +69,26 @@ export function afltSpaceOptions(names) {
 
 /**
  * Keep the selection only if it still exists.
- * Returns { space, missing } — missing=true means we cleared to null.
+ * Returns { space, missing } — missing=true means the saved pick was cleared.
  */
 export function resolveAfltSpace(selected, names) {
   const s = normalizeAfltSpace(selected);
   if (!s) return { space: null, missing: false };
   if ((names || []).includes(s)) return { space: s, missing: false };
   return { space: null, missing: true };
+}
+
+/**
+ * Same rule as the dashboard Space switcher: remembered pick if it still exists
+ * in the alphabetically sorted list, else the first named space, else null when
+ * there are none. Always re-sorts — do not trust CLI / caller order.
+ */
+export function chooseAfltSpace(saved, names) {
+  const list = afltSpaceOptions(names);
+  list.sort((a, b) => String(a).localeCompare(String(b)));
+  const s = normalizeAfltSpace(saved);
+  if (s && list.includes(s)) return s;
+  return list.length ? list[0] : null;
 }
 
 /** Read the saved selection from a Web Storage-like object (null on any error). */

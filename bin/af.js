@@ -146,9 +146,10 @@ Usage:
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
   aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
-                            Live local activity dashboard (read-only by default). Requires
-                            a named space (--space / AFLT_SPACE / project space) or a
-                            non-root AGENTFLEET_HOME. Bind 127.0.0.1:8787. History tree +
+                            Live local activity dashboard (read-only by default). Uses
+                            --space / AFLT_SPACE / project space when set; otherwise
+                            auto-selects the alphabetically first named space (refuses
+                            only when there are none). Bind 127.0.0.1:8787. History tree +
                             Gantt by default; Graph toggle for the star view. Blocks until
                             SIGINT/SIGTERM. Separate from aflt memory dashboard
                             (memory-repo DASHBOARD.md). --capture-completions: save
@@ -443,7 +444,7 @@ Usage:
                             installs engines or publishes packages. --apply performs
                             only needed actions (idempotent). --memory <path> runs
                             memory init/register. --herdr installs Herdr templates
-                            + af-sessions panel when hc/herdr-app are present.
+                            + aflt sessions panel when hc/herdr-app are present.
                             --force replaces foreign ~/.local/bin aliases only.
   aflt herdr-templates [--force] [--dry-run]
                             Install only the Cursor, Copilot, and OpenCode Herdr
@@ -451,8 +452,9 @@ Usage:
                             (not DOC-AGENT/documentarian/orchestrator — those
                             stay in the package for aflt itself)
   aflt herdr-app install [--copy] [--force] [--dry-run]
-                            Symlink (default) or copy the af-sessions Herdr panel
-                            + af layout into ~/.config/herdr-app (or $HERDR_APP_HOME)
+                            Symlink (default) or copy the aflt sessions Herdr panel
+                            (af-sessions mod) + af layout into ~/.config/herdr-app
+                            (or $HERDR_APP_HOME)
   aflt herdr-app status       Report linked/copied/missing for the panel + layout
   aflt doctor [--json] [--strict [--notify]] [--port N] [--loop <file>]
                             Read-only environment checks (hc, engines, home,
@@ -632,9 +634,10 @@ Global flags:
                             AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
                             Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
                             aflt new, aflt run, aflt loop init, aflt loop run,
-                            dashboard --serve, and service install unless the
-                            project records a space in .agentfleet.json (creators
-                            / serve) or AGENTFLEET_HOME points at a non-root home.
+                            and service install unless the project records a
+                            space in .agentfleet.json or AGENTFLEET_HOME points
+                            at a non-root home. dashboard --serve auto-picks the
+                            alphabetically first named space when none is set.
 
 Environment:
   AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
@@ -645,7 +648,8 @@ Environment:
                             directory.
   AFLT_SPACE              Named space (overridden by --space). Select a fleet
                             before aflt new / run / loop init / loop run /
-                            dashboard --serve / service install.
+                            service install. dashboard --serve also honors this
+                            (else auto-picks the first named space).
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -737,6 +741,29 @@ function enforceFleetSpaceForCreate(cwd, { json } = {}) {
     fleetPolicy.assertFleetSpaceForMutation({ cwd, env: process.env });
   } catch (err) {
     fail(err.message || String(err), { json });
+  }
+}
+
+/**
+ * Apply project space when allowed, then refuse read commands against the
+ * unnamed fleet root (same hermetic exemption as create).
+ */
+function enforceFleetSpaceForRead(cwd, { json } = {}) {
+  const loopInit = require('../lib/loop-init');
+  try {
+    loopInit.applyProjectSpaceIfNeeded(cwd, { throwOnError: true });
+  } catch (err) {
+    fail(err.message || String(err), { json });
+  }
+  try {
+    fleetPolicy.assertFleetSpaceForRead({ cwd, env: process.env });
+  } catch (err) {
+    fail(err.message || String(err), {
+      json,
+      code: err.code || 'FLEET_SPACE_REQUIRED',
+      spaces: Array.isArray(err.spaces) ? err.spaces : [],
+      current: err.current != null ? err.current : null,
+    });
   }
 }
 
@@ -1727,6 +1754,7 @@ async function cmdImport(argv) {
 
 function cmdLs(argv) {
   const { flags } = parseArgs(argv);
+  enforceFleetSpaceForRead(process.cwd(), { json: Boolean(flags.json) });
   const opts = {};
   if (flags.status) opts.status = flags.status;
   if (flags.tag) opts.tag = flags.tag;
@@ -1877,6 +1905,7 @@ function cmdTimeline(argv) {
   const args = rawArgs.slice();
   // parseArgs may bind `--json ops` / `--all ops` as values; recover the project.
   const asJson = docsRecoverBoolFlag(flags, 'json', args);
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
   const all = docsRecoverBoolFlag(flags, 'all', args);
   const projectArg =
     args[0] && String(args[0]).trim() !== ''
@@ -2113,13 +2142,57 @@ async function cmdDashboard(argv) {
     return;
   }
 
+  // Apply project space first (same as creators), then if the fleet-root gate
+  // would still refuse, auto-select the alphabetically first named space so the
+  // whole serve process (port/config/scheduler) binds to that home.
+  const loopInit = require('../lib/loop-init');
   try {
-    fleetPolicy.assertFleetSpaceForMutation({ cwd: process.cwd(), kind: 'serve' });
+    loopInit.applyProjectSpaceIfNeeded(process.cwd(), { throwOnError: true });
   } catch (err) {
-    fail(
-      (err && err.message) || String(err),
-      { json: asJson }
-    );
+    fail(err.message || String(err), { json: asJson });
+  }
+
+  let autoSelectedSpace = null;
+  let serveAssess = fleetPolicy.assessFleetSpaceForMutation({
+    cwd: process.cwd(),
+    kind: 'serve',
+    env: process.env,
+  });
+  if (!serveAssess.ok) {
+    const first = spaceLib.firstNamedSpaceName();
+    if (first) {
+      try {
+        applySpaceSelection({
+          sawSpace: true,
+          spaceFlag: first,
+          env: process.env,
+        });
+      } catch (err) {
+        fail(err.message || String(err), { json: asJson });
+      }
+      autoSelectedSpace = first;
+      process.stderr.write(
+        `no space specified; serving space "${first}" (first alphabetically)\n`
+      );
+      serveAssess = fleetPolicy.assessFleetSpaceForMutation({
+        cwd: process.cwd(),
+        kind: 'serve',
+        env: process.env,
+      });
+    }
+  }
+  if (!serveAssess.ok) {
+    const spaces = fleetPolicy.listNamedSpaceNames();
+    let msg = serveAssess.message || fleetPolicy.fleetSpaceRefusalMessage('serve');
+    if (!spaces.length) {
+      msg += '\nno spaces yet — create one with: aflt space create <name>';
+    }
+    fail(msg, {
+      json: asJson,
+      code: 'FLEET_SPACE_REQUIRED',
+      spaces,
+      current: null,
+    });
   }
 
   let host = dashboard.DEFAULT_HOST;
@@ -2136,7 +2209,13 @@ async function cmdDashboard(argv) {
   }
 
   try {
-    await dashboard.serveDashboard({ host, port, json: asJson, captureCompletions });
+    await dashboard.serveDashboard({
+      host,
+      port,
+      json: asJson,
+      captureCompletions,
+      autoSelectedSpace,
+    });
   } catch (err) {
     fail(err.message || String(err), { json: asJson });
   }
@@ -2771,6 +2850,7 @@ function cmdSync(argv) {
   const { flags } = parseArgs(argv);
   const dryRun = Boolean(flags['dry-run']);
   const asJson = Boolean(flags.json);
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
 
   const sessions = registry.list({ includeDone: true });
   const fetchResult = herdr.fetchHerdrTerminals();
@@ -3993,6 +4073,7 @@ async function cmdPurge(argv) {
 async function cmdOrphans(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = recoverBoolFlag(flags, 'json', args);
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
   const apply = recoverBoolFlag(flags, 'apply', args);
   const dryRunFlag = recoverBoolFlag(flags, 'dry-run', args);
   const doPurge = recoverBoolFlag(flags, 'purge', args);
@@ -4154,7 +4235,8 @@ function cmdNote(argv) {
 }
 
 function cmdExport(argv) {
-  const { args } = parseArgs(argv);
+  const { args, flags } = parseArgs(argv);
+  enforceFleetSpaceForRead(process.cwd(), { json: Boolean(flags.json) });
   const data = registry.exportAll();
   const json = JSON.stringify(data, null, 2) + '\n';
   if (args[0]) {
@@ -6695,6 +6777,7 @@ function cmdMsg(argv) {
 function cmdInbox(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
   const unreadOnly = Boolean(flags.unread);
   const markRead = Boolean(flags['mark-read']);
   const markComplete = Boolean(flags['mark-complete']);
@@ -6906,6 +6989,7 @@ function resolveChildrenMaster(args, flags) {
 function cmdChildren(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
   const includeDoneMasters = Boolean(flags.all);
 
   const master = resolveChildrenMaster(args, flags);
@@ -8367,6 +8451,9 @@ async function cmdLoop(argv) {
       } catch (err) {
         fail(err.message || String(err), { json: asJson });
       }
+      if (sub === 'status' && !hasHelpFlag(argv)) {
+        enforceFleetSpaceForRead(spaceCwd, { json: asJson });
+      }
     }
   }
   if (
@@ -9608,7 +9695,11 @@ function emitJson(value) {
 function fail(msg, opts = {}) {
   const asJson = Boolean(opts && opts.json);
   if (asJson) {
-    emitJson({ ok: false, error: String(msg) });
+    const payload = { ok: false, error: String(msg) };
+    if (opts.code != null) payload.code = opts.code;
+    if (opts.spaces !== undefined) payload.spaces = opts.spaces;
+    if (opts.current !== undefined) payload.current = opts.current;
+    emitJson(payload);
   } else {
     process.stderr.write(String(msg) + '\n');
   }

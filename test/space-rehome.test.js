@@ -350,4 +350,245 @@ describe('space rehome', () => {
     assert.equal(fs.existsSync(path.join(to, 'messages', 'loop-root.jsonl')), true);
     assert.equal(fs.existsSync(path.join(from, 'loops', loopName)), false);
   });
+
+  function herdrLiveWarnings(plan) {
+    return (plan.warnings || []).filter((w) => w.type === 'herdr-live');
+  }
+
+  it('herdr-live: finished tab + stale registry running does not warn', () => {
+    const proj = path.join(home, 'finished-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const from = fleet();
+    const sid = 'sess-finished';
+    seedSession(from, {
+      id: sid,
+      title: 'img2img-upscale-workflow',
+      project: 'comfy',
+      cwd: proj,
+      status: 'active',
+      engine: 'cursor',
+      // Stale after the tab finished — sync was never run
+      herdr: { runtime: 'running', address: 't1g', checkedAt: '2026-11-30T00:00:00.000Z' },
+    });
+
+    const plan = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'comfy',
+      to: 'dst',
+      fetchHerdrTerminals: () => ({
+        ok: true,
+        terminals: [
+          {
+            address: 't1g',
+            name: 'img2img-upscale-workflow',
+            state: 'finished',
+            reason: 'exited',
+            exitCode: 0,
+            afId: sid,
+            labels: { af_id: sid },
+          },
+        ],
+      }),
+    });
+    assert.equal(plan.sessionIds.length, 1);
+    assert.equal(herdrLiveWarnings(plan).length, 0);
+  });
+
+  it('herdr-live: live tab warns even when registry runtime is missing/exited/-', () => {
+    const proj = path.join(home, 'live-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const from = fleet();
+    const cases = [
+      { id: 'sess-live-missing', title: 'aflti-live-a', herdr: undefined },
+      { id: 'sess-live-exited', title: 'aflti-live-b', herdr: { runtime: 'exited' } },
+      { id: 'sess-live-dash', title: 'aflti-live-c', herdr: { runtime: '-' } },
+    ];
+    writeSessions(
+      from,
+      cases.map((c) => ({
+        id: c.id,
+        title: c.title,
+        project: 'liveapp',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        ...(c.herdr ? { herdr: c.herdr } : {}),
+      }))
+    );
+    for (const c of cases) {
+      fs.mkdirSync(path.join(from, 'runs', c.id), { recursive: true });
+    }
+
+    const terminals = cases.map((c, i) => ({
+      address: `t${10 + i}`,
+      name: c.title,
+      state: 'live',
+      afId: c.id,
+      labels: { af_id: c.id },
+      agent: 'env',
+      foreground: { name: 'cursor-agent', pid: 4242 },
+    }));
+
+    const plan = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'liveapp',
+      to: 'dst',
+      fetchHerdrTerminals: () => ({ ok: true, terminals }),
+    });
+    const warns = herdrLiveWarnings(plan);
+    assert.equal(warns.length, 3, JSON.stringify(warns));
+    assert.deepEqual(
+      warns.map((w) => w.id).sort(),
+      cases.map((c) => c.id).sort()
+    );
+  });
+
+  it('herdr-live: shell-only live tab warns', () => {
+    const proj = path.join(home, 'shell-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const from = fleet();
+    const sid = 'sess-shell';
+    seedSession(from, {
+      id: sid,
+      title: 'shell-only',
+      project: 'shellapp',
+      cwd: proj,
+      status: 'active',
+      engine: 'cursor',
+      herdr: { runtime: 'exited' },
+    });
+
+    const plan = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'shellapp',
+      to: 'dst',
+      fetchHerdrTerminals: () => ({
+        ok: true,
+        terminals: [
+          {
+            address: 't20',
+            name: 'shell-only',
+            state: 'live',
+            afId: sid,
+            labels: { af_id: sid },
+            agent: null,
+            foreground: { name: 'zsh', pid: 99 },
+          },
+        ],
+      }),
+    });
+    const warns = herdrLiveWarnings(plan);
+    assert.equal(warns.length, 1);
+    assert.equal(warns[0].id, sid);
+  });
+
+  it('herdr-live: alive runPid warns; dead runPid with no live tab does not', () => {
+    const proj = path.join(home, 'pid-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const from = fleet();
+    writeSessions(from, [
+      {
+        id: 'sess-alive-pid',
+        title: 'headless-alive',
+        project: 'pidapp',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        runPid: process.pid,
+        herdr: { runtime: 'exited' },
+      },
+      {
+        id: 'sess-dead-pid',
+        title: 'headless-dead',
+        project: 'pidapp',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        runPid: 2147483646,
+        herdr: { runtime: 'running' },
+      },
+    ]);
+    fs.mkdirSync(path.join(from, 'runs', 'sess-alive-pid'), { recursive: true });
+    fs.mkdirSync(path.join(from, 'runs', 'sess-dead-pid'), { recursive: true });
+
+    const plan = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'pidapp',
+      to: 'dst',
+      // No matching live tabs
+      fetchHerdrTerminals: () => ({ ok: true, terminals: [] }),
+    });
+    const warns = herdrLiveWarnings(plan);
+    assert.equal(warns.length, 1, JSON.stringify(warns));
+    assert.equal(warns[0].id, 'sess-alive-pid');
+  });
+
+  it('herdr-live: hc failure does not warn from stale registry runtime; still warns for alive runPid', () => {
+    const proj = path.join(home, 'hcfail-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const from = fleet();
+    writeSessions(from, [
+      {
+        id: 'sess-stale-only',
+        title: 'stale-reg',
+        project: 'hcfail',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        herdr: { runtime: 'running', address: 't99', checkedAt: '2026-11-30T00:00:00.000Z' },
+      },
+      {
+        id: 'sess-stale-and-pid',
+        title: 'stale-plus-pid',
+        project: 'hcfail',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        runPid: process.pid,
+        herdr: { runtime: 'shell' },
+      },
+    ]);
+    fs.mkdirSync(path.join(from, 'runs', 'sess-stale-only'), { recursive: true });
+    fs.mkdirSync(path.join(from, 'runs', 'sess-stale-and-pid'), { recursive: true });
+
+    const planFail = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'hcfail',
+      to: 'dst',
+      fetchHerdrTerminals: () => ({ ok: false, error: 'hc ls exited 1: server not running', terminals: [] }),
+    });
+    assert.equal(planFail.refused, false);
+    assert.equal(planFail.sessionIds.length, 2);
+    const warns = herdrLiveWarnings(planFail);
+    assert.equal(warns.length, 1, JSON.stringify(warns));
+    assert.equal(warns[0].id, 'sess-stale-and-pid');
+
+    // Default hermetic AGENTFLEET_HC_BIN fail-closed stub must behave the same
+    // (no injectable fetch): no false positive from stale registry alone.
+    writeSessions(from, [
+      {
+        id: 'sess-stale-default-hc',
+        title: 'stale-default',
+        project: 'hcfail2',
+        cwd: proj,
+        status: 'active',
+        engine: 'cursor',
+        herdr: { runtime: 'running' },
+      },
+    ]);
+    fs.mkdirSync(path.join(from, 'runs', 'sess-stale-default-hc'), { recursive: true });
+    const planDefaultHc = spaceRehome.planRehome({
+      from: 'default',
+      group: 'project',
+      project: 'hcfail2',
+      to: 'dst2',
+    });
+    assert.equal(herdrLiveWarnings(planDefaultHc).length, 0);
+    assert.equal(planDefaultHc.sessionIds.length, 1);
+  });
 });
