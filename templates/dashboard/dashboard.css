@@ -1004,6 +1004,12 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   color: var(--state-completed);
   margin-left: 0.35rem;
 }
+.loops-phase-acceptance {
+  font-size: 0.78rem;
+  color: var(--cp-muted, #6b7280);
+  margin-top: 0.2rem;
+  line-height: 1.35;
+}
 .loops-phase-tree {
   margin: 0.4rem 0 0.8rem;
   font-size: 0.85rem;

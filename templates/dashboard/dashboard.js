@@ -1581,6 +1581,16 @@ function renderLoopPhaseCards(pipeline) {
     }
     if (p.attempts) bits.push('attempts ' + p.attempts);
     if (bits.length) html += '<div class="loops-row-meta">' + bits.join(' · ') + '</div>';
+    if (p.acceptance) {
+      const acc = String(p.acceptance);
+      const short = acc.length > 140 ? acc.slice(0, 137) + '…' : acc;
+      html +=
+        '<div class="loops-phase-acceptance" title="' +
+        escapeHtml(acc) +
+        '">' +
+        escapeHtml(short) +
+        '</div>';
+    }
     if (p.lastError) {
       html +=
         '<p class="loops-form-status error" role="status">' +

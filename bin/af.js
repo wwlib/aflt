@@ -9062,7 +9062,11 @@ async function cmdLoop(argv) {
       );
       for (const p of result.phases) {
         process.stdout.write(
-          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}\n`
+          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}` +
+            (p.acceptance
+              ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
+              : '') +
+            '\n'
         );
       }
       if (!result.ok) {
@@ -9181,6 +9185,20 @@ async function cmdLoop(argv) {
         }
       }
     } else {
+      const phaseLines = [];
+      const pipe = Array.isArray(result.pipeline) ? result.pipeline : [];
+      if (pipe.length) {
+        phaseLines.push('phases:');
+        for (const p of pipe) {
+          phaseLines.push(`  - ${p.id}: ${p.status || 'pending'}`);
+          if (p.acceptance) {
+            const acc = String(p.acceptance);
+            phaseLines.push(
+              `    acceptance: ${acc.length > 160 ? `${acc.slice(0, 157)}...` : acc}`
+            );
+          }
+        }
+      }
       process.stdout.write(
         [
           `name: ${result.name}`,
@@ -9190,6 +9208,8 @@ async function cmdLoop(argv) {
           `runsUsed: ${result.runsUsed}`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,
+          result.goal ? `goal: ${result.goal}` : null,
+          result.acceptance ? `acceptance: ${result.acceptance}` : null,
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
           result.lastError ? `lastError: ${result.lastError}` : null,
@@ -9199,6 +9219,7 @@ async function cmdLoop(argv) {
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
+          ...phaseLines,
         ]
           .filter(Boolean)
           .join('\n') + '\n'

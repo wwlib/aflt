@@ -19,6 +19,7 @@
     {
       "id": "m0",
       "type": "script",
+      "acceptance": "seed-m0.js copies the M0 scaffold into the project and the onPass commit succeeds.",
       "eval": {
         "command": ["node", "seed-m0.js"],
         "exitCode": 0,
@@ -30,6 +31,7 @@
       "id": "m1",
       "session": "hello-aflt-m1",
       "promptFile": "prompts/M1.txt",
+      "acceptance": "Grid tile map, canvas rendering, keyboard movement, wall collision, seeded RNG, and a pure state module land with node:test green; onPass commit succeeds.",
       "eval": {
         "command": "node --test test/*.test.js",
         "exitCode": 0,
@@ -44,6 +46,7 @@
       "id": "m2",
       "session": "hello-aflt-m2",
       "promptFile": "prompts/M2.txt",
+      "acceptance": "Seeded procedural dungeon generation, FOV + fog of war, and multi-seed connectivity/solvability tests leave node:test green; onPass commit succeeds.",
       "eval": {
         "command": "node --test test/*.test.js",
         "exitCode": 0,
@@ -58,6 +61,7 @@
       "id": "m3",
       "session": "hello-aflt-m3",
       "promptFile": "prompts/M3.txt",
+      "acceptance": "Monsters with AI, turn-based combat, HP, message log, death and restart leave node:test green; onPass commit succeeds.",
       "eval": {
         "command": "node --test test/*.test.js",
         "exitCode": 0,
@@ -72,6 +76,7 @@
       "id": "m4",
       "session": "hello-aflt-m4",
       "promptFile": "prompts/M4.txt",
+      "acceptance": "Potions, weapons/armor, inventory, stairs to deeper levels, and difficulty scaling leave node:test green; onPass commit succeeds.",
       "eval": {
         "command": "node --test test/*.test.js",
         "exitCode": 0,
@@ -86,6 +91,7 @@
       "id": "m5a",
       "session": "hello-aflt-m5a",
       "promptFile": "prompts/M5a.txt",
+      "acceptance": "scripts/eval (bot.js, scorer.js, eval.js) with the original metric names/weights exists; node:test is green and eval.js --json --write emits overall; onPass commit succeeds.",
       "eval": {
         "command": "node --test test/*.test.js && node scripts/eval/eval.js --json --write",
         "exitCode": 0,
@@ -102,6 +108,7 @@
       "type": "plan-next",
       "session": "hello-aflt-planner",
       "promptFile": "prompts/plan-next.txt",
+      "acceptance": "Planner writes valid plan-next.json as { done: true } or { phases: [...] } with project-local eval commands; improve rounds stop at plateau, regress-after-revert, overall >= 99, or 3 rounds.",
       "maxFixAttempts": 2,
       "onPass": "none",
       "force": true,
