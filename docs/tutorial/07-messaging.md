@@ -36,6 +36,16 @@ aflt --space tutorial thread <msgId|master> [--json]
 
 `<to>` = exact id, unique exact title, or team aliases `master` / `all-siblings`. With `--reply` and no `<to>`, defaults to the reply sender. From a non-af shell, pass `--from <session>`. Inside an af-launched session, identity comes from `AGENTFLEET_SESSION` / `AGENTFLEET_ID`.
 
+Direct sends from a master to a **non-team** session (exact id/title, not
+`master` / `all-siblings`) append to `messages/dm__<idA>__<idB>.jsonl`, not the
+master team log under `messages/<masterId>.jsonl`.
+
+`aflt msg --dry-run` validates the target and body only; it does not create
+`messages/` directories or lock files.
+
+`inbox --mark-read` and MCP `read_inbox` with mark flags leave rows that are
+already `completed` at `completed` (they are not demoted to `read`).
+
 Statuses: `queued` → `read` → `completed`.
 
 Messages never wake agents, inject prompts, change lifecycle/role/parent/project, or grant permissions.

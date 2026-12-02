@@ -40,7 +40,7 @@ du -sh ~/.agentfleet/spaces/$SPACE
 $E aflt --space $SPACE ls --all --json          # check .home is the space
 $E aflt --space $SPACE loop status --json
 hc ls --json
-$E aflt ls --all --json                         # without --space: .space null (fleet root; not a work space)
+$E aflt ls --all --json                         # without --space: FLEET_SPACE_REQUIRED (not a fleet-root listing)
 git -C <memoryRepo> status --short
 git -C <memoryRepo> log @{u}..
 git -C <memoryRepo> remote -v
@@ -122,7 +122,7 @@ Order matters: **purge first**. `space remove` alone leaves engine chats behind.
 aflt space ls --json                    # space gone
 # find engine paths for each chatId — nothing left
 hc ls --json                            # no panes for those sessions
-$E aflt ls --all --json                 # default fleet intact
+$E aflt --space <other-space> ls --all --json   # or another named space; bare ls errors FLEET_SPACE_REQUIRED
 unzip -tq <archive.zip>
 shasum -a 256 <archive.zip>
 ```

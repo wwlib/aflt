@@ -31,7 +31,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-11-24)
 
-- **`aflt making-of <loop> [--out file.html] [--data file.json] [--serve [--port 8797]] [--build-url URL] [--build-label TEXT] [--seed PATH[,PATH]] [--repo DIR] [--no-diffs] [--with-files] [--json]`** — self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $ as recorded), every commit in the loop's repo with phase, files and diff, seed files, files per phase, eval outputs. Commits are limited to the loop's `baseSha..HEAD` plus 20 earlier ones. AI workers that a `script` phase starts with `aflt spawn` are included: the runner sets `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT`, and spawn tags the session `loop-worker`. Default output `$AGENTFLEET_HOME/loops/<loop>/making-of.html`; `aflt dashboard --serve` also serves `/making-of/<loop>` (Loops tab **Making of** button).
+- **`aflt making-of <loop> [--out file.html] [--data file.json] [--serve [--port 8797]] [--build-url URL] [--build-label TEXT] [--seed PATH[,PATH]] [--repo DIR] [--no-diffs] [--with-files] [--json]`** — self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $ as recorded), every commit in the loop's repo with phase, files and diff, seed files, files per phase, eval outputs. Commits are limited to the loop's `baseSha..HEAD` plus 20 earlier ones. Session `/making-of/session/<id>` uses `baseSha` recorded at session start (no pre-session context) or the session activity time window when missing. AI workers that a `script` phase starts with `aflt spawn` are included: the runner sets `AFLT_LOOP` / `AFLT_LOOP_PHASE` / `AFLT_LOOP_ROOT`, and spawn tags the session `loop-worker`. Default output `$AGENTFLEET_HOME/loops/<loop>/making-of.html`; `aflt dashboard --serve` also serves `/making-of/<loop>` (Loops tab **Making of** button).
 - **Recording** — after each loop phase: `runs/<session>/engine/` (archived Copilot `events.jsonl`, Cursor `stream-json` events + agent transcript), `runs/<session>/calls.jsonl` (one normalized line per model call), `runs/<session>/session-context.json`. Loop phases run Cursor with `--output-format stream-json`.
 - **Usage** — `usage-summary.json` counts a headless run once (`dedupedTurns`); Copilot usage adds `credits` / `usd` / `costBasis` from `copilotUsage.totalNanoAiu` (1e9 nano-AIU = 1 credit = $0.01). `cost` stays provider-reported only; nothing is estimated from tokens.
 - **`type: "script"` phases** — `eval.command` is the step; no prompt, session, fix attempts or `maxRuns`. hello-aflt `seed-docs` and hello-aflt-seeded `m0` use it.
@@ -162,7 +162,7 @@ aflt ls --project my-app --json # filter by stored or derived project name
 aflt timeline                   # read-only session tree for cwd's project
 aflt timeline --all --json      # every project, grouped
 aflt projects --json            # project↔repo mappings + validation problems
-aflt dashboard --serve          # live local activity UI (default http://127.0.0.1:8787/)
+aflt dashboard --serve          # live UI; auto-picks first named space if unset — prefer --space for scheduler
 aflt dashboard --snapshot /tmp/aflt.svg  # read-only SVG/HTML snapshot (≠ memory dashboard)
 aflt memory sync                # opt-in: write cwd project timeline + root DASHBOARD.md
 aflt memory dashboard           # regenerate root DASHBOARD.md only
@@ -502,6 +502,8 @@ Definition keys: `name`, `project`, `cwd`, `engine` (optional — omit to follow
 mkdir tile-dungeon && cd tile-dungeon
 /path/to/aflt/examples/loops/hello-aflt/install.sh
 git init && git add -A && git commit -m "Seed hello-aflt"
+aflt space create hello-aflt
+export AFLT_SPACE=hello-aflt
 export AGENTFLEET_ENGINE=copilot   # once; or: aflt engine copilot
 # optional: export COPILOT_MODEL=auto  # when the account default model is unavailable
 aflt loop run .agentfleet/loop.json
@@ -511,16 +513,18 @@ That run checks the seed (`seed-docs`), agent-builds M0 from `SPEC.md`, then M1�
 
 ```bash
 cd /path/to/existing-game
+export AFLT_SPACE=hello-aflt   # or: --space hello-aflt on each command
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 
 To run that completed improve definition again in the same fleethome (fair second attempt; prefer over a new space):
 
 ```bash
+export AFLT_SPACE=hello-aflt
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --fresh --allow-existing
 ```
 
-Default hello-aflt is from-scratch (docs-only seed; agent writes M0 from `SPEC.md`): `examples/loops/hello-aflt/install.sh` or copy `examples/loops/hello-aflt/seed/.` into an empty folder, `git init`, commit, then `aflt loop run .agentfleet/loop.json`. Seeded M0 (non-default): `aflt loop run …/hello-aflt-seeded/hello-aflt.json`. Review any run with `aflt making-of <loop>` (same space). CLI walkthrough: [`docs/cli-quickstart-loops.md`](docs/cli-quickstart-loops.md). Hermetic smoke: `scripts/hello-aflt-smoke.sh` (do not run in CI unless requested).
+Default hello-aflt is from-scratch (docs-only seed; agent writes M0 from `SPEC.md`): `examples/loops/hello-aflt/install.sh` or copy `examples/loops/hello-aflt/seed/.` into an empty folder, `git init`, commit, `aflt space create hello-aflt`, `export AFLT_SPACE=hello-aflt` (or `aflt init` records `space`), then `aflt loop run .agentfleet/loop.json`. Seeded M0 (non-default): `aflt loop run …/hello-aflt-seeded/hello-aflt.json`. Review any run with `aflt making-of <loop>` (same space). CLI walkthrough: [`docs/cli-quickstart-loops.md`](docs/cli-quickstart-loops.md). Hermetic smoke: `scripts/hello-aflt-smoke.sh` (do not run in CI unless requested).
 
 Details: [`examples/loops/hello-aflt/README.md`](examples/loops/hello-aflt/README.md). Work-Mac Copilot live-test guide (validate → dry-run → `--fresh` live run, dashboard success signals, results template): [`docs/copilot-live-test.md`](docs/copilot-live-test.md).
 

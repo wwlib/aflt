@@ -473,12 +473,12 @@ aflt add "$TASK" --chat aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --cwd "$REPO-wt-${T
 List / annotate:
 
 ```bash
-aflt ls                         # STATUS = lifecycle; HERDR = running|exited|missing|unknown|-
-aflt ls --json                  # includes effective project + parent
-aflt ls --project my-app
-aflt timeline                   # read-only session tree for cwd project
-aflt timeline --all --json
-aflt dashboard --serve          # live local activity UI (http://127.0.0.1:8787/)
+aflt --space <name> ls          # gated reads refuse the fleet root without a named space
+aflt --space <name> ls --json   # includes effective project + parent
+aflt --space <name> ls --project my-app
+aflt --space <name> timeline    # read-only session tree for cwd project
+aflt --space <name> timeline --all --json
+aflt dashboard --serve          # live UI; auto-picks first named space if unset — prefer --space
 aflt dashboard --snapshot /tmp/aflt.svg  # SVG/HTML snapshot (≠ aflt memory dashboard)
 aflt memory init ~/aflt-memory  # opt-in project memory repo (never auto-commits)
 aflt memory sync                # write cwd project + root DASHBOARD.md

@@ -113,13 +113,13 @@ In the PR #8 Copilot run, the worker left uncommitted edits to `scripts/eval/bot
 | Tier | What runs | Time |
 |---|---|---|
 | 1 | `npm test` (681 tests: 680 pass, 1 skipped), definition schema checks, dry-run and cwd guard tests, property tests, the dashboard API contract in `scripts/eval/dashboard-api.js` | About 2 min |
-| 2 | Live smoke: a single-phase loop such as `examples/loops/hello-eval.json` on the chosen engine, watched by `aflt dashboard --serve` on a free port | 1–2 min |
+| 2 | Live smoke: a single-phase loop such as `examples/loops/hello-eval.json` on the chosen engine, watched by `aflt dashboard --serve --space <eval-space>` on a free port (bare serve auto-picks the first named space, which may be wrong) | 1–2 min |
 | 3 | Full tile-dungeon eval through `hello-aflt.json`, only after tiers 1 and 2 pass, with the dashboard polled during and after the run | About 25 min per trial |
 
 Tier 1 can start with focused `node --test` files for the touched modules, then the full suite. Property tests use `fast-check` as a devDependency only, so the shipped CLI stays zero-dependency. Good targets: registry and loop-state round-trips, and `aflt loop resume` being idempotent.
 
 > [!NOTE]
-> **Dashboard UI check (every eval, Stacey's requirement):** start `aflt dashboard --serve --port FREE_PORT --json` in the eval's `AFLT_SPACE`, then confirm `/api/state`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
+> **Dashboard UI check (every eval, Stacey's requirement):** set `AFLT_SPACE` (or pass global `--space`) for the eval home, then start `aflt dashboard --serve --port FREE_PORT --json` — do not rely on alphabetically-first auto-pick — then confirm `/api/state`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
 
 ### Handling eval noise
 
@@ -207,7 +207,7 @@ A loop can start its AI work from inside a `script` phase, for example a round c
 - When a loop worker's headless run ends, aflt archives its engine record and writes `calls.jsonl` (`making-of.recordPhase`).
 - `aflt spawn` inside a loop phase prints a stderr warning that the runner cannot retry, fail over, time out, gate or budget the worker. `AFLT_LOOP_WORKER_OK=<reason>` replaces the warning with a one-line note and stores the reason on `loopWorker`. After each phase command, the runner appends a `loop.worker.spawned` history event per new worker (`recordLoopWorkers`; `phaseState.workers`), so the spawn process never writes `state.json`. The making-of label shows the reason.
 - The making-of page lists each worker under its phase (type `worker`), next to the script step. Loop usage and credits include workers. Workers of an earlier `--fresh` run of the same loop (another root) are left out.
-- Commits are limited to `state.baseSha..HEAD` plus 20 earlier commits for context. The page gives the count of older commits it leaves out. Without a base it shows the latest 200 commits.
+- Commits are limited to `state.baseSha..HEAD` plus 20 earlier commits for context. The page gives the count of older commits it leaves out. Without a base it shows the latest 200 commits. Session `/making-of/session/<id>` uses `baseSha` at session start (no pre-session context) or the session activity time window when missing.
 - To link sessions spawned before this change, set `loopWorker` and the tags with `registry.update`, then call `making-of.recordPhase` for each session.
 
 **Proposed (not implemented): the worker as an AI phase.** Run-time briefs and conditional rounds already exist. A `plan-next` planner writes phases with inline prompts, the runner inserts them before the planner and runs the planner again (`insertPlannedPhases`), and `done: true` ends the loop. The PLA loop (2026-11-29) still had to keep its rounds in a script, because of three gaps:
@@ -295,7 +295,7 @@ The tile-dungeon runner, also a sketch:
 // 3. PORT = free port from net.createServer().listen(0)  (never the 8792 default)
 // 4. spawn: node <candidate>/bin/af.js loop run <base>/examples/loops/hello-aflt/hello-aflt.json
 //    detached: true, so the whole process group can be signalled afterwards
-// 4b. alongside: aflt dashboard --serve --port <free2> in the same AFLT_SPACE; poll /api/loops/<name>
+// 4b. alongside: AFLT_SPACE set; aflt dashboard --serve --space <that-space> --port <free2>; poll /api/loops/<name>
 //    for live phase state, then check completed status + phases; aflt dashboard --snapshot trial-<n>.html
 // 5. read eval/history.jsonl last line -> { overall, metrics }, plus wall time and engine
 // 6. finally: kill process group, sweep leftover cursor-agent worker-server PIDs started after t0,

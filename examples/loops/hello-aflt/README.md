@@ -16,13 +16,15 @@ the aflt checkout.
 
 ## Quick start
 
-Use a new folder that is not inside another git repo (optionally its own space):
+Use a new folder that is not inside another git repo:
 
 ```bash
 mkdir -p ~/aflt-projects/tile-dungeon && cd ~/aflt-projects/tile-dungeon
 /path/to/aflt/examples/loops/hello-aflt/install.sh
 # or: cp -R /path/to/aflt/examples/loops/hello-aflt/seed/. .
 git init && git add -A && git commit -m "Seed hello-aflt"
+aflt space create hello-aflt
+export AFLT_SPACE=hello-aflt   # required: seed has no .agentfleet.json space; or pass --space on each command
 aflt loop validate .agentfleet/loop.json
 aflt loop run .agentfleet/loop.json
 ```
@@ -41,6 +43,7 @@ Pick an engine via `AGENTFLEET_ENGINE` / `aflt engine` (Copilot or Cursor).
 
 ```bash
 cd /path/to/existing-game
+export AFLT_SPACE=hello-aflt   # same space as the original run
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 

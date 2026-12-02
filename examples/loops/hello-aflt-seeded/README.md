@@ -10,12 +10,14 @@ This variant scaffolds M0 with a **`type: "script"`** phase: `seed-m0.js` copies
 
 ```bash
 mkdir tile-dungeon && cd tile-dungeon && git init
+aflt space create hello-aflt && export AFLT_SPACE=hello-aflt
 aflt loop run /path/to/aflt/examples/loops/hello-aflt-seeded/hello-aflt.json
 ```
 
 Continue improve (same as from-scratch; uses in-project gate on trees built either way):
 
 ```bash
+export AFLT_SPACE=hello-aflt
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 

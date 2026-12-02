@@ -93,9 +93,10 @@ esac
       { mode: 0o755 }
     );
     // Prefer a stubDir-local zip so child PATH (stubDir first) stays hermetic when tools exist.
+    // Symlink, never copy: macOS kills a copied signed system binary (/usr/bin/zip) on launch
+    // (SIGKILL, spawnSync status null), which made archive/retire tests fail on real Macs.
     if (ZIP_BIN) {
-      fs.copyFileSync(ZIP_BIN, path.join(stubDir, 'zip'));
-      fs.chmodSync(path.join(stubDir, 'zip'), 0o755);
+      fs.symlinkSync(ZIP_BIN, path.join(stubDir, 'zip'));
     }
   });
 

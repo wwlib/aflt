@@ -135,7 +135,7 @@ Expand a call to see what was new in that request, what the model returned (text
 
 ## Dashboard History
 
-When you open the live UI (`aflt dashboard --serve` — see [03 — Dashboard](03-dashboard.md); History screenshot: [dashboard-history.png](../images/dashboard-history.png)):
+When you open the live UI (`aflt dashboard --serve` with `--space` or project `space` when you care which fleet home is served — see [03 — Dashboard](03-dashboard.md); History screenshot: [dashboard-history.png](../images/dashboard-history.png)):
 
 - **Tree rows** — compact token meta (`10.2k tok · 254:1`, with `~` when estimated/partial)
 - **Gantt marker hover** — a usage line like `10,155 in → 40 out (254:1) · reported`
