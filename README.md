@@ -654,19 +654,26 @@ aflt doctor --json          # agent_docs check (boundaries / pending / acks)
 
 ## Messaging
 
-**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Cross-session DMs are durable inbox context — they never wake agents, inject prompts, or change lifecycle/role/parent/project, and are not permission grants. Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`).
+**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Channels (`channel:<name>` or `#<name>`) need an explicit `aflt msg channel join`. Cross-session DMs are durable inbox context — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn) or `wake` (recorded only; nothing resumes a chat yet). Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`; pass `meta.delivery` to record wake).
 
 ```bash
-aflt msg enable auth-master
+aflt msg enable auth-master --role lead
+aflt msg role auth-w1 planner
+aflt msg channel join design --session auth-w1
 aflt msg master "blocked on schema" --type blocked --from auth-w1
 aflt msg all-siblings "FYI" --from auth-w1
+aflt msg '#design' "gate is red" --delivery wake --from auth-w1
 aflt msg doc-bot "turn summary…" --from auth-w1   # cross-session DM (exact title)
 aflt msg --reply <msgId> "ack" --from auth-master
-aflt inbox [--unread] [--status queued|read|completed] [--mark-read|--mark-complete] [--json]
+aflt inbox [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
 aflt thread <msgId|master> [--json]
 ```
 
 - **Types:** `question` \| `answer` \| `note` (default) \| `blocked`
+- **Delivery:** `held` (default) \| `wake` (`--delivery` or `--wake` / `--held`). Unread wakes: `aflt inbox --unread --delivery wake`. Old log lines without `delivery` read as `held`.
+- **Roles:** `aflt msg role <session> <name>` sets `agentRole` (shown by `aflt msg team` and MCP `list_team`). Orchestration `role` stays `master` / `worker` / `docs`.
+- **Channels:** `aflt msg channel join|leave <name> [--session S]`; log `messages/ch__<name>.jsonl`. Sender must be a member. Same rate limit and lock as other logs.
+- **Marking:** plain-shell `--mark-read` / `--mark-complete` errors unless `--as <session>` or `AGENTFLEET_SESSION` names the actor, and only that inbox is marked.
 - **Limits:** `AGENTFLEET_MSG_MAX_THREAD` (default 6), `AGENTFLEET_MSG_RATE` (default 10 / 60s)
 - **Doc Bot:** enable messaging on `doc-bot`; poll `aflt inbox` / MCP `read_inbox` when idle. Checkpoints may notify via `notifyDocBot` when both sides are opted in. Captured interactive turns notify via `emitTurnCaptured` the same way.
 - **Dashboard:** History shows message markers (queued→waiting, read→idle, completed→completed) and lists messages in the session history panel.

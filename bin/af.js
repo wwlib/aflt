@@ -307,18 +307,36 @@ Usage:
                             message per batch), ack after Doc Bot reports notes
                             written, show queue status, or process checkpoint
                             retries with backoff.
-  aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--json] [--dry-run]
-                            Opt-in message (team aliases or cross-session DM).
-                            <to> = exact id / unique exact title, or master /
-                            all-siblings (team only). Both sides must opt in.
+  aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
+                            [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
+                            Opt-in message (team alias, channel, or cross-session DM).
+                            <to> = exact id / unique exact title, master /
+                            all-siblings (team only), or channel:<name> / #<name>
+                            (sender must have joined). Both sides must opt in.
                             With --reply and no <to>, defaults to=reply sender.
-                            Never wakes agents or changes lifecycle/role/parent.
-  aflt msg enable|disable <session> [--json] [--dry-run]
-                            Per-session messaging opt-in / opt-out
+                            Default delivery is held (FYI). --delivery wake records
+                            a wake request only; it does not resume the recipient
+                            or change lifecycle/role/parent.
+  aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
+                            Per-session messaging opt-in / opt-out.
+                            enable --role NAME also sets agentRole.
+  aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]
+                            Set, show, or clear agentRole (not orchestration role).
+  aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]
+  aflt msg channel ls [<name>] [--json]
+                            Explicit channel membership. join requires messaging.
+  aflt msg team [<session>] [--json]
+                            Team listing with orchestration role, agentRole, channels.
   aflt inbox [<session>] [--unread] [--status queued|read|completed]
-                            [--mark-read|--mark-complete] [--json]
-                            Messages for a session (default: AGENTFLEET_SESSION/ID).
-                            Status: queued → read → completed. Plain-shell ok.
+                            [--delivery held|wake] [--mark-read|--mark-complete]
+                            [--as <session>] [--json]
+                            Messages for a session (default: --as, else
+                            AGENTFLEET_SESSION/ID). Rows include delivery (old
+                            records read as held). Status: queued → read →
+                            completed. Plain-shell viewing is read-only.
+                            --mark-read / --mark-complete require an acting
+                            session (--as or AGENTFLEET_SESSION/ID) and only
+                            mark that session's own inbox.
   aflt thread <msgId|master> [--json]
                             One thread in order, or whole team log for a master.
   aflt mcp                    Stdio MCP server (tools when messaging enabled)
@@ -812,9 +830,17 @@ function earlyHelpUsage(argv) {
         return 'usage: aflt docs notify flush|ack|status|retry [<dir>] [--project NAME] [--id ID] [--json]';
       return 'usage: aflt docs [<project dir>] [--since <commit>] [--engine cursor|copilot|opencode] [--model X] [--force|--no-force] [--anyway] [--dry-run] [--json]\n       aflt docs --status [--json] [--all] [<dir>...]';
     case 'msg':
-      return 'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--json] [--dry-run]';
+      return (
+        'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+        '       aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]\n' +
+        '       aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]\n' +
+        '       aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]\n' +
+        '       aflt msg channel ls [<name>] [--json]\n' +
+        '       aflt msg team [<session>] [--json]\n' +
+        '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>'
+      );
     case 'inbox':
-      return 'usage: aflt inbox [<session>] [--unread] [--status queued|read|completed] [--mark-read|--mark-complete] [--json]';
+      return 'usage: aflt inbox [<session>] [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]';
     case 'thread':
       return 'usage: aflt thread <msgId|master> [--json]';
     case 'mcp':
@@ -1814,6 +1840,8 @@ function cmdLs(argv) {
         archivedAt: e.session.archivedAt || null,
         lastUsed: e.session.lastUsed || null,
         role: e.session.role || null,
+        agentRole: e.session.agentRole || null,
+        channels: messages.sessionChannels(e.session),
         workerStatus: derived || null,
         messaging: eff.enabled,
         messagingSource: eff.source,
@@ -6630,7 +6658,9 @@ async function cmdDocs(argv) {
 function cmdMsgEnableDisable(action, query, flags) {
   const asJson = Boolean(flags.json);
   const dryRun = Boolean(flags['dry-run']);
-  if (!query) fail(`usage: aflt msg ${action} <session> [--json] [--dry-run]`, { json: asJson });
+  if (!query) {
+    fail(`usage: aflt msg ${action} <session> [--role NAME] [--json] [--dry-run]`, { json: asJson });
+  }
   let session;
   try {
     session = registry.find(query);
@@ -6639,30 +6669,224 @@ function cmdMsgEnableDisable(action, query, flags) {
   }
   if (!session) fail(`session not found: ${query}`, { json: asJson });
   const next = action === 'enable' ? true : false;
+  let agentRole;
+  const roleFlag = flags.role != null && flags.role !== true ? String(flags.role).trim() : '';
+  if (flags.role === true) fail('--role requires a name', { json: asJson });
+  if (roleFlag && action !== 'enable') {
+    fail('--role is only valid with aflt msg enable (use aflt msg role to change agentRole)', {
+      json: asJson,
+    });
+  }
+  if (roleFlag) {
+    try {
+      agentRole = messages.normalizeAgentRole(roleFlag);
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+  }
   if (dryRun) {
     if (asJson) {
-      emitJson({
+      const body = {
         ok: true,
         dryRun: true,
         session: { id: session.id, title: session.title },
         messaging: next,
-      });
+      };
+      if (agentRole) body.agentRole = agentRole;
+      emitJson(body);
     } else {
       process.stdout.write(
-        `[dry-run] would set messaging=${next} on ${session.title} (${session.id})\n`
+        `[dry-run] would set messaging=${next} on ${session.title} (${session.id})` +
+          (agentRole ? ` agentRole=${agentRole}` : '') +
+          '\n'
       );
     }
     return;
   }
-  session = registry.update(session.id, { messaging: next });
+  const patch = { messaging: next };
+  if (agentRole) patch.agentRole = agentRole;
+  session = registry.update(session.id, patch);
   if (asJson) {
-    emitJson({
+    const body = {
       ok: true,
       session: { id: session.id, title: session.title },
       messaging: session.messaging,
-    });
+    };
+    if (agentRole) body.agentRole = session.agentRole || null;
+    emitJson(body);
   } else {
-    process.stdout.write(`messaging ${next ? 'enabled' : 'disabled'} for ${session.title}\n`);
+    process.stdout.write(
+      `messaging ${next ? 'enabled' : 'disabled'} for ${session.title}` +
+        (agentRole ? ` (agentRole=${session.agentRole})` : '') +
+        '\n'
+    );
+  }
+}
+
+function resolveExplicitSession(query, flags, { json, what }) {
+  let q = query && String(query).trim() ? String(query).trim() : '';
+  if (!q && flags.session != null && flags.session !== true && String(flags.session).trim()) {
+    q = String(flags.session).trim();
+  }
+  if (!q) q = messages.resolveEnvSessionId(process.env) || '';
+  if (flags.session === true) {
+    fail('--session requires a session id or title', { json });
+  }
+  if (!q) {
+    fail(
+      `${what}: pass <session> or --session <session>, or set AGENTFLEET_SESSION / AGENTFLEET_ID`,
+      { json }
+    );
+  }
+  let session;
+  try {
+    session = registry.find(q);
+  } catch (err) {
+    fail(err.message, { json });
+  }
+  if (!session) fail(`session not found: ${q}`, { json });
+  return session;
+}
+
+function cmdMsgRole(args, flags) {
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const clear = Boolean(flags.clear);
+  const query = args[0];
+  const name = args[1] || null;
+  if (!query) {
+    fail('usage: aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]', { json: asJson });
+  }
+  const session = resolveExplicitSession(query, {}, { json: asJson, what: 'agent role' });
+  if (!clear && !name) {
+    if (asJson) {
+      emitJson({
+        ok: true,
+        session: { id: session.id, title: session.title },
+        agentRole: session.agentRole || null,
+        role: session.role || null,
+      });
+    } else {
+      process.stdout.write(
+        `${session.title} (${session.id}) agentRole=${session.agentRole || '(none)'} role=${session.role || '(none)'}\n`
+      );
+    }
+    return;
+  }
+  try {
+    const result = messages.setAgentRole(session, name, { dryRun, clear });
+    if (asJson) {
+      emitJson(result);
+    } else if (dryRun) {
+      process.stdout.write(
+        `[dry-run] would set agentRole=${result.agentRole || '(none)'} on ${session.title} (${session.id}); orchestration role stays ${session.role || '(none)'}\n`
+      );
+    } else {
+      process.stdout.write(
+        `agentRole=${result.agentRole || '(none)'} on ${session.title} (role=${result.role || '(none)'})\n`
+      );
+    }
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+}
+
+function cmdMsgChannel(args, flags) {
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const action = args[0];
+  if (action !== 'join' && action !== 'leave' && action !== 'ls' && action !== 'list') {
+    fail(
+      'usage: aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]\n' +
+        '       aflt msg channel ls [<name>] [--json]',
+      { json: asJson }
+    );
+  }
+  if (action === 'ls' || action === 'list') {
+    const sessions = registry.list({ includeDone: true, includeArchived: true });
+    try {
+      const result = messages.listChannels(sessions, args[1] || null);
+      if (asJson) {
+        emitJson(result);
+        return;
+      }
+      const rows = result.channel
+        ? [{ channel: result.channel, members: result.members }]
+        : result.channels || [];
+      if (rows.length === 0) {
+        process.stdout.write('(no channels)\n');
+        return;
+      }
+      for (const row of rows) {
+        const who = (row.members || []).map((m) => `${m.title}${m.agentRole ? `:${m.agentRole}` : ''}`).join(', ');
+        process.stdout.write(`${row.channel}  ${who || '(no members)'}\n`);
+      }
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+    return;
+  }
+  const name = args[1];
+  if (!name) {
+    fail(`usage: aflt msg channel ${action} <name> [--session S] [--json] [--dry-run]`, {
+      json: asJson,
+    });
+  }
+  const session = resolveExplicitSession(args[2] || null, flags, {
+    json: asJson,
+    what: `channel ${action}`,
+  });
+  try {
+    const result =
+      action === 'join'
+        ? messages.joinChannel(session, name, { dryRun })
+        : messages.leaveChannel(session, name, { dryRun });
+    if (asJson) {
+      emitJson(result);
+    } else if (dryRun) {
+      process.stdout.write(
+        `[dry-run] would ${action} ${result.channel} for ${session.title} (${session.id})\n`
+      );
+    } else if (action === 'join' && result.joined === false) {
+      process.stdout.write(`${session.title} already in channel ${result.channel}\n`);
+    } else {
+      process.stdout.write(`${session.title} ${action === 'join' ? 'joined' : 'left'} channel ${result.channel}\n`);
+    }
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+}
+
+function cmdMsgTeam(args, flags) {
+  const asJson = Boolean(flags.json);
+  const session = resolveExplicitSession(args[0], flags, { json: asJson, what: 'team listing' });
+  const sessions = registry.list({ includeDone: true, includeArchived: true });
+  let listing;
+  try {
+    listing = messages.teamListing(session, sessions);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  if (asJson) {
+    emitJson(listing);
+    return;
+  }
+  process.stdout.write(`team ${listing.team}\n`);
+  process.stdout.write(
+    `${pad('TITLE', 24)} ${pad('ID', 22)} ${pad('ROLE', 8)} ${pad('AGENT', 16)} CHANNELS\n`
+  );
+  for (const row of listing.sessions) {
+    process.stdout.write(
+      `${pad(row.title, 24)} ${pad(displayId(row.id, 22), 22)} ${pad(row.role || '', 8)} ${pad(row.agentRole || '', 16)} ${(row.channels || []).join(',')}\n`
+    );
+  }
+}
+
+function reclaimBooleanFlag(flags, args, key) {
+  const v = flags[key];
+  if (v != null && v !== true && v !== false) {
+    args.unshift(String(v));
+    flags[key] = true;
   }
 }
 
@@ -6670,9 +6894,25 @@ function cmdMsg(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
   const dryRun = Boolean(flags['dry-run']);
+  // parseArgs treats the next token as a flag value, so `--wake <to>` would
+  // swallow the recipient. These two are booleans; put the token back.
+  reclaimBooleanFlag(flags, args, 'wake');
+  reclaimBooleanFlag(flags, args, 'held');
 
   if (args[0] === 'enable' || args[0] === 'disable') {
     cmdMsgEnableDisable(args[0], args[1], flags);
+    return;
+  }
+  if (args[0] === 'role') {
+    cmdMsgRole(args.slice(1), flags);
+    return;
+  }
+  if (args[0] === 'channel') {
+    cmdMsgChannel(args.slice(1), flags);
+    return;
+  }
+  if (args[0] === 'team') {
+    cmdMsgTeam(args.slice(1), flags);
     return;
   }
 
@@ -6698,8 +6938,18 @@ function cmdMsg(argv) {
     flags.reply != null && flags.reply !== true ? String(flags.reply) : null;
 
   if (replyTo && args.length >= 1) {
-    // With --reply: if first arg is an alias or exact session, treat as <to>; else all args are text.
-    if (args[0] === 'master' || args[0] === 'all-siblings') {
+    // With --reply: if first arg is an alias, channel, or exact session, treat as <to>; else all args are text.
+    const looksLikeChannel =
+      String(args[0]).startsWith('#') || String(args[0]).toLowerCase().startsWith('channel:');
+    let channelTo = null;
+    if (looksLikeChannel) {
+      try {
+        channelTo = messages.parseChannelTarget(args[0]);
+      } catch (err) {
+        fail(err.message, { json: asJson });
+      }
+    }
+    if (args[0] === 'master' || args[0] === 'all-siblings' || channelTo) {
       to = args[0];
       textParts = args.slice(1);
     } else {
@@ -6728,14 +6978,21 @@ function cmdMsg(argv) {
   const text = textParts.join(' ');
   if (!replyTo && !to) {
     fail(
-      'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--json] [--dry-run]\n' +
+      'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
         '       aflt msg --reply <msgId> <text...>  (defaults to=reply sender)\n' +
-        '       <to> = exact id | unique exact title | master | all-siblings',
+        '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>',
       { json: asJson }
     );
   }
   if (!text.trim()) {
     fail('message text is required', { json: asJson });
+  }
+
+  let delivery;
+  try {
+    delivery = messages.deliveryFromFlags(flags);
+  } catch (err) {
+    fail(err.message, { json: asJson });
   }
 
   try {
@@ -6744,6 +7001,7 @@ function cmdMsg(argv) {
       to,
       text,
       type: flags.type,
+      delivery,
       replyTo,
       sessions: registry.list({ includeDone: true, includeArchived: true }),
       dryRun,
@@ -6789,12 +7047,26 @@ function cmdInbox(argv) {
   if (statusFilter && !messages.MSG_STATUSES.has(statusFilter)) {
     fail('invalid --status (want queued|read|completed)', { json: asJson });
   }
-  const query = args[0] || messages.resolveEnvSessionId(process.env);
+  if (flags.status === true) fail('--status requires queued|read|completed', { json: asJson });
+  let deliveryFilter = null;
+  if (flags.delivery === true) fail('--delivery requires held or wake', { json: asJson });
+  if (flags.delivery != null && flags.delivery !== true) {
+    try {
+      deliveryFilter = messages.normalizeDelivery(flags.delivery);
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+  }
+  if (flags.as === true) fail('--as requires a session id or title', { json: asJson });
+  const explicitAs =
+    flags.as != null && flags.as !== true && String(flags.as).trim() ? String(flags.as).trim() : null;
+  const envId = messages.resolveEnvSessionId(process.env);
+  const query = args[0] || explicitAs || envId;
   if (!query) {
     fail(
       'usage: aflt inbox [<session>] [--unread] [--status queued|read|completed]\n' +
-        '                  [--mark-read|--mark-complete] [--json]\n' +
-        '(default session: AGENTFLEET_SESSION / AGENTFLEET_ID)',
+        '                  [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]\n' +
+        '(default session: --as, else AGENTFLEET_SESSION / AGENTFLEET_ID)',
       { json: asJson }
     );
   }
@@ -6807,9 +7079,26 @@ function cmdInbox(argv) {
   }
   if (!session) fail(`session not found: ${query}`, { json: asJson });
 
-  // Human viewing from a plain shell (no AGENTFLEET_SESSION) is allowed without enablement.
-  const envId = messages.resolveEnvSessionId(process.env);
-  const viewingAsHuman = !envId;
+  // Plain-shell viewing (no env identity and no --as) is read-only and does not
+  // require messaging. Marking requires an explicit actor and only that inbox.
+  const markRequested = markRead || markComplete;
+  const actorQuery = explicitAs || envId;
+  const viewingAsHuman = !envId && !explicitAs;
+  if (markRequested && !actorQuery) {
+    fail(
+      'cannot mark inbox: no acting session. Pass --as <session> or set AGENTFLEET_SESSION / AGENTFLEET_ID. A plain-shell inbox is read-only until the actor is explicit.',
+      { json: asJson }
+    );
+  }
+  let actor = null;
+  if (markRequested) {
+    try {
+      actor = registry.find(actorQuery);
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+    if (!actor) fail(`acting session not found: ${actorQuery}`, { json: asJson });
+  }
   if (!viewingAsHuman) {
     try {
       messages.assertEnabled(session);
@@ -6817,12 +7106,19 @@ function cmdInbox(argv) {
       fail(err.message, { json: asJson });
     }
   }
+  if (markRequested && actor && actor.id !== session.id) {
+    fail(
+      `cannot mark inbox for ${session.id} as ${actor.id}. --mark-read and --mark-complete only update the acting session's own inbox. Pass --as ${session.id} to mark that inbox, or omit the mark flags to view it.`,
+      { json: asJson }
+    );
+  }
 
   const inbox = messages.inboxForSession(session, {
     unreadOnly,
     status: statusFilter,
+    delivery: deliveryFilter,
   });
-  if (!viewingAsHuman && inbox.length && (markRead || markComplete)) {
+  if (markRequested && actor && inbox.length) {
     messages.markMessages(
       inbox.map((m) => m.id),
       session.id,
@@ -6840,11 +7136,11 @@ function cmdInbox(argv) {
     return;
   }
   process.stdout.write(
-    `${pad('STATUS', 9)} ${pad('ID', 12)} ${pad('FROM', 16)} ${pad('TYPE', 8)} ${pad('THREAD', 12)} TEXT\n`
+    `${pad('STATUS', 9)} ${pad('ID', 12)} ${pad('FROM', 16)} ${pad('TYPE', 8)} ${pad('DELIV', 5)} ${pad('THREAD', 12)} TEXT\n`
   );
   for (const m of inbox) {
     process.stdout.write(
-      `${pad(m.status || 'queued', 9)} ${pad(m.id, 12)} ${pad(displayId(m.from, 16), 16)} ${pad(m.type || 'note', 8)} ${pad(m.thread || '', 12)} ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 80)}\n`
+      `${pad(m.status || 'queued', 9)} ${pad(m.id, 12)} ${pad(displayId(m.from, 16), 16)} ${pad(m.type || 'note', 8)} ${pad(m.delivery || 'held', 5)} ${pad(m.thread || '', 12)} ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 80)}\n`
     );
   }
 }
@@ -7107,6 +7403,9 @@ function cmdChildren(argv) {
       lastOutput: s.lastOutput || null,
       messaging: eff.enabled,
       messagingSource: eff.source,
+      role: s.role || null,
+      agentRole: s.agentRole || null,
+      channels: messages.sessionChannels(s),
       unread: 0,
       herdr: {
         runtime: herdr.displayRuntime(e.runtime),

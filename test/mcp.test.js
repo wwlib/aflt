@@ -477,4 +477,122 @@ describe('af mcp', () => {
       fs.rmSync(userHome, { recursive: true, force: true });
     }
   });
+
+  it('post_message delivery and list_team agentRole', async () => {
+    const { master, w1 } = seed(true);
+    loadRegistry().update(w1.id, { agentRole: 'planner' });
+    const join = spawnSync(
+      process.execPath,
+      [afJs, 'msg', 'channel', 'join', 'ops', '--session', master.id],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          AGENTFLEET_HOME: home,
+          HOME: home,
+          AGENTFLEET_SESSION: '',
+          AGENTFLEET_ID: '',
+        },
+      }
+    );
+    assert.equal(join.status, 0, join.stderr);
+    const joinW = spawnSync(
+      process.execPath,
+      [afJs, 'msg', 'channel', 'join', 'ops', '--session', w1.id],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          AGENTFLEET_HOME: home,
+          HOME: home,
+          AGENTFLEET_SESSION: '',
+          AGENTFLEET_ID: '',
+        },
+      }
+    );
+    assert.equal(joinW.status, 0, joinW.stderr);
+
+    const { proc } = startMcp({ AGENTFLEET_SESSION: w1.id });
+    try {
+      await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '0' } },
+      });
+      const listed = await rpc(proc, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+      const post = (listed.result.tools || []).find((t) => t.name === 'post_message');
+      assert.ok(post.inputSchema.properties.delivery);
+      assert.deepEqual(post.inputSchema.properties.delivery.enum, ['held', 'wake']);
+      const read = (listed.result.tools || []).find((t) => t.name === 'read_inbox');
+      assert.ok(read.inputSchema.properties.delivery);
+
+      const posted = await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'post_message',
+          arguments: { to: 'master', text: 'wake me', type: 'note', delivery: 'wake' },
+        },
+      });
+      assert.ok(!posted.result.isError, JSON.stringify(posted));
+      const postedBody = JSON.parse(posted.result.content[0].text);
+      assert.equal(postedBody.message.delivery, 'wake');
+
+      const channelPost = await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'post_message',
+          arguments: { to: '#ops', text: 'channel wake', delivery: 'wake' },
+        },
+      });
+      assert.ok(!channelPost.result.isError, JSON.stringify(channelPost));
+
+      const team = await rpc(proc, {
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: { name: 'list_team', arguments: {} },
+      });
+      assert.ok(!team.result.isError, JSON.stringify(team));
+      const teamBody = JSON.parse(team.result.content[0].text);
+      const self = teamBody.sessions.find((s) => s.id === w1.id);
+      assert.equal(self.agentRole, 'planner');
+      assert.equal(self.role, 'worker');
+      assert.ok(self.channels.includes('ops'));
+    } finally {
+      proc.kill('SIGTERM');
+    }
+
+    const { proc: masterProc } = startMcp({ AGENTFLEET_SESSION: master.id });
+    try {
+      await rpc(masterProc, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '0' } },
+      });
+      const inbox = await rpc(masterProc, {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'read_inbox',
+          arguments: { unread_only: true, mark_read: false, delivery: 'wake' },
+        },
+      });
+      assert.ok(!inbox.result.isError, JSON.stringify(inbox));
+      const body = JSON.parse(inbox.result.content[0].text);
+      assert.ok(body.messages.some((m) => m.text === 'wake me' && m.delivery === 'wake' && m.status === 'queued'));
+      assert.ok(
+        body.messages.some((m) => m.text === 'channel wake' && m.delivery === 'wake' && m.to === 'channel:ops')
+      );
+      assert.ok(body.messages.every((m) => m.delivery === 'wake' && m.status === 'queued'));
+    } finally {
+      masterProc.kill('SIGTERM');
+    }
+  });
 });

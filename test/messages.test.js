@@ -607,4 +607,270 @@ exit 0
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stderr, /messaging not enabled/);
   });
+
+  it('delivery defaults to held; wake is recorded; legacy rows without the field still read', () => {
+    const { master, w1 } = seedTeam({ messaging: true });
+    const held = af(['msg', master.title, 'fyi', '--from', w1.id, '--json']);
+    assert.equal(held.status, 0, held.stderr);
+    assert.equal(JSON.parse(held.stdout).message.delivery, 'held');
+
+    const wake = af(['msg', '--wake', master.title, 'ping', '--from', w1.id, '--json']);
+    assert.equal(wake.status, 0, wake.stderr);
+    assert.equal(JSON.parse(wake.stdout).message.delivery, 'wake');
+
+    const explicit = af(['msg', master.title, 'later', '--delivery', 'held', '--from', w1.id, '--json']);
+    assert.equal(explicit.status, 0, explicit.stderr);
+    assert.equal(JSON.parse(explicit.stdout).message.delivery, 'held');
+
+    const conflict = af(['msg', master.title, 'nope', '--delivery', 'held', '--wake', '--from', w1.id]);
+    assert.equal(conflict.status, 1, conflict.stderr);
+    assert.match(conflict.stderr, /conflicting --delivery and --wake/);
+
+    const log = path.join(home, 'messages', `${master.id}.jsonl`);
+    fs.appendFileSync(
+      log,
+      JSON.stringify({
+        kind: 'msg',
+        id: 'm-legacy01',
+        ts: '2020-01-01T00:00:00.000Z',
+        team: master.id,
+        scope: 'team',
+        from: w1.id,
+        to: 'master',
+        type: 'note',
+        text: 'legacy fyi',
+        replyTo: null,
+        thread: 'm-legacy01',
+      }) + '\n'
+    );
+
+    const inbox = JSON.parse(af(['inbox', master.id, '--json']).stdout).messages;
+    const legacy = inbox.find((m) => m.id === 'm-legacy01');
+    assert.ok(legacy, 'legacy row is visible');
+    assert.equal(legacy.delivery, 'held');
+    assert.equal(legacy.status, 'queued');
+    assert.equal(inbox.find((m) => m.text === 'fyi').delivery, 'held');
+
+    const wakes = JSON.parse(
+      af(['inbox', master.id, '--unread', '--delivery', 'wake', '--json']).stdout
+    ).messages;
+    assert.ok(wakes.length >= 1);
+    assert.ok(wakes.every((m) => m.delivery === 'wake' && m.status === 'queued'));
+    assert.ok(wakes.some((m) => m.text === 'ping'));
+    assert.ok(!wakes.some((m) => m.id === 'm-legacy01'));
+
+    delete require.cache[require.resolve('../lib/messages')];
+    process.env.AGENTFLEET_HOME = home;
+    const messages = require('../lib/messages');
+    const pending = messages.listPendingWakes(loadRegistry().list({ includeDone: true }));
+    assert.ok(pending.some((p) => p.sessionId === master.id && p.message.text === 'ping'));
+    assert.ok(!pending.some((p) => p.message && p.message.id === 'm-legacy01'));
+    assert.ok(!pending.some((p) => p.message && p.message.text === 'fyi'));
+  });
+
+  it('inbox mark flags fail loudly without an actor and honor --as', () => {
+    const { master, w1 } = seedTeam({ messaging: true });
+    const sent = af(['msg', 'master', 'please mark', '--from', w1.id, '--json']);
+    assert.equal(sent.status, 0, sent.stderr);
+    const id = JSON.parse(sent.stdout).message.id;
+    const log = path.join(home, 'messages', `${master.id}.jsonl`);
+
+    const plain = af(['inbox', master.id, '--mark-read', '--json']);
+    assert.equal(plain.status, 1, plain.stdout + plain.stderr);
+    assert.match(plain.stdout, /no acting session/);
+    assert.match(plain.stdout, /--as/);
+    assert.ok(!fs.readFileSync(log, 'utf8').includes('"kind":"read"'));
+
+    const plainComplete = af(['inbox', master.id, '--mark-complete']);
+    assert.equal(plainComplete.status, 1, plainComplete.stderr);
+    assert.match(plainComplete.stderr, /no acting session/);
+    assert.ok(!fs.readFileSync(log, 'utf8').includes('"kind":"complete"'));
+
+    const mismatch = af(['inbox', master.id, '--as', w1.id, '--mark-read']);
+    assert.equal(mismatch.status, 1, mismatch.stderr);
+    assert.match(mismatch.stderr, /only update the acting session/);
+    assert.ok(!fs.readFileSync(log, 'utf8').includes('"kind":"read"'));
+
+    const viewOnly = af(['inbox', master.id, '--json']);
+    assert.equal(viewOnly.status, 0, viewOnly.stderr);
+    assert.equal(JSON.parse(viewOnly.stdout).messages.find((m) => m.id === id).status, 'queued');
+
+    const marked = af(['inbox', '--as', master.id, '--mark-read', '--json']);
+    assert.equal(marked.status, 0, marked.stderr);
+    const hit = JSON.parse(marked.stdout).messages.find((m) => m.id === id);
+    assert.equal(hit.status, 'read');
+    assert.equal(hit.delivery, 'held');
+    assert.ok(fs.readFileSync(log, 'utf8').includes('"kind":"read"'));
+  });
+
+  it('agentRole is separate from orchestration role and shows on the team', () => {
+    const { master, w1 } = seedTeam({ messaging: true });
+    const bad = af(['msg', 'role', w1.id, 'Master']);
+    assert.equal(bad.status, 1, bad.stderr);
+    assert.match(bad.stderr, /invalid agent role/);
+
+    const dry = af(['msg', 'role', w1.id, 'Planner', '--dry-run', '--json']);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.equal(JSON.parse(dry.stdout).agentRole, 'planner');
+    assert.equal(JSON.parse(dry.stdout).role, 'worker');
+    const before = JSON.parse(fs.readFileSync(path.join(home, 'sessions.json'), 'utf8'));
+    assert.ok(!before.sessions.find((s) => s.id === w1.id).agentRole);
+
+    const set = af(['msg', 'role', w1.id, 'Planner', '--json']);
+    assert.equal(set.status, 0, set.stderr);
+    const body = JSON.parse(set.stdout);
+    assert.equal(body.agentRole, 'planner');
+    assert.equal(body.role, 'worker');
+
+    const reg = JSON.parse(fs.readFileSync(path.join(home, 'sessions.json'), 'utf8'));
+    const row = reg.sessions.find((s) => s.id === w1.id);
+    assert.equal(row.agentRole, 'planner');
+    assert.equal(row.role, 'worker');
+
+    const en = af(['msg', 'enable', master.id, '--role', 'lead', '--json']);
+    assert.equal(en.status, 0, en.stderr);
+    assert.equal(JSON.parse(en.stdout).agentRole, 'lead');
+    assert.equal(JSON.parse(en.stdout).messaging, true);
+
+    const onDisable = af(['msg', 'disable', w1.id, '--role', 'nope']);
+    assert.equal(onDisable.status, 1, onDisable.stderr);
+    assert.match(onDisable.stderr, /only valid with aflt msg enable/);
+
+    const team = af(['msg', 'team', master.id, '--json']);
+    assert.equal(team.status, 0, team.stderr);
+    const listing = JSON.parse(team.stdout);
+    assert.equal(listing.team, master.id);
+    assert.equal(listing.sessions.find((s) => s.id === w1.id).agentRole, 'planner');
+    assert.equal(listing.sessions.find((s) => s.id === w1.id).role, 'worker');
+    assert.equal(listing.sessions.find((s) => s.id === master.id).agentRole, 'lead');
+
+    const shown = af(['msg', 'role', w1.id, '--json']);
+    assert.equal(JSON.parse(shown.stdout).agentRole, 'planner');
+
+    const cleared = af(['msg', 'role', w1.id, '--clear', '--json']);
+    assert.equal(cleared.status, 0, cleared.stderr);
+    assert.equal(JSON.parse(cleared.stdout).agentRole, null);
+    assert.equal(JSON.parse(cleared.stdout).role, 'worker');
+    const after = JSON.parse(fs.readFileSync(path.join(home, 'sessions.json'), 'utf8'));
+    assert.equal(after.sessions.find((s) => s.id === w1.id).role, 'worker');
+    assert.equal(after.sessions.find((s) => s.id === w1.id).agentRole, null);
+  });
+
+  it('named channels deliver to members only and keep rate limits', () => {
+    const { master, w1, w2, lone } = seedTeam({ messaging: true });
+    const messagesDir = path.join(home, 'messages');
+
+    const noActor = af(['msg', 'channel', 'join', 'design']);
+    assert.equal(noActor.status, 1, noActor.stderr);
+    assert.match(noActor.stderr, /AGENTFLEET_SESSION/);
+
+    const dryJoin = af(['msg', 'channel', 'join', 'Design', '--session', w1.id, '--dry-run', '--json']);
+    assert.equal(dryJoin.status, 0, dryJoin.stderr);
+    assert.equal(JSON.parse(dryJoin.stdout).joined, true);
+    assert.equal(JSON.parse(dryJoin.stdout).channel, 'design');
+    const regDry = JSON.parse(fs.readFileSync(path.join(home, 'sessions.json'), 'utf8'));
+    assert.deepEqual(regDry.sessions.find((s) => s.id === w1.id).channels || [], []);
+    assert.ok(!fs.existsSync(messagesDir));
+
+    assert.equal(af(['msg', 'channel', 'join', 'design', '--session', w1.id, '--json']).status, 0);
+    assert.equal(af(['msg', 'channel', 'join', '#design', w2.id]).status, 0);
+    const again = af(['msg', 'channel', 'join', 'design', '--session', w1.id, '--json']);
+    assert.equal(JSON.parse(again.stdout).joined, false);
+
+    const denied = af(['msg', '#design', 'secret', '--from', master.id]);
+    assert.equal(denied.status, 1, denied.stderr);
+    assert.match(denied.stderr, /not a member of channel design/);
+    assert.ok(!fs.existsSync(path.join(messagesDir, 'ch__design.jsonl')));
+
+    const drySend = af(['msg', 'channel:design', 'dry', '--from', w1.id, '--dry-run', '--json']);
+    assert.equal(drySend.status, 0, drySend.stderr);
+    assert.equal(JSON.parse(drySend.stdout).message.scope, 'channel');
+    assert.equal(JSON.parse(drySend.stdout).message.delivery, 'held');
+    assert.ok(!fs.existsSync(path.join(messagesDir, 'ch__design.jsonl')));
+
+    const sent = af([
+      'msg',
+      'channel:design',
+      'hello channel',
+      '--from',
+      w1.id,
+      '--delivery',
+      'wake',
+      '--json',
+    ]);
+    assert.equal(sent.status, 0, sent.stderr);
+    const msg = JSON.parse(sent.stdout).message;
+    assert.equal(msg.to, 'channel:design');
+    assert.equal(msg.scope, 'channel');
+    assert.equal(msg.channel, 'design');
+    assert.equal(msg.delivery, 'wake');
+    assert.ok(fs.existsSync(path.join(messagesDir, 'ch__design.jsonl')));
+
+    const w2inbox = JSON.parse(
+      af(['inbox', '--delivery', 'wake', '--json'], { AGENTFLEET_SESSION: w2.id }).stdout
+    ).messages;
+    assert.ok(w2inbox.some((m) => m.id === msg.id && m.status === 'queued' && m.delivery === 'wake'));
+
+    const w1inbox = JSON.parse(af(['inbox', '--json'], { AGENTFLEET_SESSION: w1.id }).stdout).messages;
+    assert.ok(!w1inbox.some((m) => m.id === msg.id));
+    const loneInbox = JSON.parse(af(['inbox', lone.id, '--json']).stdout).messages;
+    assert.ok(!loneInbox.some((m) => m.id === msg.id));
+    const masterInbox = JSON.parse(af(['inbox', master.id, '--json']).stdout).messages;
+    assert.ok(!masterInbox.some((m) => m.id === msg.id));
+
+    assert.equal(af(['msg', '#design', 'second', '--from', w2.id, '--json']).status, 0);
+    const w1see = JSON.parse(af(['inbox', '--json'], { AGENTFLEET_SESSION: w1.id }).stdout).messages;
+    assert.ok(w1see.some((m) => m.text === 'second' && m.delivery === 'held'));
+
+    // Team DM still lands on the team log, not the channel log.
+    const dm = af(['msg', w2.title, 'still a dm', '--from', w1.id, '--json']);
+    assert.equal(dm.status, 0, dm.stderr);
+    const teamLog = fs.readFileSync(path.join(messagesDir, `${master.id}.jsonl`), 'utf8');
+    assert.ok(teamLog.includes('still a dm'));
+    assert.ok(!fs.readFileSync(path.join(messagesDir, 'ch__design.jsonl'), 'utf8').includes('still a dm'));
+
+    af(['msg', 'disable', w2.id]);
+    const none = af(['msg', '#design', 'nobody', '--from', w1.id]);
+    assert.equal(none.status, 1, none.stderr);
+    assert.match(none.stderr, /no enabled members/);
+
+    af(['msg', 'enable', w2.id]);
+    assert.equal(af(['msg', 'channel', 'join', 'design', '--session', master.id]).status, 0);
+    af(['msg', 'disable', w2.id]);
+    const partial = af(['msg', '#design', 'masters only', '--from', w1.id, '--json']);
+    assert.equal(partial.status, 0, partial.stderr);
+    const skipped = JSON.parse(partial.stdout).skipped;
+    assert.ok(skipped.some((s) => s.id === w2.id));
+    const masterNow = JSON.parse(af(['inbox', master.id, '--json']).stdout).messages;
+    assert.ok(masterNow.some((m) => m.text === 'masters only'));
+
+    assert.equal(af(['msg', 'channel', 'leave', 'design', '--session', master.id, '--json']).status, 0);
+    const afterLeave = JSON.parse(af(['inbox', master.id, '--json']).stdout).messages;
+    assert.ok(!afterLeave.some((m) => m.to === 'channel:design'));
+
+    const listed = JSON.parse(af(['msg', 'channel', 'ls', '--json']).stdout);
+    const design = listed.channels.find((c) => c.channel === 'design');
+    assert.ok(design);
+    assert.ok(design.members.some((m) => m.id === w1.id));
+    assert.ok(!design.members.some((m) => m.id === master.id));
+
+    const badName = af(['msg', 'channel', 'join', 'Bad Name', '--session', w1.id]);
+    assert.equal(badName.status, 1, badName.stderr);
+    assert.match(badName.stderr, /invalid channel name/);
+
+    // Rate limit is per log, so a fresh channel is not charged for design posts.
+    af(['msg', 'enable', w2.id]);
+    assert.equal(af(['msg', 'channel', 'join', 'rates', '--session', w1.id]).status, 0);
+    assert.equal(af(['msg', 'channel', 'join', 'rates', '--session', w2.id]).status, 0);
+    const rateEnv = {
+      AGENTFLEET_SESSION: w1.id,
+      AGENTFLEET_MSG_RATE: '2',
+      AGENTFLEET_MSG_MAX_THREAD: '50',
+    };
+    assert.equal(af(['msg', '#rates', 'r1'], rateEnv).status, 0);
+    assert.equal(af(['msg', '#rates', 'r2'], rateEnv).status, 0);
+    const rate = af(['msg', '#rates', 'r3'], rateEnv);
+    assert.equal(rate.status, 1, rate.stderr);
+    assert.match(rate.stderr, /rate limit/);
+  });
 });
