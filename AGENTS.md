@@ -12,6 +12,11 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
+## What's new (Unreleased)
+
+- **Dashboard history / usage / spaces (stress-test)** — mid-run estimated Cursor-transcript turns are left out of loop/project token totals until reported usage arrives; the Loops “stored rollup … double-count fix” note only appears for pre-fix state (no `usageRollupVersion`); History drops cursor-transcript twins of headless-run turns (including reused multi-run sessions like plan-next: run-window + prompt-prefix match) and strips `<timestamp>` / `<user_query>` wrappers from displayed prompts; status-note times use the filename’s America/New_York stamp (else `At:` / mtime); `/api/spaces` reports the live serve port / pid / `dashboardUrl` / `dashboardLive` (keeps `configuredPort`). Tests: `test/dashboard-history-usage-spaces.test.js`.
+- **Loop stress-test correctness** — failed `onPass` commit/merge/push no longer marks the phase PASSED (history `loop.phase.onpass_failed`; escalation → `needs_human` when configured); loop-root master displayState follows loop status (running → Working); terminal `statusReport` clears `phaseId`/`step`/`attempt` (keeps `lastPhaseId`) and falls back to `usage.models` for Model; Loops Resume is disabled for completed loops; fix prompts include the no-kill rule (stripped from teasers); `loop run` prints one stderr progress line per phase (suppressed with `--json`). Tests: `test/loop-stress-fixes.test.js`, `test/dashboard-loop-stop.test.js`.
+
 ## What's new (2026-12-03)
 
 - **Pre-approved sessions (`allowAll`)** — `--allow-all` (alias `--yolo`) / `--no-allow-all` on `new` / `add` / `run` / `spawn` / `master` / `resume` persists on the session; Copilot gets `--allow-all`, Cursor gets `--force` on every later launch. Workers inherit the parent's explicit boolean. Space default: `config.json` `allowAll` or `AFLT_ALLOW_ALL`. Tests: `test/permissions.test.js`.
@@ -493,7 +498,7 @@ Implementation: `scripts/eval/` (no new npm deps). Generated `eval/results/`, `e
 
 ### Loop runner (milestones 1–4)
 
-Long-running phases without a bot waking aflt: each phase runs a prompt in a Cursor/Copilot/OpenCode session, then an eval command; on failure the eval output is sent back as a fix prompt (up to `maxFixAttempts`). State is atomic under `$AGENTFLEET_HOME/loops/<name>/state.json`; a runner lock prevents two runners on one loop. On `run`/`resume`, a stale lock whose pid is dead is cleared, and only child processes recorded on that dead runner lock are reaped (no pattern kills). Prompts are always argv data (no shell interpolation). `onPass` (`none`|`commit`|`merge`|`push`) only runs when loop-level `allow` flags permit (default all false).
+Long-running phases without a bot waking aflt: each phase runs a prompt in a Cursor/Copilot/OpenCode session, then an eval command; on failure the eval output is sent back as a fix prompt (up to `maxFixAttempts`). State is atomic under `$AGENTFLEET_HOME/loops/<name>/state.json`; a runner lock prevents two runners on one loop. On `run`/`resume`, a stale lock whose pid is dead is cleared, and only child processes recorded on that dead runner lock are reaped (no pattern kills). Prompts are always argv data (no shell interpolation). `onPass` (`none`|`commit`|`merge`|`push`) only runs when loop-level `allow` flags permit (default all false); a failed commit/merge/push after a green eval fails the phase (`loop.phase.onpass_failed`), and `nothing to commit` still succeeds.
 
 ```bash
 aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing] [--isolated]   # new looped project; --guidance copies into docs/guidance/

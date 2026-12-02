@@ -64,7 +64,7 @@ Install the panel and layout with `aflt setup --apply --herdr` (or `aflt herdr-a
 *Loops view (`aflt dashboard --serve`, space `scratch-composer`): status, engine/model, Started / Updated in local time, active elapsed time (20m 53s, not the 3 h wall clock since the first run), budget, token rollup, step pipeline, phase tree with eval scores, and the **Making of** button. Stop is grey and disabled because the loop has completed.*
 
 ![aflt dashboard Loops view for a Copilot run: tokens, AI credits and dollars](docs/images/dashboard-loops-copilot.png)
-*Loops view for the Copilot Claude Sonnet 5.5 run: the row and the Tokens line show recorded AI credits and dollars (6.1m tok · 278.8 credits · $2.79), with a note that the totals were recomputed from per-session records (the stored rollup was double-counted).*
+*Loops view for the Copilot Claude Sonnet 5.5 run: the row and the Tokens line show recorded AI credits and dollars (6.1m tok · 278.8 credits · $2.79). Older loops without `usageRollupVersion` may note that the stored rollup was double-counted; new runs set the marker and skip that note.*
 
 ![aflt dashboard History view: the loop master with one session per phase](docs/images/dashboard-history-loop.png)
 *History view (24h preset): the loop master with one session per phase, each with its token count and turn markers.*
@@ -110,6 +110,11 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 ## What's new (2026-11-23)
 
 - **Copilot live-test fixes** — a phase fails or retries when the agent exits non-zero or times out (even if the eval is already green). Fresh Copilot homes get `results/` / `plans/` before `--add-dir`. Loop `model` / `COPILOT_MODEL` / `config.json` `defaultModel`; Copilot `usage_record` counts (`estimated` stays char/4 of prompt + final reply). `force` defaults off (`--force` or `"force": true`). `loop run` refuses a non-empty/dirty cwd or one that contains the aflt checkout or the definition unless `--allow-existing`. `--dry-run` prints cwd, permission mode, and model. `aflt doctor` ignores a non-Cursor `agent`. Node `>=20.10`. Guide: [docs/copilot-live-test.md](docs/copilot-live-test.md); report: [docs/reports/2026-11-23-copilot-live-test-report.md](docs/reports/2026-11-23-copilot-live-test-report.md).
+
+## What's new (2026-12-02)
+
+- **Dashboard history / usage / spaces** — live Loops totals ignore mid-run estimated transcript turns; double-count rollup note only for pre-fix state; History drops Cursor transcript twins of headless runs and strips `<timestamp>` / `<user_query>` from prompts; status-note times use the filename stamp; `/api/spaces` reports the live serve port (`configuredPort` kept).
+- **Loop stress-test correctness** — failed `onPass` commit no longer counts as PASSED; loop-root master shows Working while the loop runs; finished loops clear live phase/step in status and disable Resume; Model falls back to recorded usage; `loop run` prints phase progress on stderr (quiet with `--json`).
 
 ## What's new (2026-11-30)
 

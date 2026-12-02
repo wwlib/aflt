@@ -1266,6 +1266,25 @@ function renderLoopStepPipeline(steps) {
 }
 
 /**
+ * Phase label for Loops list/detail. Terminal completed → empty/"—";
+ * failed/stopped → "<lastPhaseId> (last)" so the ending phase stays visible.
+ * Live loops keep round.current / phaseId.
+ * @returns {string|null} null means omit from list meta; detail uses "—" for empty.
+ */
+function formatLoopPhaseLabel(loop) {
+  if (!loop || typeof loop !== 'object') return null;
+  const status = String(loop.status || '').toLowerCase();
+  if (status === 'completed') return null;
+  if (status === 'failed' || status === 'stopped') {
+    const last = loop.lastPhaseId || loop.phaseId || null;
+    return last ? String(last) + ' (last)' : null;
+  }
+  if (loop.round && loop.round.current) return String(loop.round.current);
+  if (loop.phaseId) return String(loop.phaseId);
+  return null;
+}
+
+/**
  * Compact list markup for loop rows (pure; used by live view + tests).
  */
 function renderLoopsListHtml(loops, selectedName) {
@@ -1279,13 +1298,14 @@ function renderLoopsListHtml(loops, selectedName) {
     const name = String(loop.name || '');
     const selected = selectedName && name === selectedName;
     const status = String(loop.status || 'unknown');
+    const phaseLabel = formatLoopPhaseLabel(loop);
     const meta = [
       loop.active ? 'live' : null,
       loop.engine ? loop.engine + (loop.model ? '/' + loop.model : '') : null,
-      loop.round && loop.round.current
+      loop.round && loop.round.current && status !== 'completed' && status !== 'failed' && status !== 'stopped'
         ? 'round ' + formatLoopRound(loop.round)
-        : loop.phaseId
-          ? 'phase ' + loop.phaseId
+        : phaseLabel
+          ? 'phase ' + phaseLabel
           : null,
       loop.attempt != null ? 'attempt ' + loop.attempt : null,
       loop.lastActivityAt ? 'last activity ' + formatAgo(loop.lastActivityAt) : null,
@@ -1501,6 +1521,14 @@ function renderLoopPhaseTree(detail) {
         escapeHtml(String(p.evalScore)) +
         '</span>';
     }
+    if (p.lastError) {
+      html +=
+        ' <span class="loops-row-meta" title="' +
+        escapeHtml(p.lastError) +
+        '">' +
+        escapeHtml(p.lastError.length > 80 ? p.lastError.slice(0, 77) + '…' : p.lastError) +
+        '</span>';
+    }
     if (p.sessionId) {
       html +=
         ' <button type="button" class="loops-session-link" data-session-id="' +
@@ -1553,6 +1581,12 @@ function renderLoopPhaseCards(pipeline) {
     }
     if (p.attempts) bits.push('attempts ' + p.attempts);
     if (bits.length) html += '<div class="loops-row-meta">' + bits.join(' · ') + '</div>';
+    if (p.lastError) {
+      html +=
+        '<p class="loops-form-status error" role="status">' +
+        escapeHtml(p.lastError) +
+        '</p>';
+    }
     if (p.lastEval && p.lastEval.text) {
       html +=
         '<pre class="loops-eval-tail" aria-label="Eval output">' +
@@ -1574,6 +1608,18 @@ function loopIsFinished(loop) {
   const s = String(loop.status || '').toLowerCase();
   if (s !== 'completed' && s !== 'failed' && s !== 'stopped') return false;
   return !loop.runnerPid && !loop.schedulerRunning;
+}
+
+/**
+ * Resume is only meaningful for statuses `aflt loop resume` accepts
+ * (paused / stopped / failed / needs_human). Completed loops stay disabled;
+ * running / pending / waiting use Pause/Approve instead.
+ */
+function loopCanResume(loop) {
+  if (!loop || typeof loop !== 'object') return false;
+  if (loop.runnerPid || loop.schedulerRunning) return false;
+  const s = String(loop.status || '').toLowerCase();
+  return s === 'paused' || s === 'stopped' || s === 'failed' || s === 'needs_human';
 }
 
 /**
@@ -1642,8 +1688,16 @@ function renderLoopDetailHtml(detail) {
       '">Approve</button>';
   }
   const finished = loopIsFinished(detail);
+  const canResume = loopCanResume(detail);
   const finishedTitle = finished
     ? ' disabled aria-disabled="true" title="Loop is ' + escapeHtml(status) + '; nothing to '
+    : '';
+  const resumeDisabled = !canResume
+    ? ' disabled aria-disabled="true" title="' +
+      (status === 'completed'
+        ? 'Loop is completed; use --fresh to run again'
+        : 'Resume is only available when paused, stopped, failed, or needs_human') +
+      '"'
     : '';
   html +=
     '<button type="button" class="loops-btn subtle" data-loop-action="pause" data-loop-name="' +
@@ -1654,7 +1708,9 @@ function renderLoopDetailHtml(detail) {
   html +=
     '<button type="button" class="loops-btn subtle" data-loop-action="resume" data-loop-name="' +
     escapeHtml(detail.name) +
-    '">Resume</button>';
+    '"' +
+    resumeDisabled +
+    '>Resume</button>';
   // Stop is the destructive (red) action only while there is something to
   // stop; a completed / failed / stopped loop gets a neutral disabled button.
   html +=
@@ -1681,10 +1737,16 @@ function renderLoopDetailHtml(detail) {
   const stats = [
     { k: 'Status', v: status },
     { k: 'Engine', v: detail.engine || '—' },
-    { k: 'Model', v: detail.model || '—' },
+    {
+      k: 'Model',
+      v:
+        detail.model ||
+        (detail.usage && Array.isArray(detail.usage.models) && detail.usage.models[0]) ||
+        '—',
+    },
     {
       k: 'Phase',
-      v: (detail.round && detail.round.current) || detail.phaseId || '—',
+      v: formatLoopPhaseLabel(detail) || '—',
     },
     { k: 'Round', v: formatLoopRound(detail.round) || '—' },
     { k: 'Attempt', v: detail.attempt != null ? String(detail.attempt) : '—' },
@@ -1899,7 +1961,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
     formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, loopRowMetaExtras, renderLoopStepPipeline,
     formatUsageCost, formatLoopRowUsage, formatLoopUsageNote,
-    loopIsFinished,
+    loopIsFinished, loopCanResume, formatLoopPhaseLabel,
     loopSyncSignature, loopDetailNeedsSync,
     renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, mergeEditedLoopPhase,
     emptyLoopPhaseForm, escapeHtml, pluralCount,

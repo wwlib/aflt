@@ -245,10 +245,14 @@ describe('dashboard loops polish', () => {
     const live = dash.collectState({ enrichmentById: {}, isAlive: () => false });
     assert.equal(live.stats.completed, 1);
     assert.equal(live.stats.failed, 1);
-    assert.equal(live.stats.idle, 2);
+    // Loop-root master is Working while the loop status is running (even without
+    // a live session pid); the still-pending worker stays Idle.
+    assert.equal(live.stats.workingSessions, 1);
+    assert.equal(live.stats.idle, 1);
     const byId = Object.fromEntries(live.sessions.map((s) => [s.id, s]));
     assert.equal(byId[ok.id].activityState, 'completed');
     assert.equal(byId[bad.id].activityState, 'failed');
+    assert.equal(byId[root.id].activityState, 'working');
 
     // Loop ends: root session reflects the terminal loop status.
     const done = loop.loadState('polish');

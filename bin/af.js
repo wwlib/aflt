@@ -9018,6 +9018,7 @@ async function cmdLoop(argv) {
         forceTools: Boolean(flags.force),
         allowExisting: Boolean(flags['allow-existing']),
         createWorktree: Boolean(flags['create-worktree']),
+        json: asJson,
       });
     } catch (err) {
       fail(err.message, { json: asJson });
@@ -9247,7 +9248,10 @@ async function cmdLoop(argv) {
     if (!name) fail('usage: aflt loop resume <name> [--json]');
     let result;
     try {
-      result = await loopLib.resumeLoop(name, { force: Boolean(flags.force) });
+      result = await loopLib.resumeLoop(name, {
+        force: Boolean(flags.force),
+        json: asJson,
+      });
     } catch (err) {
       if (err && err.code === 'LOOP_BUSY') fail(err.message, { json: asJson });
       fail(err.message, { json: asJson });
