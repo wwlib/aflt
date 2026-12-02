@@ -10,6 +10,10 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
+## What's new (2026-12-02)
+
+- **Messaging delivery, roles, and channels** — each message stores `delivery` `held` (default; today's poll-only FYI) or `wake` (recorded request that the recipient should be resumed; nothing resumes a chat in this milestone). Old JSONL lines without the field read as `held`. `aflt inbox --unread --delivery wake` and MCP `read_inbox` (`delivery`, rows include `delivery`) are the poll a future dispatcher will use; `messages.listPendingWakes` returns queued wakes and does not resume anyone. `agentRole` is a coordination label (`aflt msg role`, or `msg enable --role`) separate from orchestration `role`, shown by MCP `list_team`, `aflt msg team`, and `ls` / `children --json`. Named channels (`aflt msg channel join|leave|ls`, send `channel:<name>` or `#<name>`) use explicit membership on `session.channels` and `messages/ch__<name>.jsonl` (same lock, rate limit, and thread limit). `inbox --mark-read` / `--mark-complete` from a plain shell with no actor exits 1 (`--as <session>` or `AGENTFLEET_SESSION`) instead of no-op'ing. Tests: `test/messages.test.js`, `test/mcp.test.js`.
+
 ## What's new (2026-11-30)
 
 - **Always use named spaces (breaking)** — `~/.agentfleet` is the fleet root (holds `spaces/`), not a selectable space; global `--no-space` is removed. `aflt init` always creates a project space (`--isolated` still errors/warns on shared fleet-root memory when applicable). `aflt new`, `aflt run`, `aflt loop init`, and `aflt loop run` refuse the fleet root unless `--space`, `AFLT_SPACE`, or project `.agentfleet.json` `space`. `aflt service install` requires a named space; `aflt dashboard --serve` auto-picks the alphabetically first named space when none is set (refuses only when there are zero spaces); `dashboard --snapshot` stays read-only. Hermetic suites: explicit `AGENTFLEET_HOME` under `AGENTFLEET_TEST_HERMETIC=1` or a named space. `aflt doctor` warns on a mixed fleet root; `--strict` fails (`lib/fleet-home-policy.js`, `test/always-use-spaces.test.js`).
@@ -687,28 +691,52 @@ aflt cursor | aflt copilot | aflt opencode  # aliases
 
 ### Messaging (opt-in)
 
-Off by default. Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to the git root). Session `messaging: false` overrides the project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sender and recipient must be opted in** (explicit `messaging: false` always wins). Team aliases (`master` / `all-siblings`) stay team-scoped; direct targets use **exact id or unique exact title** (ambiguous rejected) and may be cross-session DMs. Messages are durable context only — never wake agents, inject prompts, change lifecycle/role/parent/project, or grant permissions. Status: `queued` → `read` → `completed`. Library: `messages.sendDirectMessage(from, to, body, meta)` (turn-capture → Doc Bot via `emitTurnCaptured`, and `notifyDocBot`).
+Off by default. Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to the git root). Session `messaging: false` overrides the project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sender and recipient must be opted in** (explicit `messaging: false` always wins). Team aliases (`master` / `all-siblings`) stay team-scoped; direct targets use **exact id or unique exact title** (ambiguous rejected) and may be cross-session DMs. Channel targets are `channel:<name>` or `#<name>` after an explicit join. Messages are durable context only — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn; same as before) or `wake` (recorded request only; this milestone does not resume a chat). Status: `queued` → `read` → `completed`. Library: `messages.sendDirectMessage(from, to, body, meta)` (`meta.delivery`) and `messages.listPendingWakes(sessions)` (queued wakes; does not resume). Turn-capture → Doc Bot still uses `emitTurnCaptured` / `notifyDocBot` and stays `held` unless a caller sets `delivery`.
 
 ```bash
-aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--json] [--dry-run]
-# <to> = exact id | unique exact title | master | all-siblings
+aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
+        [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
+# <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>
 # With --reply and no <to>, defaults to= the reply sender.
 # Types: question | answer | note (default) | blocked
+# Default delivery is held. --wake records delivery=wake and does not resume anyone.
+# enable|disable|role|channel|team are subcommands; message those titles by id.
 
-aflt msg enable|disable <session> [--json] [--dry-run]
+aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
+# enable --role NAME sets agentRole while enabling. --role is not valid on disable.
+
+aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]
+# agentRole label (planner, reviewer, …). Does not change orchestration role.
+
+aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]
+aflt msg channel ls [<name>] [--json]
+# Explicit membership on session.channels. join requires messaging.
+# Log: messages/ch__<name>.jsonl (same lock, rate limit, thread limit).
+
+aflt msg team [<session>] [--json]
+# Master + workers with role, agentRole, and channels.
 
 aflt inbox [<session>] [--unread] [--status queued|read|completed]
-           [--mark-read|--mark-complete] [--json]
-# Default session: AGENTFLEET_SESSION / AGENTFLEET_ID
+           [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
+# Default session: --as, else AGENTFLEET_SESSION / AGENTFLEET_ID.
+# Rows include delivery (missing on old records → held).
+# --unread --delivery wake is the unread-wake poll for a future dispatcher.
+# Plain-shell viewing is read-only. --mark-read / --mark-complete with no actor
+# exit 1 (pass --as <session> or set AGENTFLEET_SESSION). The actor must be
+# that inbox's session; marking someone else's inbox is refused.
 
 aflt thread <msgId|master> [--json]
 ```
 
-Limits: `AGENTFLEET_MSG_MAX_THREAD` (default 6), `AGENTFLEET_MSG_RATE` (default 10 per 60s).
+Limits: `AGENTFLEET_MSG_MAX_THREAD` (default 6), `AGENTFLEET_MSG_RATE` (default 10 per 60s), per sender per log (team, DM, or channel).
 
-From a non-af shell you must pass `--from <session>`. Inside an af-launched session, identity comes from `AGENTFLEET_SESSION` / `AGENTFLEET_ID`.
+From a non-af shell you must pass `--from <session>` to send. Inside an af-launched session, identity comes from `AGENTFLEET_SESSION` / `AGENTFLEET_ID`. Channel join/leave/team use `--session` or that same env identity when the session is not positional; with neither they error instead of no-op'ing.
 
-**Doc Bot inbox:** enable messaging on `doc-bot` (or legacy `memory-doc`); poll `aflt inbox` / MCP `read_inbox` when idle; mark handled with `--mark-complete`. Checkpoints and turns enqueue under `doc-bot-pending.json` and flush as one batched message **after** a dated note is written (`aflt docs notify flush`); ack with `aflt docs notify ack`. Messaging optional (context only; never interrupts busy agents).
+**Agent role vs orchestration role:** `session.role` stays `master` | `worker` | `docs`. `session.agentRole` is the coordination name (`aflt msg role` / `msg enable --role`). MCP `list_team` and `aflt msg team` show both. Names are `[a-z][a-z0-9-]{0,31}` and cannot be `master`, `worker`, `docs`, or `all-siblings`.
+
+**Channels:** membership is the `channels` array on the session (not a side file). Sender must be a member. Other messaging-enabled members receive one JSONL record (`scope: "channel"`, `to: "channel:<name>"`). Messaging-off members are skipped. The sender's own post is not in their inbox. `leave` drops that log from the session's inbox; the file remains for members still in the channel. Names: `[a-z0-9][a-z0-9_-]{0,63}` (lowercased); `master` and `all-siblings` are reserved.
+
+**Doc Bot inbox:** enable messaging on `doc-bot` (or legacy `memory-doc`); poll `aflt inbox` / MCP `read_inbox` when idle; mark handled with `--mark-complete`. Checkpoints and turns enqueue under `doc-bot-pending.json` and flush as one batched message **after** a dated note is written (`aflt docs notify flush`); ack with `aflt docs notify ack`. Messaging optional (context only; never interrupts busy agents). Doc Bot sends stay `held` unless the caller passes `delivery`.
 
 ### MCP server
 
@@ -716,8 +744,11 @@ From a non-af shell you must pass `--from <session>`. Inside an af-launched sess
 aflt mcp
 # Stdio MCP server. Tools (post_message, read_inbox, list_team) are advertised
 # only when messaging is enabled for the inherited identity. Server name: af.
-# post_message: exact id/title or master/all-siblings. read_inbox: status
-# queued|read|completed; optional mark_complete.
+# post_message: exact id/title, master/all-siblings, or channel:<name> / #<name>.
+# delivery held|wake (default held; wake is recorded, not a resume).
+# read_inbox: status queued|read|completed; delivery held|wake; rows include
+# delivery. optional mark_complete. Unread wakes: unread_only + delivery wake.
+# list_team: orchestration role, agentRole, channels.
 
 aflt mcp install --engine copilot|cursor [--write] [--project] [--cwd DIR]
                  [--dry-run] [--json]
@@ -842,7 +873,7 @@ Home: **`$AGENTFLEET_HOME`** (default `~/.agentfleet`). Override the registry fi
 | `doc-bot-pending.json` | Batched Doc Bot pending items + batch ack records |
 | `loops/<name>/` | `aflt loop` state (`state.json`) + `runner.lock` (+ definition snapshot) |
 
-Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`, `engine`), optional `project`, lifecycle `status` (`active` | `paused` | `done`), `tags` / `notes` / `prompt`, optional `herdr` evidence from `aflt sync`, and orchestration fields (`parent`, `role`, `task`, `result`, `workerStatus`, run pid metadata, `messaging`, …).
+Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`, `engine`), optional `project`, lifecycle `status` (`active` | `paused` | `done`), `tags` / `notes` / `prompt`, optional `herdr` evidence from `aflt sync`, and orchestration fields (`parent`, `role`, `task`, `result`, `workerStatus`, run pid metadata, `messaging`, …). Optional `agentRole` is a messaging coordination label (not `role`). Optional `channels` is the list of named message channels the session has joined.
 
 **Project name (`session.project`):** optional string for grouping. **Projects never require git** — one-off agents in `/tmp` or `$HOME` can share a name. Legacy alias map (`lib/project.js` `PROJECT_ALIASES` / `canonicalProjectName`): `af` → `aflt` for grouping, live dashboard hubs, and memory sync/dashboard folders (registry `project` is not rewritten; existing `af/` memory folders are left alone).
 

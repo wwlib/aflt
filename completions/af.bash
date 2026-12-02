@@ -80,27 +80,38 @@ _af() {
       COMPREPLY=( $(compgen -W "--status --all --since --engine --model --force --no-force --anyway --dry-run --json --cwd --timeout cursor copilot opencode" -- "${cur}") )
       ;;
     msg)
-      if [[ "$prev" == "--from" || "$prev" == "--reply" || "$prev" == "--type" ]]; then
+      if [[ "$prev" == "--from" || "$prev" == "--reply" || "$prev" == "--type" || "$prev" == "--delivery" || "$prev" == "--role" || "$prev" == "--session" ]]; then
         if [[ "$prev" == "--type" ]]; then
           COMPREPLY=( $(compgen -W "question answer note blocked" -- "${cur}") )
+        elif [[ "$prev" == "--delivery" ]]; then
+          COMPREPLY=( $(compgen -W "held wake" -- "${cur}") )
         else
           titles="$(_af_session_titles)"
           COMPREPLY=( $(compgen -W "${titles}" -- "${cur}") )
         fi
       elif [[ ${COMP_CWORD} -eq 2 ]]; then
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "enable disable master all-siblings --type --reply --from --json --dry-run ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "enable disable role channel team master all-siblings --type --reply --from --delivery --wake --held --role --json --dry-run ${titles}" -- "${cur}") )
       else
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "--type --reply --from --json --dry-run master all-siblings ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--type --reply --from --delivery --wake --held --role --session --clear --json --dry-run master all-siblings join leave ls ${titles}" -- "${cur}") )
       fi
       ;;
     inbox)
-      if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--unread --mark-read --json" -- "${cur}") )
+      if [[ "$prev" == "--status" || "$prev" == "--delivery" || "$prev" == "--as" ]]; then
+        if [[ "$prev" == "--status" ]]; then
+          COMPREPLY=( $(compgen -W "queued read completed" -- "${cur}") )
+        elif [[ "$prev" == "--delivery" ]]; then
+          COMPREPLY=( $(compgen -W "held wake" -- "${cur}") )
+        else
+          titles="$(_af_session_titles)"
+          COMPREPLY=( $(compgen -W "${titles}" -- "${cur}") )
+        fi
+      elif [[ "$cur" == -* ]]; then
+        COMPREPLY=( $(compgen -W "--unread --status --delivery --mark-read --mark-complete --as --json" -- "${cur}") )
       else
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "--unread --mark-read --json ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--unread --status --delivery --mark-read --mark-complete --as --json ${titles}" -- "${cur}") )
       fi
       ;;
     thread)
