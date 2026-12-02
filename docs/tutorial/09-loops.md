@@ -27,7 +27,9 @@ aflt --space tutorial making-of <name> [--out file.html] [--serve] [--with-files
 New project? [14 — New looped project](14-new-project.md) walks through `aflt init` and `aflt loop init`, which drafts `.agentfleet/loop.json` from `SPEC.md` / `AGENTS.md` and checks it against the loop-writing guide. Example human eval briefs (chat agent, game, web app) live under [`examples/guidance/`](../../examples/guidance/).
 
 **Unattended runs:** prefer **`aflt loop start <file>`** plus **`aflt dashboard
---serve`** (Loops tab + in-process scheduler), or run the loop inside **tmux**
+--serve`** (Loops tab + in-process scheduler; pass `--space` or set `AFLT_SPACE`
+so the scheduler binds the intended home — bare serve auto-picks the first named
+space alphabetically), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use start/scheduler or tmux.
 `loop start` registers the loop for the dashboard scheduler. The scheduler
 respects the runner lock (one process per loop), resumes dead locks on server
@@ -144,6 +146,11 @@ During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `
 
 `aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard --serve` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button.
 
+When a loop's `cwd` is missing or refused, the scheduler marks it `failed`,
+emits `loop.scheduler.blocked`, and sets `active: false` instead of retrying
+every poll. The Loops UI shows runner lock state, cwd missing, and `lastError`;
+a stale `pending` row without a live lock is not styled as running.
+
 ![Loops view: a completed hello-aflt run with eval scores per phase](../images/dashboard-loops.png)
 
 `budget.hoursUsed`, `elapsedMs` and the Loops “Elapsed” / “budget” hours are **active run time**: the sum of run segments from each start or resume until the loop completes, fails, stops, pauses or waits at a gate. A loop that finishes and is resumed hours later does not count the idle gap, and `budget.maxHours` is enforced on the same number. `wallElapsedMs` (in `aflt loop status --json`) keeps the wall time since `startedAt`. Loop state written before this change has no `activeMs`; its active time is rebuilt from the loop's history at read time (the state file is not rewritten until the loop runs again).
@@ -156,7 +163,7 @@ After (or during) a real loop run, `aflt making-of <name>` writes one self-conta
 - every commit in the loop's repo with its phase, files and diff;
 - artifacts: seed files, files changed per phase, eval outputs, the final tree, and an optional `--build-url` link to the playable build.
 
-`--serve [--port 8797]` serves it live; `aflt dashboard --serve` also serves it at `/making-of/<name>`. `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
+`--serve [--port 8797]` serves it live; `aflt dashboard --serve` (with `--space` or project `space`; see [03 — Dashboard](03-dashboard.md)) also serves it at `/making-of/<name>`. `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
 
 ```bash
 aflt --space tutorial making-of hello-eval --json   # after a real hello-eval run in this space

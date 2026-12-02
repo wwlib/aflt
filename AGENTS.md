@@ -162,7 +162,7 @@ aflt ls --project my-app --json # filter by stored or derived project name
 aflt timeline                   # read-only session tree for cwd's project
 aflt timeline --all --json      # every project, grouped
 aflt projects --json            # project↔repo mappings + validation problems
-aflt dashboard --serve          # live local activity UI (default http://127.0.0.1:8787/)
+aflt dashboard --serve          # live UI; auto-picks first named space if unset — prefer --space for scheduler
 aflt dashboard --snapshot /tmp/aflt.svg  # read-only SVG/HTML snapshot (≠ memory dashboard)
 aflt memory sync                # opt-in: write cwd project timeline + root DASHBOARD.md
 aflt memory dashboard           # regenerate root DASHBOARD.md only
@@ -502,6 +502,8 @@ Definition keys: `name`, `project`, `cwd`, `engine` (optional — omit to follow
 mkdir tile-dungeon && cd tile-dungeon
 /path/to/aflt/examples/loops/hello-aflt/install.sh
 git init && git add -A && git commit -m "Seed hello-aflt"
+aflt space create hello-aflt
+export AFLT_SPACE=hello-aflt
 export AGENTFLEET_ENGINE=copilot   # once; or: aflt engine copilot
 # optional: export COPILOT_MODEL=auto  # when the account default model is unavailable
 aflt loop run .agentfleet/loop.json
@@ -511,16 +513,18 @@ That run checks the seed (`seed-docs`), agent-builds M0 from `SPEC.md`, then M1�
 
 ```bash
 cd /path/to/existing-game
+export AFLT_SPACE=hello-aflt   # or: --space hello-aflt on each command
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 
 To run that completed improve definition again in the same fleethome (fair second attempt; prefer over a new space):
 
 ```bash
+export AFLT_SPACE=hello-aflt
 aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --fresh --allow-existing
 ```
 
-Default hello-aflt is from-scratch (docs-only seed; agent writes M0 from `SPEC.md`): `examples/loops/hello-aflt/install.sh` or copy `examples/loops/hello-aflt/seed/.` into an empty folder, `git init`, commit, then `aflt loop run .agentfleet/loop.json`. Seeded M0 (non-default): `aflt loop run …/hello-aflt-seeded/hello-aflt.json`. Review any run with `aflt making-of <loop>` (same space). CLI walkthrough: [`docs/cli-quickstart-loops.md`](docs/cli-quickstart-loops.md). Hermetic smoke: `scripts/hello-aflt-smoke.sh` (do not run in CI unless requested).
+Default hello-aflt is from-scratch (docs-only seed; agent writes M0 from `SPEC.md`): `examples/loops/hello-aflt/install.sh` or copy `examples/loops/hello-aflt/seed/.` into an empty folder, `git init`, commit, `aflt space create hello-aflt`, `export AFLT_SPACE=hello-aflt` (or `aflt init` records `space`), then `aflt loop run .agentfleet/loop.json`. Seeded M0 (non-default): `aflt loop run …/hello-aflt-seeded/hello-aflt.json`. Review any run with `aflt making-of <loop>` (same space). CLI walkthrough: [`docs/cli-quickstart-loops.md`](docs/cli-quickstart-loops.md). Hermetic smoke: `scripts/hello-aflt-smoke.sh` (do not run in CI unless requested).
 
 Details: [`examples/loops/hello-aflt/README.md`](examples/loops/hello-aflt/README.md). Work-Mac Copilot live-test guide (validate → dry-run → `--fresh` live run, dashboard success signals, results template): [`docs/copilot-live-test.md`](docs/copilot-live-test.md).
 

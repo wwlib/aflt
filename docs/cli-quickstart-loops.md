@@ -86,7 +86,7 @@ mkdir -p ~/aflt-projects/td && cd ~/aflt-projects/td
 "$AFLT_HOME/examples/loops/hello-aflt/install.sh"
 # or: cp -R "$AFLT_HOME/examples/loops/hello-aflt/seed/." .
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
-export AFLT_SPACE=td-copilot   # optional isolated space
+export AFLT_SPACE=td-copilot   # required for loop run unless project .agentfleet.json records space (e.g. after aflt init)
 
 aflt loop validate .agentfleet/loop.json --json
 aflt loop run .agentfleet/loop.json --dry-run --json
