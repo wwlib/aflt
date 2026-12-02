@@ -24,7 +24,7 @@ aflt labels terminals with `af_id=<id>`, and (by default) `herdr.space` / `herdr
 
 The panel lists tracked sessions (via `aflt ls --json --all`), shows lifecycle and live runtime, and focuses / adopts / resumes on click. It is read-only for done/delete/rename.
 
-**aflt spaces in the panel:** the header shows the current aflt space (“default ▾” or a space name). Click it to pick “default” or any space from `aflt space ls`; the panel then runs `aflt --space <name> ls|resume|adopt …`. The pick is remembered across Herdr restarts (the mod's `localStorage`), and a space that is later removed falls back to default with a toast. See [11 — Spaces](11-spaces.md).
+**aflt spaces in the panel:** the **aflt sessions** header shows the current named aflt space (or “(none)” when there are zero spaces — never a “default” row). Click it to pick any space from `aflt space ls`; the scrollable list auto-selects the first named space when nothing valid is remembered. The panel then runs `aflt --space <name> ls|resume|adopt …` (it does not call bare `aflt ls` against the fleet root). The pick is remembered across Herdr restarts (the mod's `localStorage`), and a space that is later removed falls to the first remaining space with a toast. See [11 — Spaces](11-spaces.md).
 
 **Do not** dock the mod into Herdr’s shipped `main` layout — switch to the `af` layout instead.
 
@@ -57,7 +57,7 @@ herdr-app do layout.switch --name main
 herdr-app do layout.switch --name af
 ```
 
-Then click **default ▾** in the **af sessions** header and choose your test space. The install preview may refuse to replace a valid link to another checkout; inspect `aflt herdr-app status` before using `--force`. A named fleet does not isolate mod/layout installation from the shared Herdr app.
+Then click the space chip in the **aflt sessions** header and choose your test space (or accept the auto-selected first space). The install preview may refuse to replace a valid link to another checkout; inspect `aflt herdr-app status` before using `--force`. A named fleet does not isolate mod/layout installation from the shared Herdr app.
 
 Full environment recipe (PATH, hc version, reboot recovery): [docs/SETUP.md](../SETUP.md). Panel behavior and watch-outs: [herdr/mods/af-sessions/RECIPE.md](../../herdr/mods/af-sessions/RECIPE.md).
 

@@ -1,4 +1,4 @@
-// af sessions: list tracked Cursor/Copilot sessions and focus or resume them.
+// aflt sessions: list tracked Cursor/Copilot sessions and focus or resume them.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -6,10 +6,10 @@ import { exec, home, spaces, focused, run, theme, notify } from "herdr";
 import {
   afltSpaceLabel,
   afltSpaceOptions,
+  chooseAfltSpace,
   loadAfltSpace,
   normalizeAfltSpace,
   parseAfltSpaceList,
-  resolveAfltSpace,
   saveAfltSpace,
   withAfltSpace,
 } from "./afspace.js";
@@ -148,9 +148,11 @@ export default class AfSessions extends View {
     this.refreshing = false;
     this.starting = {}; // title -> true while resume in flight / polling
     this.pollTask = null;
-    // aflt space (named AgentFleet home), not a Herdr space. null = default.
+    // aflt space (named AgentFleet home), not a Herdr space.
+    // null = none selected yet (or zero named spaces). Never "default".
     this.afltSpace = loadAfltSpace(panelStorage());
     this.afltSpaceNames = [];
+    this.afltSpacesLoaded = false;
     this.afltSpacePickerOpen = false;
     this.refreshAgain = false;
     cx.timer.every(REFRESH_MS, (cx) => this.refresh(cx));
@@ -162,7 +164,11 @@ export default class AfSessions extends View {
     return execAf(withAfltSpace(args, afltSpace), timeout);
   }
 
-  /** Refresh the aflt space list; clear the pick if it vanished. */
+  /**
+   * Refresh the aflt space list. After the first successful list: keep a still-valid
+   * remembered pick, else auto-select the first named space (and persist it).
+   * A vanished remembered pick falls to the first space and notifies.
+   */
   async refreshAfltSpaces() {
     let r;
     try {
@@ -170,19 +176,24 @@ export default class AfSessions extends View {
     } catch (_) {
       return;
     }
-    if (!r || r.code !== 0) return; // keep the last list; ls will report errors
+    if (!r || r.code !== 0) return; // keep the last list; do not ls without a space
     const parsed = parseAfltSpaceList(r.stdout || "");
     if (parsed.error) return;
     this.afltSpaceNames = parsed.names;
-    const { space, missing } = resolveAfltSpace(this.afltSpace, parsed.names);
-    if (missing) {
-      const gone = this.afltSpace;
-      this.setAfltSpace(space);
+    this.afltSpacesLoaded = true;
+    const prev = this.afltSpace;
+    const chosen = chooseAfltSpace(prev, parsed.names);
+    if (prev && chosen !== prev && !(parsed.names || []).includes(prev)) {
+      this.setAfltSpace(chosen);
       notify({
-        title: "af sessions",
-        body: `aflt space "${gone}" no longer exists; no space selected.`,
+        title: "aflt sessions",
+        body: chosen
+          ? `aflt space "${prev}" no longer exists; using "${chosen}".`
+          : `aflt space "${prev}" no longer exists; no spaces available.`,
         level: "warning",
       });
+    } else if (chosen !== prev) {
+      this.setAfltSpace(chosen);
     }
   }
 
@@ -215,6 +226,17 @@ export default class AfSessions extends View {
     cx.spawn(async (cx) => {
       await this.refreshAfltSpaces();
       const afltSpace = this.afltSpace;
+      // Named spaces are required: do not call `aflt ls` until a space is selected
+      // (auto-picked after the first successful space list, or still waiting/empty).
+      if (!afltSpace) {
+        this.sessions = [];
+        this.queryOk = true;
+        this.error = null;
+        this.refreshing = false;
+        cx.notify();
+        if (this.refreshAgain) this.refresh(cx);
+        return;
+      }
       try {
         const r = await this.af(["ls", "--json", "--all"], EXEC_TIMEOUT, afltSpace);
         if (afltSpace !== this.afltSpace) {
@@ -485,42 +507,51 @@ export default class AfSessions extends View {
       .child(div().flex_none().text_color(t.dim).child("▾"));
   }
 
-  /** Inline list: every named `aflt space ls` entry (no fleet-root row). */
+  /** Inline list: every named `aflt space ls` entry (no fleet-root / default row). */
   afltSpacePicker(t) {
     const opts = afltSpaceOptions(this.afltSpaceNames);
     // Keep the current pick visible even before the first space list arrives.
     if (this.afltSpace && !opts.includes(this.afltSpace)) opts.push(this.afltSpace);
+    // Match af-list: bounded height + min_h(0) scroll container + scrollbar mode "always".
     return v_flex()
       .id("af-space-picker")
       .mx(8)
       .mb(6)
       .p(4)
       .flex_none()
-      .max_h(220)
-      .overflow_y_scrollbar()
+      .h(220)
+      .min_h(0)
       .rounded(8)
       .border_1()
       .border_color(t.border)
       .bg(t.raised || t.chrome)
-      .children(
-        opts.map((name) => {
-          const current = name === this.afltSpace;
-          return h_flex()
-            .id(`af-space-opt-${name}`)
-            .h(24)
-            .px(8)
-            .gap(6)
-            .flex_none()
-            .rounded(6)
-            .items_center()
-            .text_size(11.5)
-            .when(current, (el) => el.bg(t.selected))
-            .hover((s) => s.bg(t.hover))
-            .cursor_pointer()
-            .on_click((_e, cx) => this.pickAfltSpace(name, cx))
-            .child(div().w(10).flex_none().text_color(t.accent || t.foreground).child(current ? "✓" : ""))
-            .child(div().min_w(0).flex_1().truncate().text_color(t.foreground).child(afltSpaceLabel(name)));
-        }),
+      .child(
+        v_flex()
+          .id("af-space-picker-scroll")
+          .flex_1()
+          .min_h(0)
+          .overflow_y_scrollbar()
+          .mode("always")
+          .children(
+            opts.map((name) => {
+              const current = name === this.afltSpace;
+              return h_flex()
+                .id(`af-space-opt-${name}`)
+                .h(24)
+                .px(8)
+                .gap(6)
+                .flex_none()
+                .rounded(6)
+                .items_center()
+                .text_size(11.5)
+                .when(current, (el) => el.bg(t.selected))
+                .hover((s) => s.bg(t.hover))
+                .cursor_pointer()
+                .on_click((_e, cx) => this.pickAfltSpace(name, cx))
+                .child(div().w(10).flex_none().text_color(t.accent || t.foreground).child(current ? "✓" : ""))
+                .child(div().min_w(0).flex_1().truncate().text_color(t.foreground).child(afltSpaceLabel(name)));
+            }),
+          ),
       );
   }
 
@@ -603,7 +634,7 @@ export default class AfSessions extends View {
               h_flex()
                 .gap(6)
                 .items_center()
-                .child(div().text_size(11.5).font_medium().text_color(t.dim).child("af sessions"))
+                .child(div().text_size(11.5).font_medium().text_color(t.dim).child("aflt sessions"))
                 .child(div().text_size(11).text_color(t.dim).child(String(list.length)))
                 .when(this.refreshing, (el) =>
                   el.child(
@@ -644,7 +675,13 @@ export default class AfSessions extends View {
             .px(12)
             .text_size(12)
             .text_color(t.dim)
-            .child(this.afltSpace ? `No af sessions in space ${this.afltSpace}.` : "No af sessions."),
+            .child(
+              !this.afltSpacesLoaded
+                ? "Loading spaces…"
+                : this.afltSpace
+                  ? `No aflt sessions in space ${this.afltSpace}.`
+                  : "No spaces yet — create one with: aflt space create <name>",
+            ),
         ),
       )
       .child(v_flex().id("af-list").flex_1().min_h(0).px(narrow ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows));

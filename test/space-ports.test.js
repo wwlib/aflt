@@ -52,6 +52,24 @@ describe('dashboard port allocation avoids ports in use', () => {
     assert.equal(port, 8791);
   });
 
+  it('never allocates reserved port 8792 (even when opts.used would allow it)', () => {
+    const used = new Set([8787, 8788, 8789, 8790, 8791]);
+    const port = spaceLib.allocateDashboardPort({ used, probe: false });
+    assert.equal(port, 8793);
+    assert.ok(spaceLib.RESERVED_DASHBOARD_PORTS.has(8792));
+    assert.ok(spaceLib.RESERVED_DASHBOARD_PORTS.has(8787));
+    assert.ok(spaceLib.collectRecordedPorts().has(8792));
+  });
+
+  it('skips 8792 when 8787..8791 are busy via isPortBusy', () => {
+    const busy = new Set([8788, 8789, 8790, 8791]);
+    const port = spaceLib.allocateDashboardPort({
+      isPortBusy: (p) => busy.has(p),
+      probe: true,
+    });
+    assert.equal(port, 8793);
+  });
+
   it('createSpace never hands out a listening port', () => {
     const created = spaceLib.createSpace('busy-ports', { isPortBusy: (p) => p === 8788 || p === 8798 });
     assert.equal(created.port, 8789);

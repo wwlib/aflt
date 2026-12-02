@@ -1,6 +1,6 @@
 'use strict';
 
-// af sessions Herdr panel: aflt space picker.
+// aflt sessions Herdr panel: aflt space picker.
 // The mod is an ES module for Herdr (imports "herdr" / "gpui-kit"), so these
 // tests load it through data: URLs with small stand-ins for the host modules.
 
@@ -12,6 +12,7 @@ const path = require('path');
 const modDir = path.join(__dirname, '..', 'herdr', 'mods', 'af-sessions');
 const afspaceSrc = fs.readFileSync(path.join(modDir, 'afspace.js'), 'utf8');
 const mainSrc = fs.readFileSync(path.join(modDir, 'main.js'), 'utf8');
+const modJson = JSON.parse(fs.readFileSync(path.join(modDir, 'mod.json'), 'utf8'));
 
 function dataUrl(src) {
   return `data:text/javascript;base64,${Buffer.from(src).toString('base64')}`;
@@ -132,7 +133,11 @@ function memoryStorage(initial = {}) {
   };
 }
 
-describe('af sessions afspace helpers', () => {
+describe('aflt sessions afspace helpers', () => {
+  it('mod.json title is aflt sessions', () => {
+    assert.equal(modJson.title, 'aflt sessions');
+  });
+
   it('normalizes names: default → null, invalid → null', async () => {
     const a = await importAfspace();
     assert.equal(a.normalizeAfltSpace(null), null);
@@ -170,6 +175,23 @@ describe('af sessions afspace helpers', () => {
     assert.deepEqual(a.resolveAfltSpace(null, []), { space: null, missing: false });
   });
 
+  it('chooseAfltSpace: remembered if valid, else alphabetical first (re-sorts input)', async () => {
+    const a = await importAfspace();
+    assert.equal(a.chooseAfltSpace('lab', ['scratch-composer', 'lab']), 'lab');
+    assert.equal(a.chooseAfltSpace('gone', ['scratch-composer', 'lab']), 'lab');
+    assert.equal(a.chooseAfltSpace(null, ['scratch-composer', 'lab']), 'lab');
+    // Out-of-order input must still pick alphabetical first.
+    assert.equal(a.chooseAfltSpace(null, ['zeta', 'mid', 'alpha']), 'alpha');
+    assert.equal(a.chooseAfltSpace('default', ['zeta', 'alpha']), 'alpha');
+    assert.deepEqual(a.parseAfltSpaceList(spaceListJson(['zeta', 'mid', 'alpha'])).names, [
+      'alpha',
+      'mid',
+      'zeta',
+    ]);
+    assert.equal(a.chooseAfltSpace(null, []), null);
+    assert.equal(a.chooseAfltSpace('lab', []), null);
+  });
+
   it('loads and saves through Web Storage, tolerating missing/broken storage', async () => {
     const a = await importAfspace();
     const st = memoryStorage();
@@ -188,7 +210,7 @@ describe('af sessions afspace helpers', () => {
   });
 });
 
-describe('af sessions panel: aflt space picker', () => {
+describe('aflt sessions panel: aflt space picker', () => {
   let state;
   let prevStorage;
 
@@ -198,7 +220,7 @@ describe('af sessions panel: aflt space picker', () => {
       calls: [],
       notes: [],
       spaceNames: ['lab', 'scratch-composer'],
-      sessionsBySpace: { '': ['default-one'], lab: ['lab-one', 'lab-two'] },
+      sessionsBySpace: { lab: ['lab-one', 'lab-two'], 'scratch-composer': ['scratch-one'] },
     };
     globalThis.__afHost = makeHost(state);
   });
@@ -229,44 +251,64 @@ describe('af sessions panel: aflt space picker', () => {
     assert.match(mainSrc, /this\.af\(\["resume", row\.title, "--no-open"\][^)]*row\.afltSpace\)/);
   });
 
-  it('no space selected: no --space flag, header shows "(none)"', async () => {
+  it('space picker scroll container matches af-list pattern (static + render ids)', async () => {
+    assert.match(mainSrc, /id\("af-space-picker-scroll"\)/);
+    assert.match(mainSrc, /id\("af-space-picker-scroll"\)[\s\S]*?\.overflow_y_scrollbar\(\)\s*\.mode\("always"\)/);
+    assert.match(mainSrc, /afltSpacePicker[\s\S]*?\.h\(220\)[\s\S]*?\.min_h\(0\)/);
+    assert.match(mainSrc, /child\("aflt sessions"\)/);
+    assert.doesNotMatch(mainSrc, /child\("af sessions"\)/);
     const { view, cx } = await start(memoryStorage());
-    assert.equal(view.afltSpace, null);
-    const lsCall = state.calls.find((a) => a[0] === 'ls');
-    assert.deepEqual(lsCall, ['ls', '--json', '--all']);
-    assert.deepEqual(view.afltSpaceNames, ['lab', 'scratch-composer']);
-    assert.deepEqual(view.sessions.map((s) => s.title), ['default-one']);
+    findById(view.render(cx), 'af-space-chip').click({}, cx);
     const tree = view.render(cx);
-    const chip = findById(tree, 'af-space-chip');
-    assert.ok(chip, 'header has the space chip');
-    assert.match(textOf({ __node: chip }), /\(none\)/);
+    assert.ok(findById(tree, 'af-space-picker'));
+    assert.ok(findById(tree, 'af-space-picker-scroll'));
+  });
+
+  it('auto-selects the first named space when nothing is remembered', async () => {
+    const storage = memoryStorage();
+    const { view, cx } = await start(storage);
+    assert.equal(view.afltSpace, 'lab');
+    assert.equal(storage.getItem('afltSpace'), 'lab');
+    assert.deepEqual(state.calls.find((a) => a.includes('--all')), ['--space', 'lab', 'ls', '--json', '--all']);
+    assert.deepEqual(view.sessions.map((s) => s.title).sort(), ['lab-one', 'lab-two']);
+    const chip = findById(view.render(cx), 'af-space-chip');
+    assert.ok(chip);
+    assert.match(textOf({ __node: chip }), /lab/);
+    assert.doesNotMatch(textOf(view.render(cx)), /\bdefault\b/i);
   });
 
   it('picking a space persists it, passes --space to ls, and tags rows', async () => {
     const storage = memoryStorage();
     const { view, cx, pending } = await start(storage);
-    // Open picker via the chip, then click the "lab" option.
+    // Open picker via the chip, then click the "scratch-composer" option.
     findById(view.render(cx), 'af-space-chip').click({}, cx);
     assert.equal(view.afltSpacePickerOpen, true);
     const tree = view.render(cx);
     assert.equal(findById(tree, 'af-space-opt-(default)'), null);
+    assert.equal(findById(tree, 'af-space-opt-default'), null);
     assert.ok(findById(tree, 'af-space-opt-scratch-composer'));
-    findById(tree, 'af-space-opt-lab').click({}, cx);
+    findById(tree, 'af-space-opt-scratch-composer').click({}, cx);
     await settle(pending);
-    assert.equal(view.afltSpace, 'lab');
+    assert.equal(view.afltSpace, 'scratch-composer');
     assert.equal(view.afltSpacePickerOpen, false);
-    assert.equal(storage.getItem('afltSpace'), 'lab');
+    assert.equal(storage.getItem('afltSpace'), 'scratch-composer');
     const lsCalls = state.calls.filter((a) => a.includes('--all'));
-    assert.deepEqual(lsCalls.pop(), ['--space', 'lab', 'ls', '--json', '--all']);
-    assert.deepEqual(view.sessions.map((s) => s.title).sort(), ['lab-one', 'lab-two']);
-    assert.ok(view.sessions.every((s) => s.afltSpace === 'lab'));
-    assert.match(textOf({ __node: findById(view.render(cx), 'af-space-chip') }), /lab/);
+    assert.deepEqual(lsCalls.pop(), ['--space', 'scratch-composer', 'ls', '--json', '--all']);
+    assert.deepEqual(view.sessions.map((s) => s.title), ['scratch-one']);
+    assert.ok(view.sessions.every((s) => s.afltSpace === 'scratch-composer'));
+    assert.match(textOf({ __node: findById(view.render(cx), 'af-space-chip') }), /scratch-composer/);
   });
 
   it('restores the saved space on start', async () => {
-    const { view } = await start(memoryStorage({ afltSpace: 'lab' }));
-    assert.equal(view.afltSpace, 'lab');
-    assert.deepEqual(state.calls.find((a) => a.includes('--all')), ['--space', 'lab', 'ls', '--json', '--all']);
+    const { view } = await start(memoryStorage({ afltSpace: 'scratch-composer' }));
+    assert.equal(view.afltSpace, 'scratch-composer');
+    assert.deepEqual(state.calls.find((a) => a.includes('--all')), [
+      '--space',
+      'scratch-composer',
+      'ls',
+      '--json',
+      '--all',
+    ]);
   });
 
   it('resume and adopt run in the row\'s space', async () => {
@@ -280,23 +322,42 @@ describe('af sessions panel: aflt space picker', () => {
     assert.ok(state.calls.some((a) => a.join(' ') === `--space lab adopt ${row.title}`));
   });
 
-  it('falls back to default with a toast when the saved space disappears', async () => {
+  it('falls to the first remaining space with a toast when the saved space disappears', async () => {
     state.spaceNames = ['scratch-composer'];
     const storage = memoryStorage({ afltSpace: 'lab' });
     const { view } = await start(storage);
-    assert.equal(view.afltSpace, null);
-    assert.equal(storage.getItem('afltSpace'), '');
+    assert.equal(view.afltSpace, 'scratch-composer');
+    assert.equal(storage.getItem('afltSpace'), 'scratch-composer');
     assert.equal(state.notes.length, 1);
     assert.equal(state.notes[0].level, 'warning');
+    assert.equal(state.notes[0].title, 'aflt sessions');
     assert.match(state.notes[0].body, /"lab" no longer exists/);
-    assert.deepEqual(state.calls.find((a) => a.includes('--all')), ['ls', '--json', '--all']);
-    assert.deepEqual(view.sessions.map((s) => s.title), ['default-one']);
+    assert.match(state.notes[0].body, /scratch-composer/);
+    assert.deepEqual(state.calls.find((a) => a.includes('--all')), [
+      '--space',
+      'scratch-composer',
+      'ls',
+      '--json',
+      '--all',
+    ]);
+    assert.deepEqual(view.sessions.map((s) => s.title), ['scratch-one']);
+  });
+
+  it('with zero spaces: no pick, no bare ls, empty-state create hint', async () => {
+    state.spaceNames = [];
+    const { view, cx } = await start(memoryStorage());
+    assert.equal(view.afltSpace, null);
+    assert.equal(view.afltSpacesLoaded, true);
+    assert.equal(state.calls.some((a) => a.includes('--all')), false);
+    assert.match(textOf(view.render(cx)), /No spaces yet — create one with: aflt space create <name>/);
+    assert.match(textOf({ __node: findById(view.render(cx), 'af-space-chip') }), /\(none\)/);
   });
 
   it('works without localStorage (selection lives for the session only)', async () => {
     const { view, cx, pending } = await start(undefined);
-    view.pickAfltSpace('lab', cx);
-    await settle(pending);
     assert.equal(view.afltSpace, 'lab');
+    view.pickAfltSpace('scratch-composer', cx);
+    await settle(pending);
+    assert.equal(view.afltSpace, 'scratch-composer');
   });
 });

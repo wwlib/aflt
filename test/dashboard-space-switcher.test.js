@@ -177,6 +177,46 @@ describe('dashboard space switcher', () => {
     assert.ok(!listed.spaces.some((s) => s.name == null || s.label === '(default)'));
   });
 
+  it('listSpacesForApi / firstNamed / pickViewSpaceName are alphabetical with out-of-order dirs', () => {
+    const spaceLib = require('../lib/space');
+    const spacesRoot = path.join(userHome, '.agentfleet', 'spaces');
+    for (const name of ['zeta', 'mid', 'alpha']) {
+      const dir = path.join(spacesRoot, name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'config.json'), '{}\n');
+    }
+    // otherSpace ("lab") already exists from beforeEach.
+    const dirs = spaceLib.listNamedSpaceDirs({ spacesRoot });
+    assert.deepEqual(
+      dirs.map((d) => d.name),
+      ['alpha', 'lab', 'mid', 'zeta']
+    );
+    assert.equal(spaceLib.firstNamedSpaceName({ spacesRoot }), 'alpha');
+    assert.equal(viewSpace.firstNamedSpaceName({ spacesRoot }), 'alpha');
+
+    const serveCtx = viewSpace.serveSpaceContext({ name: 'alpha', home: path.join(spacesRoot, 'alpha') });
+    const listed = viewSpace.listSpacesForApi(serveCtx, { host: '127.0.0.1', servePort: 18791 });
+    assert.deepEqual(
+      listed.spaces.map((s) => s.name),
+      ['alpha', 'lab', 'mid', 'zeta']
+    );
+    assert.equal(listed.spaces.find((s) => s.name === 'alpha').serve, true);
+    assert.ok(listed.spaces.filter((s) => s.serve).length === 1);
+
+    delete require.cache[require.resolve('../templates/dashboard/dashboard.js')];
+    const ui = require('../templates/dashboard/dashboard.js');
+    const scrambled = [
+      { name: 'zeta', label: 'zeta', serve: false },
+      { name: 'mid', label: 'mid', serve: false },
+      { name: 'alpha', label: 'alpha', serve: true },
+    ];
+    assert.equal(ui.pickViewSpaceName(scrambled, null), 'alpha');
+    assert.equal(
+      ui.pickViewSpaceName(scrambled, { preferServe: true, serveName: 'mid', preferred: null }),
+      'mid'
+    );
+  });
+
   it('listSpacesForApi includes a symlink-backed named space', () => {
     const spaceLib = require('../lib/space');
     const spacesRoot = path.join(userHome, '.agentfleet', 'spaces');

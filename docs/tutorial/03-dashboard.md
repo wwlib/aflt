@@ -17,7 +17,7 @@ aflt --space tutorial dashboard --serve
 # defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
 ```
 
-Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping ports another space records and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json`). **`aflt dashboard --serve` requires a named space** (`--space` / `AFLT_SPACE` or project `.agentfleet.json` `space`); the fleet root `~/.agentfleet` is not a serve target.
+Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json`). **`aflt dashboard --serve`** uses `--space` / `AFLT_SPACE` / project `.agentfleet.json` `space` when set; otherwise it **auto-selects the alphabetically first named space** (and prints which one). It refuses only when there are zero named spaces. Prefer passing `--space` when you care which home the scheduler binds to.
 
 Serving does **not** read the project's `.agentfleet.json` space automatically. Pass `--space <name>` or set `AFLT_SPACE`, even when you are inside that project's folder. Open the URL printed by the server.
 

@@ -191,10 +191,21 @@ describe('named spaces', () => {
     assert.equal(lj.spaces.length, 1);
     assert.equal(lj.spaces[0].name, 'lab');
 
-    // `space ls` is an alias of `space list` (the Herdr af sessions picker uses it).
+    // `space ls` is an alias of `space list` (the Herdr aflt sessions picker uses it).
     const ls = af(['space', 'ls', '--json'], { AGENTFLEET_HOME: null });
     assert.equal(ls.status, 0, ls.stderr);
     assert.deepEqual(JSON.parse(ls.stdout), lj);
+
+    // Alphabetical order even when directories are created out of order.
+    af(['space', 'create', 'zeta', '--json'], { AGENTFLEET_HOME: null });
+    af(['space', 'create', 'alpha', '--json'], { AGENTFLEET_HOME: null });
+    const ordered = af(['space', 'ls', '--json'], { AGENTFLEET_HOME: null });
+    assert.equal(ordered.status, 0, ordered.stderr);
+    assert.deepEqual(
+      JSON.parse(ordered.stdout).spaces.map((s) => s.name),
+      ['alpha', 'lab', 'zeta']
+    );
+    assert.equal(spaceLib.firstNamedSpaceName(), 'alpha');
 
     const curDefault = af(['space', 'current'], { AGENTFLEET_HOME: null });
     assert.equal(curDefault.status, 0);

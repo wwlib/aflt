@@ -14,7 +14,7 @@ function writeTree(root) {
   const layouts = path.join(root, 'herdr', 'layouts');
   fs.mkdirSync(mod, { recursive: true });
   fs.mkdirSync(layouts, { recursive: true });
-  fs.writeFileSync(path.join(mod, 'mod.json'), '{"place":"none","title":"af sessions"}\n');
+  fs.writeFileSync(path.join(mod, 'mod.json'), '{"place":"none","title":"aflt sessions"}\n');
   fs.writeFileSync(path.join(mod, 'main.js'), 'export default class X {}\n');
   fs.writeFileSync(path.join(layouts, 'af.json'), '{"id":"root"}\n');
   return {

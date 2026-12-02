@@ -4,10 +4,11 @@
 
 - Isolate a throwaway fleet with `--space` / `AFLT_SPACE`
 - Create, list, show current, safely remove a space, and rehome fleet artifacts between homes
-- Switch the Herdr af sessions panel between spaces
+- Switch the Herdr **aflt sessions** panel between spaces
 - Know per-space home, port, LaunchAgent label, memory, and notify-off default
 - Use a named space for new sessions and loops (`aflt init` always creates one)
 - Treat `~/.agentfleet` as the fleet root (`spaces/`) — not a selectable space
+- Know that read commands like `aflt ls` refuse the fleet root and list spaces instead
 
 ## Selection
 
@@ -23,7 +24,7 @@ aflt <command> …
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
 - Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
-- **No `--space` / no `AFLT_SPACE`** → fleet root (`~/.agentfleet`) for a few read-only probes when you set `AGENTFLEET_HOME` explicitly; `aflt new` / `run` / `loop init` / `loop run`, `dashboard --serve`, and `service install` **refuse** the fleet root unless `.agentfleet.json` sets `space` (creators / serve) or you select a named space
+- **No `--space` / no `AFLT_SPACE`** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard --serve`** auto-picks the alphabetically first named space when none is set (refuses only when there are zero spaces). `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands
@@ -49,7 +50,7 @@ Text:
 ```text
 created space tutorial
   path: …/.agentfleet/spaces/tutorial
-  port: 8788          # first free ≥8788 not recorded by a space and not listening now
+  port: 8788          # first free ≥8788; 8787 and 8792 are reserved and never allocated
   memoryRepo: …/.agentfleet/spaces/tutorial/memory
   service: dev.aflt.dashboard.tutorial
   notify: off
@@ -158,7 +159,7 @@ Use the printed URL and port for that named space.
 4. `aflt --space tutorial ls` / `orphans` / `loop status` as needed
 5. `aflt space remove tutorial --force` when finished
 
-In the Herdr **af sessions** panel, click the space name in the header to switch the panel to a named space (the panel lists them with `aflt space ls --json` and then passes `--space` on each command it runs; the pick survives Herdr restarts). See [04 — Herdr](04-herdr.md).
+In the Herdr **aflt sessions** panel, click the space name in the header to switch among named spaces (scrollable list from `aflt space ls --json`; remembered pick wins, else the first named space is auto-selected; never a “default” row). The panel passes `--space` on each command it runs; the pick survives Herdr restarts. See [04 — Herdr](04-herdr.md).
 
 ## Try it
 

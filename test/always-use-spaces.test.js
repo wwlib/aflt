@@ -162,12 +162,210 @@ describe('always-use-spaces policy', () => {
     assert.match(r.error, /named space/i);
   });
 
-  it('dashboard --serve refuses fleet root without a space', () => {
-    const r = af(['dashboard', '--serve', '--port', '18999', '--host', '127.0.0.1']);
+  it('dashboard --serve refuses when there are no named spaces', () => {
+    const r = af(['dashboard', '--serve', '--port', '18999', '--host', '127.0.0.1', '--json']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr + r.stdout, /refusing to serve the dashboard/i);
-    assert.match(r.stderr + r.stdout, /--space/);
+    assert.match(r.stderr + r.stdout, /no spaces yet — create one with: aflt space create <name>/);
     assert.doesNotMatch(r.stderr + r.stdout, /--no-space/);
+    const body = JSON.parse(r.stdout);
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'FLEET_SPACE_REQUIRED');
+    assert.deepEqual(body.spaces, []);
+  });
+
+  it('dashboard --serve auto-picks alphabetically first named space', async () => {
+    const net = require('net');
+    const { spawn } = require('child_process');
+    const spaceLib = require('../lib/space');
+    // Create out of alphabetical order: zeta, mid, alpha.
+    for (const name of ['zeta', 'mid', 'alpha']) {
+      fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', name), { recursive: true });
+      fs.writeFileSync(
+        path.join(home, '.agentfleet', 'spaces', name, 'config.json'),
+        JSON.stringify({ dashboard: { port: 18000 + name.charCodeAt(0) } }, null, 2) + '\n'
+      );
+    }
+    assert.equal(spaceLib.firstNamedSpaceName(), 'alpha');
+
+    const probe = net.createServer();
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const freePort = probe.address().port;
+    await new Promise((r) => probe.close(r));
+
+    const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
+    delete env.AGENTFLEET_HOME;
+    delete env.AFLT_SPACE;
+    const child = spawn(
+      process.execPath,
+      [afJs, 'dashboard', '--serve', '--host', '127.0.0.1', '--port', String(freePort), '--json'],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c) => {
+      stdout += c;
+    });
+    child.stderr.on('data', (c) => {
+      stderr += c;
+    });
+    try {
+      const serveFile = path.join(home, '.agentfleet', 'spaces', 'alpha', spaceLib.DASHBOARD_SERVE_FILE);
+      for (let i = 0; i < 200 && !fs.existsSync(serveFile); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(fs.existsSync(serveFile), `missing serve file; stderr=${stderr} stdout=${stdout}`);
+      assert.match(stderr, /no space specified; serving space "alpha" \(first alphabetically\)/);
+      // Wait for JSON listen line.
+      for (let i = 0; i < 80 && !stdout.includes('"ok"'); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      const body = JSON.parse(stdout);
+      assert.equal(body.ok, true);
+      assert.equal(body.space, 'alpha');
+      assert.equal(body.autoSelectedSpace, 'alpha');
+      assert.equal(body.port, freePort);
+      const data = JSON.parse(fs.readFileSync(serveFile, 'utf8'));
+      assert.equal(data.port, freePort);
+      assert.equal(data.pid, child.pid);
+    } finally {
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
+    }
+  });
+
+  it('dashboard --serve: explicit --space wins over alphabetical auto-pick', async () => {
+    const net = require('net');
+    const { spawn } = require('child_process');
+    const spaceLib = require('../lib/space');
+    for (const name of ['zeta', 'alpha']) {
+      fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', name), { recursive: true });
+      fs.writeFileSync(path.join(home, '.agentfleet', 'spaces', name, 'config.json'), '{}\n');
+    }
+    const probe = net.createServer();
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const freePort = probe.address().port;
+    await new Promise((r) => probe.close(r));
+
+    const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
+    delete env.AGENTFLEET_HOME;
+    delete env.AFLT_SPACE;
+    const child = spawn(
+      process.execPath,
+      [
+        afJs,
+        '--space',
+        'zeta',
+        'dashboard',
+        '--serve',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(freePort),
+        '--json',
+      ],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c) => {
+      stdout += c;
+    });
+    child.stderr.on('data', (c) => {
+      stderr += c;
+    });
+    try {
+      const serveFile = path.join(home, '.agentfleet', 'spaces', 'zeta', spaceLib.DASHBOARD_SERVE_FILE);
+      for (let i = 0; i < 200 && !fs.existsSync(serveFile); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(fs.existsSync(serveFile), `stderr=${stderr} stdout=${stdout}`);
+      assert.doesNotMatch(stderr, /no space specified; serving space/);
+      for (let i = 0; i < 80 && !stdout.includes('"ok"'); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      const body = JSON.parse(stdout);
+      assert.equal(body.space, 'zeta');
+      assert.equal(body.autoSelectedSpace, undefined);
+    } finally {
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
+    }
+  });
+
+  it('dashboard --serve: project .agentfleet.json space wins over alphabetical first', async () => {
+    const net = require('net');
+    const { spawn } = require('child_process');
+    const spaceLib = require('../lib/space');
+    for (const name of ['alpha', 'proj-space']) {
+      fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', name), { recursive: true });
+      fs.writeFileSync(path.join(home, '.agentfleet', 'spaces', name, 'config.json'), '{}\n');
+    }
+    const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-dash-proj-'));
+    fs.writeFileSync(
+      path.join(proj, '.agentfleet.json'),
+      JSON.stringify({ project: 'p', space: 'proj-space' })
+    );
+    const probe = net.createServer();
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const freePort = probe.address().port;
+    await new Promise((r) => probe.close(r));
+
+    const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
+    delete env.AGENTFLEET_HOME;
+    delete env.AFLT_SPACE;
+    const child = spawn(
+      process.execPath,
+      [afJs, 'dashboard', '--serve', '--host', '127.0.0.1', '--port', String(freePort), '--json'],
+      { env, cwd: proj, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c) => {
+      stdout += c;
+    });
+    child.stderr.on('data', (c) => {
+      stderr += c;
+    });
+    try {
+      const serveFile = path.join(
+        home,
+        '.agentfleet',
+        'spaces',
+        'proj-space',
+        spaceLib.DASHBOARD_SERVE_FILE
+      );
+      for (let i = 0; i < 200 && !fs.existsSync(serveFile); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(fs.existsSync(serveFile), `stderr=${stderr} stdout=${stdout}`);
+      assert.doesNotMatch(stderr, /no space specified; serving space/);
+      for (let i = 0; i < 80 && !stdout.includes('"ok"'); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      const body = JSON.parse(stdout);
+      assert.equal(body.space, 'proj-space');
+      assert.equal(body.autoSelectedSpace, undefined);
+    } finally {
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
+      fs.rmSync(proj, { recursive: true, force: true });
+    }
   });
 
   it('project .agentfleet.json space satisfies the fleet-root gate', () => {
@@ -187,6 +385,70 @@ describe('always-use-spaces policy', () => {
     const assess = policy.assessFleetSpaceForMutation({ cwd: proj, env: process.env });
     assert.equal(assess.ok, true, assess.message);
     fs.rmSync(proj, { recursive: true, force: true });
+  });
+
+  it('aflt ls on fleet root refuses with FLEET_SPACE_REQUIRED and lists spaces', () => {
+    fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', 'zeta'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.agentfleet', 'spaces', 'zeta', 'config.json'), '{}\n');
+    fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.agentfleet', 'spaces', 'alpha', 'config.json'), '{}\n');
+
+    const text = af(['ls']);
+    assert.notEqual(text.status, 0);
+    assert.doesNotMatch(text.stdout + text.stderr, /\(no sessions\)/);
+    assert.match(text.stderr, /a space must be specified/i);
+    assert.match(text.stderr, /^alpha$/m);
+    assert.match(text.stderr, /^zeta$/m);
+
+    const json = af(['ls', '--json']);
+    assert.notEqual(json.status, 0);
+    const body = JSON.parse(json.stdout);
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'FLEET_SPACE_REQUIRED');
+    assert.equal(body.current, null);
+    assert.deepEqual(body.spaces, ['alpha', 'zeta']);
+    assert.match(body.error, /a space must be specified/i);
+
+    const ok = af(['--space', 'alpha', 'ls', '--json']);
+    assert.equal(ok.status, 0, ok.stderr);
+    const listed = JSON.parse(ok.stdout);
+    assert.ok(Array.isArray(listed.sessions));
+  });
+
+  it('aflt ls on fleet root with no spaces suggests create', () => {
+    const r = af(['ls', '--json']);
+    assert.notEqual(r.status, 0);
+    const body = JSON.parse(r.stdout);
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'FLEET_SPACE_REQUIRED');
+    assert.deepEqual(body.spaces, []);
+    assert.match(body.error, /no spaces yet — create one with: aflt space create <name>/);
+  });
+
+  it('assessFleetSpaceForRead matches mutation hermetic exemption', () => {
+    const fleet = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-read-'));
+    try {
+      const hermetic = {
+        ...process.env,
+        AGENTFLEET_HOME: fleet,
+        AGENTFLEET_TEST_HERMETIC: '1',
+      };
+      delete hermetic.AFLT_SPACE;
+      const ok = policy.assessFleetSpaceForRead({ env: hermetic, cwd: home });
+      assert.equal(ok.ok, true);
+      assert.equal(ok.reason, 'hermetic-explicit-home');
+
+      const rootEnv = { ...process.env, HOME: home };
+      delete rootEnv.AGENTFLEET_HOME;
+      delete rootEnv.AFLT_SPACE;
+      util.resetSpaceSelection();
+      const refused = policy.assessFleetSpaceForRead({ env: rootEnv, cwd: home });
+      assert.equal(refused.ok, false);
+      assert.equal(refused.code, 'FLEET_SPACE_REQUIRED');
+      assert.equal(refused.current, null);
+    } finally {
+      fs.rmSync(fleet, { recursive: true, force: true });
+    }
   });
 });
 
