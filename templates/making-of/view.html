@@ -17,7 +17,7 @@ input[type=search]{min-width:280px}.btn{background:var(--panel2);color:var(--tex
 .note{color:var(--dim);font-size:12px;margin-top:8px}.pill{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:11px;color:var(--dim);margin-right:4px}
 .pill.tool{color:var(--warn)}.pill.ph{color:var(--acc)}.pill.bad{color:var(--bad)}.pill.good{color:var(--good)}.pill.est{color:var(--warn);border-color:var(--warn)}
 .timeline{display:flex;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin-top:6px}
-.seg{display:flex;align-items:center;justify-content:center;font-size:11px;cursor:pointer;color:#0f1115;font-weight:600;overflow:hidden;white-space:nowrap;border-right:1px solid rgba(0,0,0,.35)}
+.seg{display:flex;align-items:center;justify-content:center;font-size:11px;cursor:pointer;color:#0f1115;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;min-width:0;border-right:1px solid rgba(0,0,0,.35)}
 .seg:hover,.seg.on{filter:brightness(1.25);outline:2px solid #fff;outline-offset:-2px}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:500}tr.click{cursor:pointer}tr.click:hover{background:var(--panel)}
 td.l,th.l{text-align:left}.mono{font-family:var(--mono);font-size:12px}
@@ -99,11 +99,15 @@ const commitLink=s=>{const c=commitBy.get(s);return c?`<a class="mono" href="#co
 const callLink=i=>`<a class="mono" href="#call-${i}" onclick="openCall(${i})">#${i}</a>`;
 
 function init(){
-  document.title=`Making of · ${D.run.displayName||D.run.loop}`;
+  document.title=`Making of · ${D.run.displayName||D.run.loop||D.run.sessionId||'session'}`;
   toolMap=new Map();D.calls.forEach(c=>c.toolCalls.forEach(t=>toolMap.set(t.id,{t,c})));
   hay=D.calls.map(c=>[...c.input.map(i=>i.text||''),c.output.text,c.output.reasoning,...c.toolCalls.map(t=>t.name+' '+JSON.stringify(t.args)+' '+(t.result||'')+' '+(t.detail||''))].join('\n').toLowerCase());
   if(D.links&&D.links.back)$('#backLink').innerHTML=`<a href="${esc(D.links.back)}">${esc(D.links.backLabel||'← back')}</a>`;
   renderHead();renderPhases();renderFilters();
+  if(D.run&&D.run.scope==='session'){
+    const h2=[...document.querySelectorAll('h2')].find(el=>/phase timeline/i.test(el.textContent||''));
+    if(h2)h2.innerHTML='This session <span class="small">(not a loop — one session; the bar and table describe this session only)</span>';
+  }
   if(params.get('phase')){const p=D.phases.find(p=>p.phase===params.get('phase'));if(p)$('#phSel').value=p.runDir}
   if(params.get('q'))$('#q').value=params.get('q');
   renderCalls();renderCommits();renderArtifacts();
@@ -115,7 +119,9 @@ function init(){
 function openCall(i){const el=document.getElementById('call-'+i);if(!el){$('#phSel').value='';$('#q').value='';$('#toolSel').value='';$('#onlyText').checked=false;$('#onlyProduced').checked=false;renderCalls();}const d=document.getElementById('call-'+i);if(d){d.open=true;fillBody(d);d.scrollIntoView()}}
 function renderHead(){
   const T=D.totals,r=D.run,cop=D.pricing.basis==='recorded';
-  $('#runMeta').innerHTML=`${esc(r.engine)} · <b>${esc(r.model)}</b> · loop ${esc(r.loop)} · status <span class="pill ${r.status==='failed'?'bad':r.status==='completed'?'good':''}">${esc(r.status)}</span> · ${esc(r.cwd||'')}`;
+  const runKind=r.scope==='session'?`session ${esc(r.sessionId||r.displayName||'')}`:`loop ${esc(r.loop)}`;
+  const stGood=r.status==='completed'||r.status==='passed'||r.status==='idle';
+  $('#runMeta').innerHTML=`${esc(r.engine)} · <b>${esc(r.model)}</b> · ${runKind} · status <span class="pill ${r.status==='failed'?'bad':stGood?'good':''}">${esc(r.status)}</span> · ${esc(r.cwd||'')}`;
   const c=(kk,v,s)=>`<div class="card"><div class="k">${kk}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
   const A=T.aflt||{};
   let h=c(cop?'AI calls (model requests)':'AI calls / steps',fmt(T.calls),cop?`${fmt(T.billedPrompts)} billed prompts`:'1 step = 1 assistant message when only a transcript was recorded')
@@ -125,7 +131,7 @@ function renderHead(){
    +c('Output tokens',k(T.tokensOut),`${k(T.reasoning)} reasoning`)
    +c('AI credits',cr(T.credits),`recorded on ${T.callsWithCost}/${T.calls} calls`)
    +c('Cost',usd(T.usd),`credits × $${D.pricing.usdPerCredit}`);}
-  else h+=c('Input tokens (per phase)',k(A.totalInput),`aflt usage summary · ${esc(A.accuracy||'')}`)+c('Output tokens (per phase)',k(A.outputTokens))+c('Cost','n/a','not recorded; not estimated');
+  else h+=c(r.scope==='session'?'Input tokens':'Input tokens (per phase)',k(A.totalInput),`aflt usage summary · ${esc(A.accuracy||'')}`)+c(r.scope==='session'?'Output tokens':'Output tokens (per phase)',k(A.outputTokens))+c('Cost','n/a','not recorded; not estimated');
   $('#cards').innerHTML=h;
   let p=esc(D.pricing.text);
   const O=T.afltOnDisk;
@@ -141,15 +147,15 @@ function phaseRow(p,i){
 }
 function renderPhases(){
   const cop=D.pricing.basis==='recorded';
-  const w=p=>cop?(p.totals.credits||0):p.totals.calls;const tot=D.phases.reduce((a,p)=>a+w(p),0)||1;
-  $('#timeline').innerHTML=D.phases.map((p,i)=>`<div class="seg" data-ph="${esc(p.runDir)}" style="flex:${Math.max(w(p)/tot,0.02)};background:${COLORS[i%COLORS.length]}" title="${esc(p.phase)}: ${p.totals.calls} calls${cop?', '+cr(p.totals.credits)+' credits':''}">${esc(p.phase)}</div>`).join('');
+  const w=p=>cop?(p.totals.credits||0):p.totals.calls;const tot=D.phases.reduce((a,p)=>a+w(p),0);
+  $('#timeline').innerHTML=D.phases.map((p,i)=>`<div class="seg" data-ph="${esc(p.runDir)}" style="flex:${tot>0?Math.max(w(p)/tot,0.02):1};background:${COLORS[i%COLORS.length]}" title="${esc(p.phase)}: ${p.totals.calls} calls${cop?', '+cr(p.totals.credits)+' credits':''}">${esc(p.phase)}</div>`).join('');
   document.querySelectorAll('.seg').forEach(s=>s.onclick=()=>{$('#phSel').value=$('#phSel').value===s.dataset.ph?'':s.dataset.ph;renderCalls()});
   const T=D.totals,A=T.aflt||{};
-  $('#phaseTbl').innerHTML=`<thead><tr><th>Phase</th><th>Started</th><th>Recording</th><th>Calls</th><th>Tools</th><th>In tok</th><th>Out tok</th><th>Credits</th><th>$</th><th>Wall</th><th>Commits</th><th>Files</th></tr></thead><tbody>${D.phases.map(phaseRow).join('')}<tr><td><b>Whole run</b></td><td></td><td></td><td><b>${fmt(T.calls)}</b></td><td><b>${fmt(T.toolCalls)}</b></td><td><b>${k(T.tokensIn||A.totalInput)}</b></td><td><b>${k(T.tokensOut||A.outputTokens)}</b></td><td><b>${cr(T.credits)}</b></td><td><b>${usd(T.usd)}</b></td><td><b>${dur(T.durationMs)}</b></td><td><b>${(D.commits||[]).length}</b></td><td></td></tr></tbody>`;
+  $('#phaseTbl').innerHTML=`<thead><tr><th>${(D.run&&D.run.scope==='session')?'Session':'Phase'}</th><th>Started</th><th>Recording</th><th>Calls</th><th>Tools</th><th>In tok</th><th>Out tok</th><th>Credits</th><th>$</th><th>Wall</th><th>Commits</th><th>Files</th></tr></thead><tbody>${D.phases.map(phaseRow).join('')}<tr><td><b>Whole run</b></td><td></td><td></td><td><b>${fmt(T.calls)}</b></td><td><b>${fmt(T.toolCalls)}</b></td><td><b>${k(T.tokensIn||A.totalInput)}</b></td><td><b>${k(T.tokensOut||A.outputTokens)}</b></td><td><b>${cr(T.credits)}</b></td><td><b>${usd(T.usd)}</b></td><td><b>${dur(T.durationMs)}</b></td><td><b>${(D.commits||[]).length}</b></td><td></td></tr></tbody>`;
   document.querySelectorAll('#phaseTbl tr.click').forEach(r=>r.onclick=e=>{if(e.target.tagName==='A')return;$('#phSel').value=r.dataset.ph;renderCalls();$('#calls').scrollIntoView()});
 }
 function renderFilters(){
-  $('#phSel').innerHTML='<option value="">All phases</option>'+D.phases.filter(p=>p.totals.calls).map(p=>`<option value="${esc(p.runDir)}">${esc(p.phase)}</option>`).join('');
+  $('#phSel').innerHTML='<option value="">'+(D.run&&D.run.scope==='session'?'This session':'All phases')+'</option>'+D.phases.map(p=>`<option value="${esc(p.runDir)}">${esc(p.phase)}</option>`).join('');
   const tools=[...new Set(D.calls.flatMap(c=>c.toolCalls.map(t=>t.name)))].sort();
   $('#toolSel').innerHTML='<option value="">Any tool</option>'+tools.map(t=>`<option>${esc(t)}</option>`).join('');
 }

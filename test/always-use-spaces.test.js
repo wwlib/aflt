@@ -10,6 +10,7 @@ const { spawnSync } = require('child_process');
 const afJs = path.join(__dirname, '..', 'bin', 'af.js');
 const policy = require('../lib/fleet-home-policy');
 const util = require('../lib/util');
+const service = require('../lib/service');
 
 describe('always-use-spaces policy', () => {
   let home;
@@ -23,7 +24,6 @@ describe('always-use-spaces policy', () => {
     delete process.env.AGENTFLEET_HOME;
     delete process.env.AFLT_SPACE;
     util.resetSpaceSelection();
-    policy.resetAllowNoSpace();
   });
 
   afterEach(() => {
@@ -32,20 +32,20 @@ describe('always-use-spaces policy', () => {
       else process.env[k] = v;
     }
     util.resetSpaceSelection();
-    policy.resetAllowNoSpace();
     fs.rmSync(home, { recursive: true, force: true });
   });
 
   function af(args, extra = {}) {
     const env = { ...process.env, ...extra };
-  return spawnSync(process.execPath, [afJs, ...args], { env, encoding: 'utf8', cwd: home });
+    return spawnSync(process.execPath, [afJs, ...args], { env, encoding: 'utf8', cwd: home });
   }
 
-  it('refuses aflt new on default home without a space', () => {
+  it('refuses aflt new on fleet root without a space', () => {
     const r = af(['new', 'blocked', '--dry-run', '--cwd', home]);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr + r.stdout, /refusing to create fleet state/i);
     assert.match(r.stderr + r.stdout, /--space/);
+    assert.doesNotMatch(r.stderr + r.stdout, /--no-space/);
   });
 
   it('allows aflt new with --space', () => {
@@ -55,9 +55,21 @@ describe('always-use-spaces policy', () => {
     assert.equal(r.status, 0, r.stderr);
   });
 
-  it('allows aflt new with --no-space escape hatch', () => {
+  it('rejects global --no-space as an unknown flag', () => {
     const r = af(['--no-space', 'new', 'legacy', '--dry-run', '--cwd', home]);
-    assert.equal(r.status, 0, r.stderr);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr + r.stdout, /unknown flag: --no-space/i);
+  });
+
+  it('rejects aflt init --no-space', () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-init-ns-'));
+    try {
+      const r = af(['init', 'plain', '--dir', path.join(work, 'plain'), '--yes', '--json', '--no-space']);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr + r.stdout, /unknown flag: --no-space/i);
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
   });
 
   it('allows aflt run when AGENTFLEET_HOME is an explicit temp dir', () => {
@@ -73,7 +85,7 @@ describe('always-use-spaces policy', () => {
     }
   });
 
-  it('init creates a space by default; --no-space skips space creation', () => {
+  it('init always creates a named space', () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-work-'));
     try {
       const created = af(['init', 'spaced', '--dir', path.join(work, 'spaced'), '--yes', '--json']);
@@ -81,26 +93,84 @@ describe('always-use-spaces policy', () => {
       const out = JSON.parse(created.stdout);
       assert.ok(out.space && out.space.name === 'spaced');
       assert.ok(fs.existsSync(path.join(home, '.agentfleet', 'spaces', 'spaced', 'config.json')));
-
-      const plain = af([
-        'init',
-        'plain',
-        '--dir',
-        path.join(work, 'plain'),
-        '--yes',
-        '--json',
-        '--no-space',
-      ]);
-      assert.equal(plain.status, 0, plain.stderr);
-      const po = JSON.parse(plain.stdout);
-      assert.equal(po.space, null);
-      assert.ok(!fs.existsSync(path.join(home, '.agentfleet', 'spaces', 'plain', 'config.json')));
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
   });
 
-  it('project .agentfleet.json space satisfies the default-home gate', () => {
+  it('doctor reports (none) when no named space is selected', () => {
+    const r = af(['doctor', '--json']);
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    const spaceCheck = (j.checks || []).find((c) => c.name === 'space');
+    assert.ok(spaceCheck);
+    assert.equal(spaceCheck.ok, true);
+    assert.equal(spaceCheck.detail, '(none)');
+    assert.doesNotMatch(JSON.stringify(spaceCheck), /\(default\)/);
+  });
+
+  it('space list / current have no (default) row', () => {
+    const empty = af(['space', 'list', '--json']);
+    assert.equal(empty.status, 0, empty.stderr);
+    const ej = JSON.parse(empty.stdout);
+    assert.equal(ej.current, null);
+    assert.equal(ej.default, undefined);
+    assert.deepEqual(ej.spaces, []);
+    const emptyText = af(['space', 'list']);
+    assert.doesNotMatch(emptyText.stdout, /\(default\)/);
+    assert.match(emptyText.stdout, /current: \(none\)/);
+
+    fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', 'lab'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.agentfleet', 'spaces', 'lab', 'config.json'), '{}\n');
+    const listed = af(['space', 'list', '--json']);
+    assert.equal(listed.status, 0, listed.stderr);
+    const lj = JSON.parse(listed.stdout);
+    assert.equal(lj.current, null);
+    assert.equal(lj.default, undefined);
+    assert.equal(lj.spaces.length, 1);
+    assert.equal(lj.spaces[0].name, 'lab');
+    assert.doesNotMatch(JSON.stringify(lj), /\(default\)/);
+
+    const cur = af(['space', 'current', '--json']);
+    assert.equal(cur.status, 0, cur.stderr);
+    const cj = JSON.parse(cur.stdout);
+    assert.equal(cj.space, null);
+    assert.equal(cj.label, null);
+    assert.equal(cj.default, undefined);
+  });
+
+  it('service install without a named space refuses (launchctl stubbed)', () => {
+    const fake = {
+      load() {
+        return { status: 0, stdout: '', stderr: '' };
+      },
+      unload() {
+        return { status: 0, stdout: '', stderr: '' };
+      },
+      list() {
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    };
+    const r = service.install({
+      platform: 'darwin',
+      print: true,
+      env: { ...process.env, HOME: home },
+      launchctl: fake,
+    });
+    assert.equal(r.ok, false);
+    assert.equal(r.supported, true);
+    assert.match(r.error, /named space/i);
+  });
+
+  it('dashboard --serve refuses fleet root without a space', () => {
+    const r = af(['dashboard', '--serve', '--port', '18999', '--host', '127.0.0.1']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr + r.stdout, /refusing to serve the dashboard/i);
+    assert.match(r.stderr + r.stdout, /--space/);
+    assert.doesNotMatch(r.stderr + r.stdout, /--no-space/);
+  });
+
+  it('project .agentfleet.json space satisfies the fleet-root gate', () => {
     const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-proj-'));
     const space = 'proj-space';
     fs.mkdirSync(path.join(home, '.agentfleet', 'spaces', space), { recursive: true });

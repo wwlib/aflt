@@ -120,4 +120,4 @@ aflt --space tutorial run "tutorial-dry" --engine cursor \
 aflt --space tutorial ls --json
 ```
 
-Confirm `"dryRun": true` and that you never pointed these commands at your default space.
+Confirm `"dryRun": true` and that you used `--space tutorial` (not the unnamed fleet root).

@@ -38,7 +38,11 @@ const doctorLib = require('../lib/doctor');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
 const spaceRehome = require('../lib/space-rehome');
+const spaceRetire = require('../lib/space-retire');
 const evalMeasure = require('../scripts/eval/measure');
+
+/** Snapshot of process.env before --space / AFLT_SPACE rewrites AGENTFLEET_HOME. */
+let ORIGINAL_PROCESS_ENV = null;
 const {
   parseArgs,
   resolveCwd,
@@ -91,16 +95,15 @@ Usage:
   aflt new "<title>" [--cwd DIR] [--prompt "..."] [--model X] [--engine cursor|copilot|opencode]
                             [--project NAME] [--force] [--messaging|--no-messaging]
                             [--tag T]... [--dry-run]
-                            Refuses the default home unless --space, AFLT_SPACE,
-                            a project .agentfleet.json space, or --no-space.
-  aflt init <name> [--dir PATH] [--space NAME | --no-space] [--engine cursor|copilot|opencode]
+                            Refuses the fleet root (~/.agentfleet) unless --space,
+                            AFLT_SPACE, or a project .agentfleet.json space.
+  aflt init <name> [--dir PATH] [--space NAME] [--engine cursor|copilot|opencode]
                             [--goal TEXT] [--stack TEXT] [--checks TEXT] [--guidance FILE]
                             [--budget-credits N] [--budget-hours N] [--yes] [--existing]
                             [--isolated] [--force] [--json]
                             Start a looped project: folder (default ./<name>),
-                            git init, a dedicated space by default (or --space;
-                            --no-space keeps the current/default home), and
-                            starter SPEC.md / AGENTS.md / .agentfleet.json from a
+                            git init, a dedicated named space (or --space NAME),
+                            and starter SPEC.md / AGENTS.md / .agentfleet.json from a
                             few plain questions (TTY) or flags (--yes). Existing
                             docs are kept unless --force. Refuses a folder with
                             files other than the seed docs unless --existing
@@ -143,14 +146,16 @@ Usage:
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
   aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
-                            Live local activity dashboard (read-only by default). Bind
-                            127.0.0.1:8787. History tree + Gantt by default; Graph toggle
-                            for the star view. Blocks until SIGINT/SIGTERM. Separate from
-                            aflt memory dashboard (memory-repo DASHBOARD.md).
-                            --capture-completions: save registered Copilot Task Complete
-                            events as project status notes in the configured memory repo.
-                            Backfills existing events; no commits or Doc Bot launch.
-                            Loops tab: "Making of" opens /making-of/<loop>.
+                            Live local activity dashboard (read-only by default). Requires
+                            a named space (--space / AFLT_SPACE / project space) or a
+                            non-root AGENTFLEET_HOME. Bind 127.0.0.1:8787. History tree +
+                            Gantt by default; Graph toggle for the star view. Blocks until
+                            SIGINT/SIGTERM. Separate from aflt memory dashboard
+                            (memory-repo DASHBOARD.md). --capture-completions: save
+                            registered Copilot Task Complete events as project status
+                            notes in the configured memory repo. Backfills existing
+                            events; no commits or Doc Bot launch. Loops tab: "Making of"
+                            opens /making-of/<loop>.
   aflt making-of <loop> [--out file.html] [--data file.json] [--serve [--port 8797]]
                             [--build-url URL] [--build-label TEXT] [--seed PATH[,PATH]]
                             [--repo DIR] [--no-diffs] [--with-files] [--json]
@@ -535,21 +540,44 @@ Usage:
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
-                            Default label/plist: dev.aflt.dashboard; named space
-                            uses dev.aflt.dashboard.<space>. --print shows the
-                            plist without writing. Unsupported on non-macOS.
+                            install requires a named space (--space / AFLT_SPACE);
+                            label/plist: dev.aflt.dashboard.<space>. --print shows
+                            the plist without writing. Unsupported on non-macOS.
                             Default --port comes from the space config when set.
+                            status/uninstall still work on a legacy unlabeled
+                            plist for cleanup.
   aflt space list|ls [--json]
-                            List named spaces under ~/.agentfleet/spaces/ plus
-                            the default (no-space) home; marks current.
+                            List named spaces under ~/.agentfleet/spaces/; marks
+                            current (null when none selected).
   aflt space create <name> [--json]
                             Create ~/.agentfleet/spaces/<name> with a space-local
                             config.json (unique dashboard port, notify off,
                             isolated memoryRepo, LaunchAgent label).
   aflt space current [--json]
-                            Print the current space name, or (default).
+                            Print the current named space, or null when none.
   aflt space remove <name> [--force] [--json]
                             Remove a named space directory. Refuses non-empty
+                            without --force. Never removes the fleet root.
+                            Does not check for sessions, a live dashboard, or
+                            the LaunchAgent; deletes the whole dir including
+                            the default memory git repo (<space>/memory).
+  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
+                            Zip a named space (read-only w.r.t. space/engine
+                            data). Engine chats included by default; excludes
+                            mcp-oauth-config/session-token-keys; redacts
+                            config.json notify.key. Default out: ~/aflt-archives.
+                            See docs/how-to/retire-a-space.md.
+  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]
+                            Checked delete of a named space (dry-run default).
+                            Refuses env overrides, a stray per-space LaunchAgent
+                            / per-space dashboard (shared switcher dashboard is
+                            not a blocker), active loops, busy sessions, stale
+                            archive. Unpushed in-space memory is waived when a
+                            valid --archive zip is supplied (zip includes the
+                            memory tree); --no-archive still refuses. Prefers
+                            --archive from space archive; with --apply purges
+                            sessions then remove --force. Never stops processes
+                            itself.
   aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME
                             [--dry-run] [--json] [--project NAME | --cwd PATH | --loop NAME]
                             Copy matching sessions, runs/, loops/, and message
@@ -560,7 +588,6 @@ Usage:
                             session id collisions. Does not move project dirs.
   aflt space rehome --undo MANIFEST [--dry-run] [--json]
                             Restore a prior rehome from its manifest + backup.
-                            without --force. Never removes the default home.
   aflt eval measure [--json] [--out DIR]
                             Hermetic self-measurement: suite summary (pass/fail/
                             skip, per-file duration, flake rerun), best-effort
@@ -604,20 +631,21 @@ Global flags:
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
                             AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
                             Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
-                            aflt new, aflt run, aflt loop init, and aflt loop run
-                            unless the project records a space in .agentfleet.json
-                            or you pass --no-space (legacy default home).
-  --no-space              Allow session/loop creators to use the default home
-                            (~/.agentfleet). aflt init skips creating a space.
+                            aflt new, aflt run, aflt loop init, aflt loop run,
+                            dashboard --serve, and service install unless the
+                            project records a space in .agentfleet.json (creators
+                            / serve) or AGENTFLEET_HOME points at a non-root home.
 
 Environment:
-  AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet, or
-                            ~/.agentfleet/spaces/<name> when a space is selected
-                            and this is unset). Explicit non-default paths (tests,
-                            hermetic homes) are allowed without --space.
-                            Explicit value always wins for the directory.
+  AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
+                            holds spaces/, or ~/.agentfleet/spaces/<name> when a
+                            space is selected and this is unset). Explicit
+                            non-default paths (tests, hermetic homes) are allowed
+                            without --space. Explicit value always wins for the
+                            directory.
   AFLT_SPACE              Named space (overridden by --space). Select a fleet
-                            before aflt new / run / loop init / loop run.
+                            before aflt new / run / loop init / loop run /
+                            dashboard --serve / service install.
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -670,11 +698,13 @@ const LOOP_USAGE =
   'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | start <file> | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
 
 const SPACE_USAGE =
-  'usage: aflt space list|ls|create|current|remove|rehome [--json]\n' +
+  'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
   '  aflt space list|ls [--json]\n' +
   '  aflt space create <name> [--json]\n' +
   '  aflt space current [--json]\n' +
   '  aflt space remove <name> [--force] [--json]\n' +
+  '  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]\n' +
+  '  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]\n' +
   '  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
@@ -695,7 +725,7 @@ function hasHelpFlag(argv) {
   return (argv || []).some((a) => a === '-h' || a === '--help');
 }
 
-/** Apply project space when allowed, then refuse the default home for session creators. */
+/** Apply project space when allowed, then refuse the fleet root for session creators. */
 function enforceFleetSpaceForCreate(cwd, { json } = {}) {
   const loopInit = require('../lib/loop-init');
   try {
@@ -777,11 +807,15 @@ function cmdVersion(rest) {
 }
 
 async function main() {
+  // Capture before applySpaceSelection mutates AGENTFLEET_HOME / AFLT_SPACE.
+  ORIGINAL_PROCESS_ENV = Object.freeze({ ...process.env });
   const rawArgv = process.argv.slice(2);
-  fleetPolicy.resetAllowNoSpace();
-  const noSpaceStripped = fleetPolicy.stripNoSpaceFlag(rawArgv);
-  fleetPolicy.setAllowNoSpace(noSpaceStripped.noSpace);
-  const stripped = stripSpaceFlag(noSpaceStripped.argv);
+  try {
+    fleetPolicy.rejectNoSpaceFlag(rawArgv);
+  } catch (err) {
+    fail(err.message || String(err));
+  }
+  const stripped = stripSpaceFlag(rawArgv);
   if (stripped.sawSpace) {
     try {
       const applied = applySpaceSelection({
@@ -993,7 +1027,7 @@ async function main() {
       cmdService(rest);
       break;
     case 'space':
-      cmdSpace(rest);
+      await cmdSpace(rest);
       break;
     case 'eval':
       await cmdEval(rest);
@@ -1014,11 +1048,10 @@ async function cmdInit(argv) {
   const asJson = recoverBoolFlag(flags, 'json', positional);
   const yes = recoverBoolFlag(flags, 'yes', positional) || recoverBoolFlag(flags, 'y', positional);
   const force = recoverBoolFlag(flags, 'force', positional);
-  const noSpace = recoverBoolFlag(flags, 'no-space', positional) || fleetPolicy.allowNoSpaceActive();
   const existing = recoverBoolFlag(flags, 'existing', positional);
   const isolated = recoverBoolFlag(flags, 'isolated', positional);
   const usage =
-    'usage: aflt init <name> [--dir PATH] [--space NAME | --no-space] [--engine cursor|copilot|opencode]\n' +
+    'usage: aflt init <name> [--dir PATH] [--space NAME] [--engine cursor|copilot|opencode]\n' +
     '                 [--goal TEXT] [--stack TEXT] [--checks TEXT] [--guidance FILE]\n' +
     '                 [--budget-credits N] [--budget-hours N]\n' +
     '                 [--yes] [--existing] [--isolated] [--force] [--json]';
@@ -1055,7 +1088,7 @@ async function cmdInit(argv) {
     result = projectInit.initProject({
       name,
       dir,
-      space: noSpace ? false : currentSpaceName() || null,
+      space: currentSpaceName() || null,
       engine: engineName,
       guidance: typeof flags.guidance === 'string' ? flags.guidance : null,
       ...answers,
@@ -1077,7 +1110,7 @@ async function cmdInit(argv) {
   if (result.space) {
     out.push(`  space: ${result.space.name}${result.space.created ? ` (created, dashboard port ${result.space.port})` : ' (existing)'}`);
   } else {
-    out.push('  space: (current)');
+    out.push('  space: (none)');
   }
   for (const f of result.files) {
     out.push(`  ${f.action.padEnd(11)} ${path.relative(result.dir, f.path) || f.path}`);
@@ -2059,6 +2092,7 @@ async function cmdDashboard(argv) {
   }
 
   if (snapshot) {
+    // Read-only snapshot: no named-space gate (same as other read-only commands).
     let state;
     try {
       state = dashboard.collectState();
@@ -2077,6 +2111,15 @@ async function cmdDashboard(argv) {
       process.stdout.write(outPath + '\n');
     }
     return;
+  }
+
+  try {
+    fleetPolicy.assertFleetSpaceForMutation({ cwd: process.cwd(), kind: 'serve' });
+  } catch (err) {
+    fail(
+      (err && err.message) || String(err),
+      { json: asJson }
+    );
   }
 
   let host = dashboard.DEFAULT_HOST;
@@ -4543,17 +4586,23 @@ async function executeHeadlessRun(session, opts = {}) {
     /* ignore turn capture errors */
   }
 
-  // Loop workers (spawned from a script phase): keep their AI calls for making-of.
-  if (session.loopWorker && session.loopWorker.loop) {
+  // Making-of: archive the engine record and write calls.jsonl for every
+  // headless run (regular sessions, loop workers, and non-loop sessions).
+  // Loop *phases* already call recordPhase in lib/loop.js; this path is
+  // `aflt run` / spawn, which previously skipped anything that was not a
+  // loop worker — so History had no calls.jsonl for a normal session.
+  try {
     require('../lib/making-of').recordPhase({
       sessionId: session.id,
       chatId: session.chatId || null,
       engine: engineName,
       stdout: result.stdout || '',
       runStartedAt,
-      phase: session.loopWorker.phase || null,
+      phase: (session.loopWorker && session.loopWorker.phase) || null,
       env: process.env,
     });
+  } catch (_) {
+    /* ignore making-of archive errors */
   }
 
   // Present extracted text to callers (preserve aflt --json / log semantics).
@@ -8054,7 +8103,7 @@ async function cmdDoctor(argv) {
   add('aflt', true, PKG_VERSION);
   add('node', true, process.version);
   const spaceName = currentSpaceName();
-  add('space', true, spaceName || '(default)');
+  add('space', true, spaceName || '(none)');
   add('agentfleet_home', true, fleetDir());
   add('registry', true, fs.existsSync(registryPath()) ? registryPath() : `${registryPath()} (will create on first write)`);
   try {
@@ -8683,7 +8732,31 @@ async function cmdLoop(argv) {
   fail(`unknown loop subcommand: ${sub}\n${usage}`);
 }
 
-function cmdSpace(argv) {
+async function confirmRetireApply(spaceName, { yes, asJson }) {
+  if (yes) return true;
+  if (asJson || !process.stdin.isTTY || !process.stdout.isTTY) {
+    fail(
+      'aflt space retire --apply requires --yes when not on a TTY (or pass --json with --yes)',
+      { json: asJson }
+    );
+  }
+  const readline = require('readline/promises');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const expect = String(spaceName);
+    const answer = String(
+      await rl.question(`Type the space name (${expect}) to permanently retire it: `)
+    ).trim();
+    if (answer !== expect) {
+      fail('confirmation did not match; aborted');
+    }
+    return true;
+  } finally {
+    rl.close();
+  }
+}
+
+async function cmdSpace(argv) {
   const { args, flags } = parseArgs(argv || []);
   const sub = args[0];
   const asJson = Boolean(flags.json);
@@ -8698,11 +8771,11 @@ function cmdSpace(argv) {
       emitJson(result);
       return;
     }
-    const cur = result.current ? result.current : '(default)';
+    const cur = result.current ? result.current : '(none)';
     process.stdout.write(`current: ${cur}\n`);
-    process.stdout.write(
-      `${result.default.current ? '* ' : '  '}(default)  ${result.default.path}  port=${result.default.port}  label=${result.default.serviceLabel}\n`
-    );
+    if (!result.spaces.length) {
+      process.stdout.write('(no named spaces)\n');
+    }
     for (const s of result.spaces) {
       process.stdout.write(
         `${s.current ? '* ' : '  '}${s.name}  ${s.path}  port=${s.port != null ? s.port : '-'}  label=${s.serviceLabel}\n`
@@ -8717,7 +8790,7 @@ function cmdSpace(argv) {
       emitJson(info);
       return;
     }
-    process.stdout.write(info.space ? `${info.space}\n` : '(default)\n');
+    process.stdout.write(info.space ? `${info.space}\n` : '(none)\n');
     return;
   }
 
@@ -8865,6 +8938,106 @@ function cmdSpace(argv) {
     }
   }
 
+  if (sub === 'archive') {
+    const name = args[1];
+    if (!name) {
+      fail(
+        'usage: aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]',
+        { json: asJson }
+      );
+    }
+    const noEngine = Boolean(flags['no-engine'] || flags.noEngine);
+    const includeEngine = Boolean(flags['include-engine'] || flags.includeEngine);
+    const out =
+      flags.out != null && flags.out !== true
+        ? String(flags.out)
+        : null;
+    const result = spaceRetire.archiveSpace(name, {
+      out,
+      noEngine,
+      includeEngine: includeEngine || !noEngine,
+      env: process.env,
+    });
+    if (!result.ok) {
+      if (asJson) {
+        emitJson(result);
+        process.exitCode = 1;
+        return;
+      }
+      fail(result.error || 'space archive failed', { json: asJson });
+    }
+    if (asJson) {
+      emitJson(result);
+      return;
+    }
+    process.stdout.write(`${result.zip}\n`);
+    process.stdout.write(`sha256 ${result.sha256}\n`);
+    return;
+  }
+
+  if (sub === 'retire') {
+    const name = args[1];
+    if (!name) {
+      fail(
+        'usage: aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]',
+        { json: asJson }
+      );
+    }
+    const apply = Boolean(flags.apply);
+    const yes = Boolean(flags.yes || flags.y);
+    const noArchive = Boolean(flags['no-archive'] || flags.noArchive);
+    const archive =
+      flags.archive != null && flags.archive !== true ? String(flags.archive) : null;
+    if (noArchive && archive) {
+      fail('--archive cannot be combined with --no-archive', { json: asJson });
+    }
+    if (apply) {
+      await confirmRetireApply(name, { yes, asJson });
+    }
+    const result = spaceRetire.retireSpace(name, {
+      apply,
+      noArchive,
+      archive,
+      env: process.env,
+      originalEnv: ORIGINAL_PROCESS_ENV || { ...process.env },
+    });
+    if (asJson) {
+      emitJson(result);
+      if (!result.ok) process.exitCode = 1;
+      return;
+    }
+    if (!result.ok) {
+      process.stderr.write(`aflt space retire: blocked (${(result.blockers || []).length} blocker(s))\n`);
+      for (const b of result.blockers || []) {
+        process.stderr.write(`  [${b.code}] ${b.message}\n`);
+        if (b.hint) process.stderr.write(`    hint: ${b.hint}\n`);
+      }
+      for (const w of result.warnings || []) {
+        process.stderr.write(`  warning [${w.code}] ${w.message}\n`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    if (!apply) {
+      process.stdout.write(
+        `retire dry-run ok for space ${result.space} (${result.sessions.length} session(s))\n`
+      );
+      process.stdout.write(`  spacePath: ${result.spacePath}\n`);
+      if (result.archive && result.archive.path) {
+        process.stdout.write(`  archive: ${result.archive.path}\n`);
+      }
+      process.stdout.write(`  would purge ${result.sessions.length} session(s) then remove space\n`);
+      return;
+    }
+    process.stdout.write(`retired space ${result.space}\n`);
+    if (result.verify) {
+      process.stdout.write(
+        `  verify: ${result.verify.ok ? 'ok' : 'FAILED'} (spaceGone=${result.verify.spaceGone})\n`
+      );
+    }
+    return;
+  }
+
   fail(`unknown space subcommand: ${sub}\n${usage}`, { json: asJson });
 }
 
@@ -8928,6 +9101,7 @@ function cmdService(argv) {
     if (sub === 'install') {
       result = serviceLib.install(common);
     } else if (sub === 'uninstall') {
+      // Allow cleanup of a legacy unlabeled plist when no named space is selected.
       result = serviceLib.uninstall(common);
     } else if (sub === 'status') {
       result = serviceLib.status(common);
@@ -8936,6 +9110,10 @@ function cmdService(argv) {
     }
   } catch (err) {
     fail(err.message, { json: asJson });
+  }
+  // Named-space refusal (still "supported" on macOS) — not the non-macOS path.
+  if (result && result.ok === false && result.supported && result.error && sub === 'install') {
+    fail(result.error, { json: asJson });
   }
 
   if (asJson) {

@@ -104,21 +104,29 @@ describe('dashboard port allocation avoids ports in use', () => {
     const srv = await listen();
     const free = srv.address().port;
     await new Promise((r) => srv.close(r));
+    spaceLib.createSpace('serve-port', { probe: false });
     const afJs = path.join(__dirname, '..', 'bin', 'af.js');
-    const child = spawn(process.execPath, [afJs, 'dashboard', '--serve', '--port', String(free)], {
-      env: { ...process.env, HOME: home },
-      stdio: 'ignore',
-    });
+    const env = { ...process.env, HOME: home };
+    delete env.AGENTFLEET_HOME;
+    delete env.AFLT_SPACE;
+    const child = spawn(
+      process.execPath,
+      [afJs, '--space', 'serve-port', 'dashboard', '--serve', '--port', String(free)],
+      { env, stdio: 'ignore' }
+    );
+    const spaceHome = path.join(home, '.agentfleet', 'spaces', 'serve-port');
     try {
-      const file = path.join(home, '.agentfleet', spaceLib.DASHBOARD_SERVE_FILE);
+      const file = path.join(spaceHome, spaceLib.DASHBOARD_SERVE_FILE);
       for (let i = 0; i < 150 && !fs.existsSync(file); i += 1) await new Promise((r) => setTimeout(r, 50));
       const data = JSON.parse(fs.readFileSync(file, 'utf8'));
       assert.equal(data.port, free);
       assert.equal(data.pid, child.pid);
       assert.ok(spaceLib.collectRecordedPorts().has(free));
     } finally {
-      child.kill('SIGTERM');
-      await new Promise((r) => child.once('exit', r));
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
     }
   });
 });

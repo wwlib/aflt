@@ -1,12 +1,112 @@
 'use strict';
 
-/** Active ?space= view (null = default home). Set by the live dashboard UI. */
+/** Active ?space= viewed named space (null when none). Set by the live dashboard UI. */
 let dashboardViewSpaceName = null;
 
+const NO_SPACES_EMPTY_HTML =
+  '<div class="empty no-spaces-empty" role="status">' +
+  '<p><strong>No spaces yet.</strong></p>' +
+  '<p>Create one with <code>aflt space create &lt;name&gt;</code>, then reload this dashboard.</p>' +
+  '</div>';
+
+function withDashboardSpaceQuery(href) {
+  if (!dashboardViewSpaceName) return href;
+  const join = href.indexOf('?') >= 0 ? '&' : '?';
+  return href + join + 'space=' + encodeURIComponent(dashboardViewSpaceName);
+}
+
+function isDefaultLikeSpaceName(raw) {
+  if (raw == null) return true;
+  const s = String(raw).trim();
+  return s === '' || s === 'default' || s === '(default)';
+}
+
+/**
+ * Named-space rows only (drop any legacy null/(default) entries).
+ * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
+ */
+function namedSpaceRows(rows) {
+  return (Array.isArray(rows) ? rows : []).filter(function (r) {
+    return r && r.name != null && !isDefaultLikeSpaceName(r.name);
+  });
+}
+
+/**
+ * Pick a named space from the API list.
+ *
+ * Call as pickViewSpaceName(spaces, preferred) or
+ * pickViewSpaceName(spaces, { preferred, serveName, preferServe }).
+ *
+ * When preferServe is set and serveName is still listed, the serve space wins
+ * (used when the URL has no ?space= so per-space dashboards keep their home).
+ * Else preferred (e.g. localStorage) if listed; else the first named space.
+ */
+function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
+  let preferred;
+  let serveName;
+  let preferServe = false;
+  if (
+    preferredOrOpts &&
+    typeof preferredOrOpts === 'object' &&
+    !Array.isArray(preferredOrOpts) &&
+    (Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferred') ||
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'serveName') ||
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferServe'))
+  ) {
+    preferred = preferredOrOpts.preferred;
+    serveName = preferredOrOpts.serveName;
+    preferServe = Boolean(preferredOrOpts.preferServe);
+  } else {
+    preferred = preferredOrOpts;
+    if (maybeOpts && typeof maybeOpts === 'object') {
+      serveName = maybeOpts.serveName;
+      preferServe = Boolean(maybeOpts.preferServe);
+    }
+  }
+  const list = namedSpaceRows(spaces);
+  if (!list.length) return null;
+  const names = {};
+  for (let i = 0; i < list.length; i++) {
+    names[String(list[i].name)] = true;
+  }
+  if (preferServe && serveName != null && !isDefaultLikeSpaceName(serveName)) {
+    const sn = String(serveName).trim();
+    if (names[sn]) return sn;
+  }
+  if (preferred != null && !isDefaultLikeSpaceName(preferred)) {
+    const want = String(preferred).trim();
+    if (names[want]) return want;
+  }
+  return list[0].name != null ? String(list[0].name) : null;
+}
+
+/**
+ * Ensure the Space dropdown includes the currently viewed `?space=` name even
+ * when that space was missing from the API option list (e.g. symlink not yet
+ * enumerated). Does not mark it as the serve space. Never adds a (default) row.
+ *
+ * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
+ * @param {string|null|undefined} viewSpaceName
+ */
+function ensureViewedSpaceOption(rows, viewSpaceName) {
+  const list = namedSpaceRows(rows);
+  const want = isDefaultLikeSpaceName(viewSpaceName) ? null : String(viewSpaceName).trim();
+  if (want == null) return list;
+  const has = list.some(function (r) {
+    return r && String(r.name) === want;
+  });
+  if (!has) {
+    list.push({ name: want, label: want, serve: false });
+  }
+  return list;
+}
+
 function makingOfHref(loopName) {
-  const base = '/making-of/' + encodeURIComponent(loopName);
-  if (!dashboardViewSpaceName) return base;
-  return base + '?space=' + encodeURIComponent(dashboardViewSpaceName);
+  return withDashboardSpaceQuery('/making-of/' + encodeURIComponent(loopName));
+}
+
+function makingOfSessionHref(sessionId) {
+  return withDashboardSpaceQuery('/making-of/session/' + encodeURIComponent(sessionId));
 }
 
 function escapeHtml(value) {
@@ -113,6 +213,8 @@ const STATE_LABELS = {
   idle: 'Idle',
   completed: 'Completed',
   failed: 'Failed',
+  archived: 'Archived',
+  passed: 'Passed',
 };
 
 function stateLabel(state) {
@@ -127,6 +229,20 @@ function activityLabel(item) {
     return stateLabel(item.filterState || item.displayState || 'idle');
   }
   return stateLabel(rowFilterState(item));
+}
+
+/**
+ * Lifecycle key shown in detail / Making of / graph panel — never raw registry
+ * `active`. Matches History badges (working/waiting/idle/completed/failed) plus
+ * archived when soft-hidden.
+ */
+function lifecycleStatusKey(item) {
+  if (!item) return 'idle';
+  if (item.archived) return 'archived';
+  if (item.kind === 'project' || item.sessionCount != null) {
+    return item.filterState || item.displayState || 'idle';
+  }
+  return rowFilterState(item);
 }
 
 /**
@@ -160,9 +276,23 @@ const GRAPH_SPREAD_STORAGE_KEY = 'aflt.dashboard.graphSpread';
 const TIMELINE_PRESET_STORAGE_KEY = 'aflt.dashboard.timelinePreset';
 const TIMELINE_VIEW_STORAGE_KEY = 'aflt.dashboard.timelineView';
 const DEFAULT_DORMANT_AFTER_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_GRAPH_SPREAD = 0.3;
+const DEFAULT_GRAPH_SPREAD = 0.35;
 const GRAPH_ZOOM_MIN = 0.25;
 const GRAPH_ZOOM_MAX = 4;
+/**
+ * Fit / default view may scale a small graph up moderately so it fills a
+ * comfortable share of the viewport, but not the old 4× that made hub nodes
+ * dominate and labels collide. Manual +/− still uses GRAPH_ZOOM_MAX.
+ */
+const GRAPH_FIT_ZOOM_MAX = 1.85;
+const GRAPH_FIT_PADDING = 56;
+/**
+ * World-space distance from node center to the bottom of a label (r is added
+ * separately). Slightly taller than the text y offset so fit bbox keeps labels
+ * clear of hubs at GRAPH_FIT_ZOOM_MAX.
+ */
+const GRAPH_LABEL_BELOW = 22;
+const GRAPH_LABEL_Y_OFFSET = 18;
 const DEFAULT_TIMELINE_PRESET = '7d';
 const TIMELINE_MIN_SPAN_MS = 60 * 60 * 1000;
 const TIMELINE_PRESET_MS = {
@@ -268,18 +398,288 @@ function renderTaskCompletion(completion) {
       escapeHtml(completion.notePath) + '</code></p>' : '') + '</section>';
 }
 
+function leftOffExchangeMeta(item) {
+  if (!item) return '';
+  const bits = [];
+  if (item.sessionTitle) bits.push(escapeHtml(item.sessionTitle));
+  if (item.at) bits.push(escapeHtml(formatLocalDateTime(item.at)));
+  if (!bits.length) return '';
+  return '<p class="completion-meta">' + bits.join(' · ') + '</p>';
+}
+
+/**
+ * "Where we left off" panel: completion, last prompt/response from run logs / turns,
+ * status note, and open checkpoint. Empty only when none of those exist.
+ */
+function renderLeftOff(leftOff) {
+  const hasPrompt = Boolean(leftOff && leftOff.lastPrompt && String(leftOff.lastPrompt.text || '').trim());
+  const hasResponse = Boolean(
+    leftOff &&
+      leftOff.lastResponse &&
+      (leftOff.lastResponse.pending || String(leftOff.lastResponse.text || '').trim())
+  );
+  if (
+    !leftOff ||
+    (!leftOff.completion && !leftOff.statusNote && !leftOff.checkpoint && !hasPrompt && !hasResponse)
+  ) {
+    return '<p class="empty">Nothing recorded yet for this selection.</p>';
+  }
+  let html = renderTaskCompletion(leftOff.completion);
+  if (hasPrompt || hasResponse) {
+    const metaSrc = leftOff.lastPrompt || leftOff.lastResponse;
+    if (hasPrompt) {
+      html +=
+        '<section class="status-note-preview"><div class="label">Last prompt</div>' +
+        leftOffExchangeMeta(metaSrc) +
+        '<div class="completion-body left-off-prompt">' +
+        escapeHtml(leftOff.lastPrompt.text) +
+        '</div></section>';
+    }
+    if (hasPrompt || hasResponse) {
+      const pending = Boolean(leftOff.lastResponse && leftOff.lastResponse.pending);
+      const replyBody = pending
+        ? escapeHtml('Response pending / not recorded yet.')
+        : renderMarkdown((leftOff.lastResponse && leftOff.lastResponse.text) || '', {
+            documentLinks: false,
+          });
+      html +=
+        '<section class="status-note-preview"><div class="label">Last response</div>' +
+        (hasPrompt ? '' : leftOffExchangeMeta(leftOff.lastResponse)) +
+        '<div class="completion-body">' +
+        replyBody +
+        '</div></section>';
+    }
+  }
+  const note = leftOff.statusNote;
+  if (note) {
+    html +=
+      '<section class="status-note-preview"><div class="label">Latest status note</div>' +
+      '<p class="completion-meta">' +
+      escapeHtml(note.title || note.path || '') +
+      (note.date ? ' · ' + escapeHtml(note.date) : '') +
+      '</p><div class="completion-body">' +
+      renderMarkdown(note.preview || '', { documentLinks: false }) +
+      '</div></section>';
+  }
+  const cp = leftOff.checkpoint;
+  if (cp) {
+    const flags = [];
+    if (cp.state) flags.push(cp.state);
+    if (cp.missing) flags.push('missing');
+    if (cp.overdue) flags.push('overdue');
+    html +=
+      '<section class="checkpoint-preview"><div class="label">Doc checkpoint</div>' +
+      '<p class="completion-meta">' +
+      escapeHtml(flags.join(' · ') || 'open') +
+      (cp.requestedAt ? ' · requested ' + escapeHtml(cp.requestedAt) : '') +
+      '</p>' +
+      (cp.reason ? '<p>' + escapeHtml(cp.reason) + '</p>' : '') +
+      '</section>';
+  }
+  return html;
+}
+
 function renderGraphHint(project, session) {
   if (session) {
     return '<p>State: <strong>' + escapeHtml(activityLabel(session)) + '</strong></p>' +
       '<p>Session ID: <code>' + escapeHtml(session.id) + '</code></p>' +
       '<p>Engine: <strong>' + escapeHtml(session.engine || 'unknown') + '</strong></p>' +
-      '<p>Status: <strong>' + escapeHtml(session.status || 'unknown') + '</strong></p>' +
-      '<p>Herdr status: <strong>' + escapeHtml(session.herdr && session.herdr.runtime || 'unknown') + '</strong></p>';
+      '<p>Herdr: <strong>' + escapeHtml(session.herdr && session.herdr.runtime || 'unknown') + '</strong></p>';
   }
   if (!project) return '';
   const summary = project.memory && project.memory.summary;
   return '<div class="label">Doc Bot summary</div><p>' +
     escapeHtml(summary ? summary.moved : 'No Doc Bot summary recorded for this project.') + '</p>';
+}
+
+function pluralCount(n, singular, plural) {
+  const count = Number(n);
+  const label = count === 1 ? singular : plural;
+  return String(Number.isFinite(count) ? count : n) + ' ' + label;
+}
+
+function formatMakingOfTotals(totals, commitsCount) {
+  const t = totals || {};
+  const A = t.aflt || {};
+  const bits = [];
+  if (t.calls != null) bits.push(pluralCount(t.calls, 'call', 'calls'));
+  if (t.toolCalls != null) bits.push(pluralCount(t.toolCalls, 'tool', 'tools'));
+  // Prefer positive engine totals; Cursor often leaves tokensIn=0 and puts counts on aflt.*.
+  const tokIn = Number(t.tokensIn) || Number(A.totalInput) || 0;
+  const tokOut = Number(t.tokensOut) || Number(A.outputTokens) || 0;
+  if (tokIn > 0) bits.push((Math.round(tokIn / 100) / 10) + 'k in');
+  if (tokOut > 0) bits.push((Math.round(tokOut / 100) / 10) + 'k out');
+  if (t.durationMs != null) {
+    const sec = Math.round(Number(t.durationMs) / 100) / 10;
+    bits.push(sec + 's');
+  }
+  if (commitsCount != null) bits.push(pluralCount(commitsCount, 'commit', 'commits'));
+  return bits.join(' · ') || 'No making-of totals yet';
+}
+
+/**
+ * Concise Graph-view side panel for a selected session or project.
+ * Reuses leftOff + a short history list + making-of totals (not a second Making of page).
+ */
+function renderGraphSelectionPanel(opts) {
+  opts = opts || {};
+  const item = opts.item;
+  const leftOff = opts.leftOff || null;
+  const history = Array.isArray(opts.history) ? opts.history : [];
+  const makingOf = opts.makingOf || null;
+  const makingHref = opts.makingHref || null;
+  if (!item) {
+    return (
+      '<div class="graph-panel-empty">' +
+      '<p class="empty">Click a project or session node for a concise history and Making of summary.</p>' +
+      (opts.hintHtml || '') +
+      '</div>'
+    );
+  }
+  const isProject = item.sessionCount != null && item.name;
+  const liveKey = lifecycleStatusKey(item);
+  let html =
+    '<div class="graph-selection-panel" data-kind="' +
+    escapeHtml(isProject ? 'project' : 'session') +
+    '">' +
+    '<div class="label">' +
+    (isProject ? 'project' : 'session') +
+    '</div><h2>' +
+    escapeHtml(isProject ? item.name : item.title || item.id) +
+    '</h2><span class="badge ' +
+    escapeHtml(liveKey) +
+    '">' +
+    escapeHtml(stateLabel(liveKey)) +
+    '</span>';
+  html += '<dl>' +
+    '<dt>status</dt><dd>' + escapeHtml(liveKey) + '</dd>';
+  if (!isProject) {
+    html +=
+      '<dt>engine</dt><dd>' +
+      escapeHtml(item.engine || '—') +
+      '</dd><dt>id</dt><dd><code>' +
+      escapeHtml(item.id) +
+      '</code></dd>';
+  } else {
+    html +=
+      '<dt>sessions</dt><dd>' +
+      escapeHtml(String(item.sessionCount || 0)) +
+      '</dd>';
+  }
+  html += '</dl>';
+  // Making of first so totals + link stay above the fold at 1440×900.
+  if (makingOf || makingHref) {
+    html += '<div class="graph-panel-making"><div class="label">Making of</div>';
+    if (makingOf && makingOf.totals) {
+      html +=
+        '<p class="graph-panel-totals">' +
+        escapeHtml(
+          formatMakingOfTotals(
+            makingOf.totals,
+            makingOf.commits ? makingOf.commits.length : null
+          )
+        ) +
+        '</p>';
+    }
+    if (makingHref) {
+      html +=
+        '<p><a class="session-making-of" href="' +
+        escapeHtml(makingHref) +
+        '" target="_blank" rel="noopener">Open full Making of</a></p>';
+    }
+    html += '</div>';
+  }
+  if (leftOff) html += renderLeftOff(leftOff);
+  else if (opts.completion) html += renderTaskCompletion(opts.completion);
+  // History from /api/history is already twin-deduped via mergeHistoryEvents; keep a
+  // light same-line guard for tests that pass raw twins into this renderer.
+  const recent = pickRecentHistoryRows(history, 4);
+  if (recent.length) {
+    html += '<div class="label">Recent history</div><ul class="graph-panel-history">';
+    for (let i = 0; i < recent.length; i++) {
+      const row = recent[i];
+      const when = row.ev && row.ev.at ? formatLocalDateTime(row.ev.at) : '';
+      html +=
+        '<li><span class="when">' +
+        escapeHtml(when) +
+        '</span> ' +
+        escapeHtml(row.teaser) +
+        '</li>';
+    }
+    html += '</ul>';
+  }
+  if (isProject && Array.isArray(opts.sessionSummaries) && opts.sessionSummaries.length) {
+    html += '<div class="label">Sessions</div><ul class="graph-panel-sessions">';
+    opts.sessionSummaries.forEach(function (s) {
+      html +=
+        '<li><span class="badge ' +
+        escapeHtml(lifecycleStatusKey(s)) +
+        '">' +
+        escapeHtml(activityLabel(s)) +
+        '</span> ' +
+        escapeHtml(s.title || s.id) +
+        '</li>';
+    });
+    html += '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+
+/** Prefer turn over prompt-reply for same session within 2s (mirrors run-history). */
+const GRAPH_HISTORY_TWIN_MS = 2000;
+
+function isGraphHistoryTurn(ev) {
+  if (!ev) return false;
+  return ev.type === 'turn' || ev.source === 'headless-run';
+}
+
+function isGraphHistoryExchange(ev) {
+  if (!ev || !ev.at) return false;
+  return ev.type === 'prompt-reply' || ev.type === 'turn';
+}
+
+function areGraphHistoryTwins(a, b) {
+  if (!isGraphHistoryExchange(a) || !isGraphHistoryExchange(b)) return false;
+  if (a.sessionId == null || b.sessionId == null) return false;
+  if (String(a.sessionId) !== String(b.sessionId)) return false;
+  const ta = Date.parse(String(a.at));
+  const tb = Date.parse(String(b.at));
+  if (!Number.isFinite(ta) || !Number.isFinite(tb)) return false;
+  if (Math.abs(ta - tb) > GRAPH_HISTORY_TWIN_MS) return false;
+  return isGraphHistoryTurn(a) !== isGraphHistoryTurn(b);
+}
+
+/**
+ * First `limit` history rows for the graph panel, dropping turn/prompt-reply twins
+ * (prefer turn). Same rule as lib/run-history.dedupeExchangeTwins.
+ */
+function pickRecentHistoryRows(history, limit) {
+  const max = limit != null && Number(limit) > 0 ? Math.floor(Number(limit)) : 4;
+  if (!Array.isArray(history) || !history.length) return [];
+  const drop = {};
+  for (let i = 0; i < history.length; i++) {
+    if (drop[i]) continue;
+    const a = history[i];
+    for (let j = i + 1; j < history.length; j++) {
+      if (drop[j]) continue;
+      if (!areGraphHistoryTwins(a, history[j])) continue;
+      if (isGraphHistoryTurn(a) && !isGraphHistoryTurn(history[j])) drop[j] = true;
+      else if (isGraphHistoryTurn(history[j]) && !isGraphHistoryTurn(a)) drop[i] = true;
+      else drop[j] = true;
+    }
+  }
+  const recent = [];
+  for (let i = 0; i < history.length && recent.length < max; i++) {
+    if (drop[i]) continue;
+    const ev = history[i];
+    if (!ev) continue;
+    const teaser = ev.prompt
+      ? String(ev.prompt).split(/\n/)[0].slice(0, 120)
+      : ev.kind || ev.type || '';
+    recent.push({ ev: ev, teaser: teaser });
+  }
+  return recent;
 }
 
 /**
@@ -387,7 +787,7 @@ function graphForceParams(spread) {
     collideMult: 1.5 + s * 1.0,
     collideForce: 0.035 + s * 0.02,
     hubRadiusFactor: 0.14 + s * 0.2,
-    sessionOrbit: 42 + s * 40,
+    sessionOrbit: 56 + s * 48,
     centerPull: 0.003 + (1 - s) * 0.004,
   };
 }
@@ -404,11 +804,49 @@ function clampGraphZoom(value) {
  * Fit world-space nodes into a viewport via translate + scale.
  * Returns { scale, tx, ty } for: x' = x * scale + tx.
  */
+/** Approximate glyph width factor for 11px graph labels (CSS px / font-size). */
+const GRAPH_LABEL_CHAR_WIDTH = 0.62;
+/** Extra world-space height per wrapped label line below the first. */
+const GRAPH_LABEL_LINE_HEIGHT = 12;
+
+/**
+ * Axis-aligned bounds of a graph node in world space, including the label
+ * drawn below the circle (text-anchor middle at y + r + GRAPH_LABEL_Y_OFFSET).
+ * Multi-line labels (`\n`) use the longest line for width and add line height.
+ */
+function graphNodeBounds(n) {
+  const r = n && n.r != null ? Number(n.r) : 8;
+  const x = n ? Number(n.x) : NaN;
+  const y = n ? Number(n.y) : NaN;
+  const radius = Number.isFinite(r) && r > 0 ? r : 8;
+  const label = n && n.label != null ? String(n.label) : '';
+  const lines = label ? label.split('\n').filter(Boolean) : [];
+  const fontSize = 11;
+  let longest = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].length > longest) longest = lines[i].length;
+  }
+  const half = longest ? (longest * fontSize * GRAPH_LABEL_CHAR_WIDTH) / 2 : 0;
+  const labelH = lines.length
+    ? GRAPH_LABEL_BELOW + Math.max(0, lines.length - 1) * GRAPH_LABEL_LINE_HEIGHT
+    : 0;
+  return {
+    minX: x - Math.max(radius, half),
+    maxX: x + Math.max(radius, half),
+    minY: y - radius,
+    maxY: y + radius + labelH,
+    labelYOffset: GRAPH_LABEL_Y_OFFSET,
+    labelLines: lines.length,
+  };
+}
+
 function fitGraphView(nodes, viewportW, viewportH, opts) {
   opts = opts || {};
-  const pad = opts.padding != null ? Number(opts.padding) : 48;
+  const defaultPad = GRAPH_FIT_PADDING;
+  const pad = opts.padding != null ? Number(opts.padding) : defaultPad;
   const minScale = opts.minScale != null ? Number(opts.minScale) : GRAPH_ZOOM_MIN;
-  const maxScale = opts.maxScale != null ? Number(opts.maxScale) : GRAPH_ZOOM_MAX;
+  // Default / FIT: modest zoom-in for small graphs; Manual + still uses GRAPH_ZOOM_MAX.
+  const maxScale = opts.maxScale != null ? Number(opts.maxScale) : GRAPH_FIT_ZOOM_MAX;
   if (!nodes || !nodes.length || !(viewportW > 0) || !(viewportH > 0)) {
     return { scale: 1, tx: 0, ty: 0 };
   }
@@ -419,25 +857,26 @@ function fitGraphView(nodes, viewportW, viewportH, opts) {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     if (!n) continue;
-    const r = n.r != null ? Number(n.r) : 8;
     const x = Number(n.x);
     const y = Number(n.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    minX = Math.min(minX, x - r);
-    minY = Math.min(minY, y - r);
-    maxX = Math.max(maxX, x + r);
-    maxY = Math.max(maxY, y + r);
+    const b = graphNodeBounds(n);
+    minX = Math.min(minX, b.minX);
+    minY = Math.min(minY, b.minY);
+    maxX = Math.max(maxX, b.maxX);
+    maxY = Math.max(maxY, b.maxY);
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
     return { scale: 1, tx: 0, ty: 0 };
   }
   const bw = Math.max(maxX - minX, 1);
   const bh = Math.max(maxY - minY, 1);
-  const availW = Math.max(viewportW - 2 * (Number.isFinite(pad) ? pad : 48), 1);
-  const availH = Math.max(viewportH - 2 * (Number.isFinite(pad) ? pad : 48), 1);
+  const padN = Number.isFinite(pad) ? pad : defaultPad;
+  const availW = Math.max(viewportW - 2 * padN, 1);
+  const availH = Math.max(viewportH - 2 * padN, 1);
   let scale = Math.min(availW / bw, availH / bh);
   const lo = Number.isFinite(minScale) ? minScale : GRAPH_ZOOM_MIN;
-  const hi = Number.isFinite(maxScale) ? maxScale : GRAPH_ZOOM_MAX;
+  const hi = Number.isFinite(maxScale) ? maxScale : GRAPH_FIT_ZOOM_MAX;
   scale = Math.max(lo, Math.min(hi, scale));
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
@@ -1333,15 +1772,123 @@ function emptyLoopPhaseForm(index) {
   };
 }
 
+/**
+ * Axis model for History sparkline charts.
+ * Series buckets are activity-event counts (session last-activity + timeline
+ * events) over the window: 24 hourly buckets or 7 daily buckets.
+ *
+ * @param {number[]} series
+ * @param {'24h'|'7d'} kind
+ */
+function sparkAxisModel(series, kind) {
+  const vals = Array.isArray(series) ? series.map((n) => Number(n) || 0) : [];
+  const max = vals.length ? Math.max(0, ...vals) : 0;
+  const yMax = Math.max(1, max);
+  const yMid = yMax > 1 ? Math.round(yMax / 2) : null;
+  const yTicks = yMid != null && yMid !== 0 && yMid !== yMax ? [yMax, yMid, 0] : [yMax, 0];
+  const isDay = kind === '7d';
+  const xLabels = isDay ? ['−7d', '−3d', 'today'] : ['−24h', '−12h', 'now'];
+  const unit = isDay ? 'events / day' : 'events / hour';
+  const unitShort = 'events';
+  return {
+    values: vals,
+    max: max,
+    yMax: yMax,
+    yTicks: yTicks,
+    xLabels: xLabels,
+    unit: unit,
+    unitShort: unitShort,
+    kind: isDay ? '7d' : '24h',
+    empty: !vals.length || vals.every(function (v) { return v === 0; }),
+  };
+}
+
+/**
+ * Build labeled sparkline HTML. Line stays in a stretched SVG; tick labels are
+ * plain HTML so preserveAspectRatio="none" cannot distort them.
+ */
+function sparkChartHtml(series, color, kind) {
+  const model = sparkAxisModel(series, kind);
+  const w = 280;
+  const h = 40;
+  const d = (function () {
+    const vals = model.values.length ? model.values : [0];
+    const max = model.yMax;
+    const step = w / Math.max(vals.length - 1, 1);
+    return vals
+      .map(function (v, i) {
+        const x = i * step;
+        const y = h - (v / max) * (h - 4) - 2;
+        return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+      })
+      .join(' ');
+  })();
+  const yHtml = model.yTicks
+    .map(function (t) {
+      return '<span class="spark-ytick">' + escapeHtml(String(t)) + '</span>';
+    })
+    .join('');
+  const xHtml = model.xLabels
+    .map(function (lab) {
+      return '<span class="spark-xtick">' + escapeHtml(lab) + '</span>';
+    })
+    .join('');
+  // Tick marks as non-text SVG lines (safe to stretch).
+  const tickLines = [
+    '<line class="spark-grid" x1="0" y1="2" x2="0" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="' + w + '" y1="2" x2="' + w + '" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="0" y1="' + (h - 2) + '" x2="' + w + '" y2="' + (h - 2) + '" />',
+    '<line class="spark-grid" x1="0" y1="2" x2="' + w + '" y2="2" />',
+    '<line class="spark-tick" x1="0" y1="' + (h / 2) + '" x2="4" y2="' + (h / 2) + '" />',
+    '<line class="spark-tick" x1="' + (w / 2) + '" y1="' + (h - 2) + '" x2="' + (w / 2) + '" y2="' + (h - 6) + '" />',
+  ].join('');
+  return (
+    '<div class="spark-frame" data-kind="' +
+    escapeHtml(model.kind) +
+    '">' +
+    '<div class="spark-y" aria-hidden="true">' +
+    yHtml +
+    '</div>' +
+    '<div class="spark-main">' +
+    '<svg class="spark" viewBox="0 0 ' +
+    w +
+    ' ' +
+    h +
+    '" preserveAspectRatio="none" role="img" aria-label="' +
+    escapeHtml(model.unit) +
+    '">' +
+    tickLines +
+    '<path d="' +
+    d +
+    '" fill="none" stroke="' +
+    escapeHtml(color || 'currentColor') +
+    '" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '</svg>' +
+    '<div class="spark-x" aria-hidden="true">' +
+    xHtml +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '<div class="spark-unit">' +
+    escapeHtml(model.unit) +
+    '</div>'
+  );
+}
+
 if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
   module.exports = {
     mergeSimPreserve, renderProjectMemory, renderGraphHint, renderMarkdown, resolveDocumentLink,
-    renderTaskCompletion, formatLocalDateTime, activityLabel, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
+    renderTaskCompletion, renderLeftOff, renderGraphSelectionPanel, formatMakingOfTotals,
+    pickRecentHistoryRows, areGraphHistoryTwins,
+    formatLocalDateTime, activityLabel, lifecycleStatusKey, rowFilterState, stateLabel, isHerdrFocusLocal, isDormantProject,
     STATE_LABELS, FILTER_PRIORITY,
     HIDE_DORMANT_STORAGE_KEY, SHOW_ARCHIVED_STORAGE_KEY, DEFAULT_DORMANT_AFTER_MS,
     GRAPH_SPREAD_STORAGE_KEY, TIMELINE_PRESET_STORAGE_KEY, TIMELINE_VIEW_STORAGE_KEY,
     DEFAULT_GRAPH_SPREAD, DEFAULT_TIMELINE_PRESET, TIMELINE_PRESET_MS, TIMELINE_MIN_SPAN_MS,
-    GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX,
+    GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
+    GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET, GRAPH_LABEL_CHAR_WIDTH, GRAPH_LABEL_LINE_HEIGHT,
+    makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption,
+    isDefaultLikeSpaceName, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -1350,7 +1897,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     loopIsFinished,
     loopSyncSignature, loopDetailNeedsSync,
     renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, mergeEditedLoopPhase,
-    emptyLoopPhaseForm, escapeHtml,
+    emptyLoopPhaseForm, escapeHtml, pluralCount,
+    sparkAxisModel, sparkChartHtml,
   };
 } else {
   (function () {
@@ -1711,23 +2259,31 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const params = new URLSearchParams(window.location.search);
         if (!params.has(VIEW_SPACE_QUERY)) return undefined;
         const raw = params.get(VIEW_SPACE_QUERY);
-        if (raw == null || raw === '' || raw === 'default' || raw === '(default)') return null;
+        if (isDefaultLikeSpaceName(raw)) return null;
         return String(raw).trim();
       } catch (_) {
         return undefined;
       }
     }
 
-    function resolveInitialViewSpacePick() {
-      const fromUrl = parseViewSpaceFromUrl();
-      if (fromUrl !== undefined) return fromUrl;
+    function readSavedViewSpace() {
       try {
         const saved = localStorage.getItem(VIEW_SPACE_STORAGE);
-        if (saved === '' || saved === 'default' || saved === '(default)') return null;
-        if (saved != null && String(saved).trim()) return String(saved).trim();
+        if (!isDefaultLikeSpaceName(saved) && saved != null && String(saved).trim()) {
+          return String(saved).trim();
+        }
       } catch (_) {
         /* ignore */
       }
+      return null;
+    }
+
+    function resolveInitialViewSpacePick() {
+      const fromUrl = parseViewSpaceFromUrl();
+      // Explicit named ?space= wins. Absent / default-like: defer to the server
+      // (named serve space) then localStorage — do not fetch ?space=saved yet so a
+      // per-space dashboard opened at / still lands on its serve space.
+      if (fromUrl !== undefined && fromUrl !== null) return fromUrl;
       return undefined;
     }
 
@@ -1763,15 +2319,39 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function hasNoSpaces(data) {
+      if (!data) return false;
+      if (data.noSpaces || (data.dashboard && data.dashboard.noSpaces)) return true;
+      // Only treat an explicit spaces list as authoritative (snapshots / unit
+      // collectState payloads without dashboard.spaces are not "no spaces").
+      if (data.dashboard && Array.isArray(data.dashboard.spaces)) {
+        return namedSpaceRows(data.dashboard.spaces).length === 0;
+      }
+      return false;
+    }
+
     function renderSpaceSelect(spaces) {
       if (!spaceSelect) return;
-      const rows = spaces || (state && state.dashboard && state.dashboard.spaces) || [];
+      const rows = ensureViewedSpaceOption(
+        spaces || (state && state.dashboard && state.dashboard.spaces) || [],
+        viewSpaceName
+      );
       spaceSelect.innerHTML = '';
+      if (!rows.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '(no spaces)';
+        spaceSelect.appendChild(opt);
+        spaceSelect.disabled = true;
+        spaceSelect.value = '';
+        return;
+      }
+      spaceSelect.disabled = false;
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i] || {};
         const opt = document.createElement('option');
-        opt.value = row.name == null ? '' : row.name;
-        let label = row.label || row.name || '(default)';
+        opt.value = String(row.name);
+        let label = row.label || row.name;
         if (row.serve) label += ' · serving';
         opt.textContent = label;
         spaceSelect.appendChild(opt);
@@ -1779,6 +2359,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const want = viewSpaceName == null ? '' : String(viewSpaceName);
       if ([].some.call(spaceSelect.options, function (o) { return o.value === want; })) {
         spaceSelect.value = want;
+      } else if (rows[0] && rows[0].name) {
+        spaceSelect.value = String(rows[0].name);
       }
     }
 
@@ -1793,10 +2375,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         spaceSelect.dataset.bound = '1';
         spaceSelect.addEventListener('change', function () {
           const next = spaceSelect.value ? String(spaceSelect.value).trim() : null;
-          if (next === (viewSpaceName == null ? '' : viewSpaceName) || (!next && viewSpaceName == null)) {
-            return;
-          }
-          viewSpaceName = next || null;
+          if (!next || next === viewSpaceName) return;
+          viewSpaceName = next;
           dashboardViewSpaceName = viewSpaceName;
           reloadViewState().catch(function (err) {
             setActionMessage(String(err && err.message ? err.message : err), true);
@@ -2075,13 +2655,24 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function sessionMakingOfLinkHtml(session) {
+      if (!session || !session.id) return '';
+      return (
+        '<a class="session-making-of" href="' +
+        esc(makingOfSessionHref(session.id)) +
+        '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this session">Making of</a>'
+      );
+    }
+
     function sessionActionButtonsHtml(session) {
       if (!session || snapshotData) return '';
       const local = actionsAllowed();
       const disabled = local ? '' : ' disabled title="Only on the Mini (127.0.0.1)"';
+      const making = sessionMakingOfLinkHtml(session);
       if (session.archived) {
         return (
           '<div class="session-actions">' +
+          making +
           '<button type="button" data-action="unarchive" data-id="' +
           esc(session.id) +
           '"' +
@@ -2106,6 +2697,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const kids = (session.children || []).length;
       return (
         '<div class="session-actions">' +
+        making +
         '<button type="button" data-action="archive" data-id="' +
         esc(session.id) +
         '"' +
@@ -2167,6 +2759,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (enriched.archived) {
         return (
           '<span class="row-actions">' +
+          sessionMakingOfLinkHtml(enriched) +
           '<button type="button" data-action="unarchive" data-id="' +
           esc(enriched.id) +
           '"' +
@@ -2191,6 +2784,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const kids = (enriched.children || []).length;
       return (
         '<span class="row-actions">' +
+        sessionMakingOfLinkHtml(enriched) +
         '<button type="button" data-action="archive" data-id="' +
         esc(enriched.id) +
         '"' +
@@ -2280,11 +2874,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         metaEl.textContent = spacePrefix() + 'completion error · ' + state.completions.errors.join('; ');
         return;
       }
-      const viewNote = viewOnly
-        ? schedulerHere
-          ? ''
-          : 'other space (writes here; scheduler on serve space) · '
-        : '';
+      let viewNote = '';
+      if (state.noSpaces || (state.dashboard && state.dashboard.noSpaces)) {
+        viewNote = 'no spaces · ';
+      } else if (viewOnly && !schedulerHere) {
+        // Viewing another named space than the serve process — avoid implying a fleet-root space.
+        viewNote = 'writes here; scheduler not running for this space · ';
+      }
       metaEl.textContent =
         spacePrefix() +
         viewNote +
@@ -2308,16 +2904,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         .join(' ');
     }
 
-    function drawSpark(el, series, color) {
-      const w = 280;
-      const h = 40;
-      const d = sparkPath(series, w, h);
-      el.innerHTML =
-        '<path d="' +
-        d +
-        '" fill="none" stroke="' +
-        color +
-        '" stroke-width="1.6" stroke-linejoin="round"/>';
+    function drawSpark(el, series, color, kind) {
+      if (!el) return;
+      el.innerHTML = sparkChartHtml(series, color, kind || '24h');
     }
 
     function renderStats(s) {
@@ -2462,12 +3051,16 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       syncHistoryPanel();
       markSelectedRows();
       const item = findSelection();
+      if (currentView === 'graph') {
+        renderGraphDetailPanel(item || null);
+        return;
+      }
       if (!item) {
         detailEl.innerHTML = '<div class="empty">select a project or session</div>';
         return;
       }
       if (item.sessionCount != null && item.name) {
-        const projectState = item.filterState || item.displayState || 'idle';
+        const projectState = lifecycleStatusKey(item);
         detailEl.innerHTML =
           '<div class="label">project</div><h2>' +
           esc(item.name) +
@@ -2476,6 +3069,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           '">' +
           esc(stateLabel(projectState)) +
           '</span><dl>' +
+          row('status', projectState) +
           row('sessions', item.sessionCount) +
           row('archived', item.archivedCount || 0) +
           row('Working', item.workingCount != null ? item.workingCount : item.runningCount) +
@@ -2486,7 +3080,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       const kids = (item.children || []).length;
-      const liveState = rowFilterState(item);
+      const liveState = lifecycleStatusKey(item);
       detailEl.innerHTML =
         '<div class="label">session</div><h2>' +
         esc(item.title) +
@@ -2498,7 +3092,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         row('id', item.id) +
         row('project', item.project) +
         row('engine', item.engine) +
-        row('status', item.status) +
+        row('status', liveState) +
         row('archived', item.archived ? 'yes' : 'no') +
         row('worker', item.workerStatus || '—') +
         row('cwd', item.cwd || '—') +
@@ -2516,6 +3110,136 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         '</dl>' +
         sessionActionButtonsHtml(item) +
         renderTaskCompletion(item.completion);
+    }
+
+    let graphPanelReq = 0;
+    let graphPanelCache = null;
+
+    /**
+     * Loop Making of target for a project hub: prefer a loop whose definition
+     * project matches, else a loop name that appears on this project's session tags.
+     * Returns null when there is no loop (omit the Open full Making of link).
+     */
+    function projectLoopName(project) {
+      if (!project || !state) return null;
+      const loops = (state.loops && state.loops.loops) || state.loops || [];
+      const list = Array.isArray(loops) ? loops : [];
+      const name = project.name;
+      const byProject = list.find(function (l) {
+        return l && (l.project === name || l.name === name);
+      });
+      if (byProject && byProject.name) return byProject.name;
+      const sessions = ((state && state.sessions) || []).filter(function (s) {
+        return s && !s.archived && s.project === name;
+      });
+      for (let i = 0; i < list.length; i++) {
+        const l = list[i];
+        if (!l || !l.name) continue;
+        const tagged = sessions.some(function (s) {
+          return Array.isArray(s.tags) && s.tags.indexOf(l.name) >= 0;
+        });
+        if (tagged) return l.name;
+      }
+      return null;
+    }
+
+    function renderGraphDetailPanel(item) {
+      const req = ++graphPanelReq;
+      if (!item) {
+        const projects = (state && state.projects) || [];
+        const one =
+          projects.length === 1
+            ? '<p class="empty">' +
+              esc(projects[0].name) +
+              ' · ' +
+              esc(String(projects[0].sessionCount || 0)) +
+              ' sessions · click a node for details.</p>'
+            : '';
+        detailEl.innerHTML = renderGraphSelectionPanel({ hintHtml: one });
+        graphPanelCache = null;
+        return;
+      }
+      const isProject = item.sessionCount != null && item.name;
+      const cached =
+        graphPanelCache && graphPanelCache.id === item.id ? graphPanelCache : null;
+      const sessionSummaries = isProject
+        ? ((state && state.sessions) || []).filter(function (s) {
+            return s && !s.archived && s.project === item.name;
+          })
+        : null;
+      const makingHref = isProject
+        ? (projectLoopName(item) ? makingOfHref(projectLoopName(item)) : null)
+        : makingOfSessionHref(item.id);
+      const makingJsonPath = isProject
+        ? (projectLoopName(item)
+            ? '/making-of/' + encodeURIComponent(projectLoopName(item)) + '.json'
+            : null)
+        : '/making-of/session/' + encodeURIComponent(item.id) + '.json';
+      function mergeLeftOff(lo) {
+        if (!lo && !item.completion) return null;
+        const base = lo || {
+          completion: null,
+          statusNote: null,
+          checkpoint: null,
+          lastPrompt: null,
+          lastResponse: null,
+        };
+        if (item.completion && !base.completion) {
+          return Object.assign({}, base, { completion: item.completion });
+        }
+        return base;
+      }
+      detailEl.innerHTML = renderGraphSelectionPanel({
+        item: item,
+        leftOff: mergeLeftOff(cached && cached.leftOff),
+        completion: item.completion,
+        history: cached && cached.history,
+        makingOf: cached && cached.makingOf,
+        makingHref: makingHref,
+        sessionSummaries: sessionSummaries,
+      });
+      if (snapshotData) return;
+      const histQs = isProject
+        ? 'project=' + encodeURIComponent(item.name)
+        : 'session=' + encodeURIComponent(item.id);
+      const histUrl = withDashboardSpaceQuery('/api/history?' + histQs);
+      const moUrl = makingJsonPath ? withDashboardSpaceQuery(makingJsonPath) : null;
+      Promise.all([
+        fetch(histUrl, { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .catch(function () {
+            return null;
+          }),
+        moUrl
+          ? fetch(moUrl, { headers: { Accept: 'application/json' } })
+              .then(function (r) {
+                return r.ok ? r.json() : null;
+              })
+              .catch(function () {
+                return null;
+              })
+          : Promise.resolve(null),
+      ]).then(function (pair) {
+        if (req !== graphPanelReq) return;
+        const hist = pair[0] || {};
+        graphPanelCache = {
+          id: item.id,
+          leftOff: hist.leftOff || null,
+          history: hist.history || [],
+          makingOf: pair[1],
+        };
+        detailEl.innerHTML = renderGraphSelectionPanel({
+          item: item,
+          leftOff: mergeLeftOff(graphPanelCache.leftOff),
+          completion: item.completion,
+          history: graphPanelCache.history,
+          makingOf: graphPanelCache.makingOf,
+          makingHref: makingHref,
+          sessionSummaries: sessionSummaries,
+        });
+      });
     }
 
     function row(k, v) {
@@ -2678,8 +3402,17 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           model.nodes[i].vx = 0;
           model.nodes[i].vy = 0;
         }
+        // Re-fit once after the layout settles so the bbox (nodes + labels)
+        // is centered in the viewport (initial fit used pre-settle positions).
+        if (!model.fitAfterSettle) {
+          model.fitAfterSettle = true;
+          graphNeedsFit = true;
+        }
         return;
       }
+      model.fitAfterSettle = false;
+      // Keep the fitted view centered while the layout cools (nodes still drift).
+      if (model.alpha < 0.12) graphNeedsFit = true;
       const alpha = model.alpha;
       const nodes = model.nodes;
       const links = model.links;
@@ -2692,7 +3425,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           let dy = b.y - a.y;
           let d2 = dx * dx + dy * dy || 1;
           const dist = Math.sqrt(d2);
-          const min = (a.r + b.r) * params.collideMult;
+          // Expand collide by label half-width so long / wrapped titles clear hubs.
+          const aB = graphNodeBounds(a);
+          const bB = graphNodeBounds(b);
+          const aPad = Math.max(a.r, (aB.maxX - aB.minX) / 2);
+          const bPad = Math.max(b.r, (bB.maxX - bB.minX) / 2);
+          const min = (aPad + bPad) * Math.max(0.85, params.collideMult * 0.72);
           if (dist < min) {
             const f = ((min - dist) / dist) * params.collideForce * alpha;
             dx *= f;
@@ -2997,12 +3735,24 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         c.setAttribute('style', '--cp-node-color: ' + (COLORS[live] || COLORS.idle));
         label.setAttribute('x', n.x);
         label.setAttribute('text-anchor', 'middle');
-        label.textContent = n.label;
+        const labelLines = String(n.label || '').split('\n').filter(Boolean);
+        while (label.firstChild) label.removeChild(label.firstChild);
+        if (labelLines.length <= 1) {
+          label.textContent = labelLines[0] || '';
+        } else {
+          for (let li = 0; li < labelLines.length; li++) {
+            const tspan = document.createElementNS(ns, 'tspan');
+            tspan.setAttribute('x', String(n.x));
+            tspan.setAttribute('dy', li === 0 ? '0' : String(GRAPH_LABEL_LINE_HEIGHT));
+            tspan.textContent = labelLines[li];
+            label.appendChild(tspan);
+          }
+        }
 
         if (n.kind === 'project') {
           c.setAttribute('class', 'hub');
           c.setAttribute('stroke', COLORS[live] || COLORS.idle);
-          label.setAttribute('y', n.y + n.r + 14);
+          label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
           label.setAttribute('class', 'hub-label');
           label.setAttribute('visibility', 'visible');
         } else {
@@ -3013,7 +3763,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
               (live === 'waiting' ? ' awaiting-input' : '') +
               (live === 'working' && !reduced ? ' pulse' : '')
           );
-          label.setAttribute('y', n.y + n.r + 14);
+          label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
           label.setAttribute('class', 'session-label');
           label.setAttribute('visibility', 'visible');
           const waiting = entry.waiting;
@@ -3403,8 +4153,43 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
+    function setNoSpacesPanelChrome(hidden) {
+      // Hide LAST 24H / LAST 7D / RECENT (and detail/docs) so empty state is only the create hint.
+      // Use setShown — author CSS like `.sparks { display: grid }` overrides bare [hidden].
+      const sparks = typeof document.querySelector === 'function' ? document.querySelector('.sparks') : null;
+      const timeline = typeof document.querySelector === 'function' ? document.querySelector('.timeline') : null;
+      const memory = typeof document.querySelector === 'function' ? document.querySelector('.memory-panel') : null;
+      setShown(sparks, !hidden);
+      setShown(timeline, !hidden);
+      setShown(memory, !hidden);
+      setShown(detailEl, !hidden);
+      if (statsEl) {
+        if (hidden) statsEl.innerHTML = '';
+        setShown(statsEl, !hidden);
+      }
+    }
+
+    function renderNoSpacesEmpty() {
+      setNoSpacesPanelChrome(true);
+      if (historyTreeEl) historyTreeEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (svg) {
+        // Clear graph canvas without throwing when empty.
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+      }
+      if (loopsListEl) loopsListEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (loopsDetailEl) loopsDetailEl.innerHTML = NO_SPACES_EMPTY_HTML;
+      if (detailEl) detailEl.innerHTML = '';
+      if (eventsEl) eventsEl.innerHTML = '';
+      if (spark24) spark24.innerHTML = '';
+      if (spark7) spark7.innerHTML = '';
+    }
+
     function renderHistoryTree() {
       if (!state || !historyTreeEl) return;
+      if (hasNoSpaces(state)) {
+        historyTreeEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        return;
+      }
       markerPayload.clear();
       const tree = state.historyTree;
       if (!sortTouched) {
@@ -3800,33 +4585,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           ? { path: note.path, title: note.title, date: note.date || null, preview: previewLines(note.content, 8) }
           : null,
         checkpoint: open ? cp : null,
+        // Pre-load snapshot has no run log / turns; real /api/history fills these.
+        lastPrompt: null,
+        lastResponse: null,
       };
-    }
-
-    function renderLeftOff(leftOff) {
-      if (!leftOff || (!leftOff.completion && !leftOff.statusNote && !leftOff.checkpoint)) {
-        return '<p class="empty">Nothing recorded yet for this selection.</p>';
-      }
-      let html = renderTaskCompletion(leftOff.completion);
-      const note = leftOff.statusNote;
-      if (note) {
-        html += '<section class="status-note-preview"><div class="label">Latest status note</div>' +
-          '<p class="completion-meta">' + esc(note.title || note.path || '') +
-          (note.date ? ' · ' + esc(note.date) : '') + '</p><div class="completion-body">' +
-          safeMarkdown(note.preview || '') + '</div></section>';
-      }
-      const cp = leftOff.checkpoint;
-      if (cp) {
-        const flags = [];
-        if (cp.state) flags.push(cp.state);
-        if (cp.missing) flags.push('missing');
-        if (cp.overdue) flags.push('overdue');
-        html += '<section class="checkpoint-preview"><div class="label">Doc checkpoint</div>' +
-          '<p class="completion-meta">' + esc(flags.join(' · ') || 'open') +
-          (cp.requestedAt ? ' · requested ' + esc(cp.requestedAt) : '') + '</p>' +
-          (cp.reason ? '<p>' + esc(cp.reason) + '</p>' : '') + '</section>';
-      }
-      return html;
     }
 
     function historyItemKey(ev, idx) {
@@ -4142,11 +4904,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!state) return;
       const built = buildSim(state);
       if (!sim || opts.forceRebuild || simStale) {
-        sim = Object.assign({}, built, { alpha: 1, nodeSetChanged: true });
+        sim = Object.assign({}, built, { alpha: 1, nodeSetChanged: true, fitAfterSettle: false });
         if (!graphViewInitialized || opts.fit) graphNeedsFit = true;
       } else {
         sim = mergeSimPreserve(sim, built, { preserveAlpha: true, reheatAlpha: 0.85 });
         if (sim.nodeSetChanged && !graphViewInitialized) graphNeedsFit = true;
+        if (sim.alpha > 0.002) sim.fitAfterSettle = false;
       }
       simStale = false;
       renderGraphTooltip();
@@ -4189,6 +4952,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (viewHistoryBtn) viewHistoryBtn.setAttribute('aria-pressed', String(currentView === 'history'));
       if (viewGraphBtn) viewGraphBtn.setAttribute('aria-pressed', String(graph));
       if (viewLoopsBtn) viewLoopsBtn.setAttribute('aria-pressed', String(loops));
+      if (typeof document.querySelector === 'function') {
+        const shell = document.querySelector('.shell');
+        if (shell && shell.setAttribute) shell.setAttribute('data-view', currentView);
+      }
       if (stage) {
         stage.setAttribute(
           'aria-label',
@@ -4196,14 +4963,36 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         );
       }
       updateHerdrRemoteNote();
+      if (hasNoSpaces(state)) {
+        // firstState calls setView after applyState; do not re-show side chrome.
+        stopLoop();
+        dismissGraphTooltip();
+        renderNoSpacesEmpty();
+        return;
+      }
       if (graph) {
+        // Graph panel replaces stats/sparklines; hide History-only side sections.
+        setShown(statsEl, false);
+        if (typeof document.querySelector === 'function') {
+          setShown(document.querySelector('.sparks'), false);
+        }
+        setShown(leftoffPanel, false);
+        setShown(historyPanel, false);
         updateSim({ forceRebuild: true, fit: !graphViewInitialized });
         startLoop();
+        renderDetail();
       } else {
         stopLoop();
         dismissGraphTooltip();
+        setShown(statsEl, true);
+        if (typeof document.querySelector === 'function') {
+          setShown(document.querySelector('.sparks'), true);
+        }
         if (loops) renderLoopsView();
-        else renderHistoryTree();
+        else {
+          renderHistoryTree();
+          renderDetail();
+        }
       }
     }
 
@@ -4464,6 +5253,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function renderLoopsListFromState() {
       if (!loopsListEl) return;
+      if (hasNoSpaces(state)) {
+        loopsListEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        if (loopsDetailEl) loopsDetailEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        return;
+      }
       const loops = (state && state.loops && state.loops.loops) || [];
       loopsListEl.innerHTML = renderLoopsListHtml(loops, selectedLoopName);
     }
@@ -5054,6 +5848,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
       state = next;
       applyViewMetaFromState(next);
+      if (hasNoSpaces(state)) {
+        lastUpdatedAt = Date.now();
+        tickMeta();
+        renderNoSpacesEmpty();
+        return;
+      }
+      setNoSpacesPanelChrome(false);
       if (!selectedId) {
         const first = (state.projects || []).find(function (p) {
           return p.memory && (p.memory.summary || (p.memory.documents || []).length);
@@ -5063,8 +5864,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       lastUpdatedAt = Date.now();
       tickMeta();
       renderStats(state);
-      drawSpark(spark24, state.sparkline24h, 'var(--cp-accent)');
-      drawSpark(spark7, state.sparkline7d, 'var(--cp-link)');
+      drawSpark(spark24, state.sparkline24h, 'var(--cp-accent)', '24h');
+      drawSpark(spark7, state.sparkline7d, 'var(--cp-link)', '7d');
       renderEvents(state);
       renderHistoryTree();
       renderDetail();
@@ -5115,6 +5916,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       selectedId = null;
+      graphPanelCache = null;
       dismissGraphTooltip();
       renderDetail();
     }
@@ -5169,14 +5971,46 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       };
     }
 
+    function parseViewFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('view')) {
+          const raw = String(params.get('view') || '')
+            .trim()
+            .toLowerCase();
+          if (raw === 'graph' || raw === 'loops' || raw === 'history') return raw;
+        }
+        const hash = String(window.location.hash || '')
+          .replace(/^#/, '')
+          .trim()
+          .toLowerCase();
+        if (hash === 'graph' || hash === 'loops' || hash === 'history') return hash;
+        if (hash.indexOf('view=') === 0) {
+          const v = hash.slice(5);
+          if (v === 'graph' || v === 'loops' || v === 'history') return v;
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      return null;
+    }
+
     function firstState(data) {
       applyState(data, { forceRebuild: true });
-      if (data && data.defaultView === 'graph') setView('graph');
-      else if (data && data.defaultView === 'loops') {
+      const fromUrl = parseViewFromUrl();
+      const want =
+        fromUrl ||
+        (data && (data.defaultView === 'graph' || data.defaultView === 'loops' || data.defaultView === 'history')
+          ? data.defaultView
+          : 'history');
+      if (want === 'graph') setView('graph');
+      else if (want === 'loops') {
         setView('loops');
         const rows = (data.loops && data.loops.loops) || [];
         const pick = rows.find(function (l) { return l && l.active; }) || rows[0];
         if (pick && pick.name) selectLoop(pick.name);
+      } else {
+        setView('history');
       }
     }
 
@@ -5185,19 +6019,72 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       return;
     }
 
+    const urlSpacePick = parseViewSpaceFromUrl();
+    const urlHasNamedSpace = urlSpacePick !== undefined && urlSpacePick !== null;
     const pendingPick = resolveInitialViewSpacePick();
     if (pendingPick !== undefined) viewSpaceName = pendingPick;
 
-    fetch('/api/state' + apiViewQuery())
-      .then(function (r) {
-        return r.json();
-      })
+    function finalizeViewSpaceFromState(data) {
+      const spaces = (data && data.dashboard && data.dashboard.spaces) || [];
+      if (hasNoSpaces(data)) {
+        viewSpaceName = null;
+        dashboardViewSpaceName = null;
+        return data;
+      }
+      const serveName = data && data.dashboard ? data.dashboard.serveSpace : null;
+      const serverView = data && data.dashboard ? data.dashboard.viewSpace : null;
+      let picked;
+      if (urlHasNamedSpace) {
+        picked = pickViewSpaceName(spaces, viewSpaceName != null ? viewSpaceName : serverView);
+      } else {
+        // No ?space=: named serve wins over localStorage; else saved; else first/server.
+        picked = pickViewSpaceName(spaces, {
+          preferServe: true,
+          serveName: serveName,
+          preferred: readSavedViewSpace() || serverView,
+        });
+      }
+      if (picked !== viewSpaceName) {
+        viewSpaceName = picked;
+        dashboardViewSpaceName = viewSpaceName;
+      } else {
+        dashboardViewSpaceName = viewSpaceName;
+      }
+      return data;
+    }
+
+    function loadInitialState() {
+      return fetch('/api/state' + apiViewQuery())
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (data) {
+          finalizeViewSpaceFromState(data);
+          // If our preferred pick was invalid, the first response may be for a
+          // missing space — re-fetch the resolved named view once.
+          const resolved = viewSpaceName;
+          const responded = data && data.dashboard ? data.dashboard.viewSpace : null;
+          if (resolved && responded && resolved !== responded && !hasNoSpaces(data)) {
+            return fetch('/api/state?' + VIEW_SPACE_QUERY + '=' + encodeURIComponent(resolved))
+              .then(function (r2) {
+                return r2.json();
+              })
+              .then(function (data2) {
+                finalizeViewSpaceFromState(data2);
+                return data2;
+              });
+          }
+          if (!resolved && !hasNoSpaces(data) && responded) {
+            viewSpaceName = responded;
+            dashboardViewSpaceName = responded;
+          }
+          return data;
+        });
+    }
+
+    loadInitialState()
       .then(function (data) {
         applyViewMetaFromState(data);
-        if (viewSpaceName === undefined) {
-          viewSpaceName = data && data.dashboard ? data.dashboard.viewSpace : null;
-          dashboardViewSpaceName = viewSpaceName;
-        }
         syncViewSpaceToUrl();
         persistViewSpacePick();
         firstState(data);

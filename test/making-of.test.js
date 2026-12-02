@@ -383,6 +383,60 @@ cat "${stubDir}/stream.jsonl"
     }
   });
 
+
+  it('aflt run archives calls.jsonl for a regular (non-loop) session', () => {
+    const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-mo-run-stub-'));
+    const stub = path.join(stubDir, 'cursor-agent');
+    fs.copyFileSync(path.join(FIX, 'cursor-stream.jsonl'), path.join(stubDir, 'stream.jsonl'));
+    fs.writeFileSync(
+      stub,
+      `#!/usr/bin/env bash
+set -euo pipefail
+if [[ "\${1:-}" == "create-chat" ]]; then
+  node -e 'process.stdout.write(require("crypto").randomUUID()+"\\n")'
+  exit 0
+fi
+echo "$*" > "${stubDir}/argv.txt"
+cat "${stubDir}/stream.jsonl"
+`,
+      { mode: 0o755 }
+    );
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'af-mo-run-cwd-'));
+    try {
+      const r = spawnSync(
+        process.execPath,
+        [afJs, 'run', 'box-hello', '--prompt', 'Reply pong', '--cwd', cwd, '--force', '--trust', '--engine', 'cursor', '--json'],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            HOME: home,
+            AGENTFLEET_HOME: home,
+            AGENTFLEET_CURSOR_BIN: stub,
+            XDG_CONFIG_HOME: path.join(home, '.config'),
+          },
+          timeout: 30000,
+        }
+      );
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      const out = JSON.parse(r.stdout);
+      assert.equal(out.ok, true, r.stdout);
+      const sid = out.session && out.session.id;
+      assert.ok(sid, r.stdout);
+      const runDir = path.join(home, 'runs', sid);
+      assert.ok(fs.existsSync(path.join(runDir, 'calls.jsonl')), 'calls.jsonl should be written for a non-loop session');
+      const calls = readLines(path.join(runDir, 'calls.jsonl'));
+      assert.ok(calls.length >= 1, 'expected at least one recorded call');
+      const engineDir = path.join(runDir, 'engine');
+      assert.ok(fs.existsSync(engineDir), 'engine archive should exist');
+      const engineFiles = fs.readdirSync(engineDir);
+      assert.ok(engineFiles.some((f) => f.endsWith('.stream.jsonl')), engineFiles.join(','));
+    } finally {
+      fs.rmSync(stubDir, { recursive: true, force: true });
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('aflt making-of writes a self-contained page with calls, commits and artifacts', () => {
     seedLoop();
     const out = path.join(home, 'out', 'demo.html');
@@ -521,6 +575,7 @@ cat "${stubDir}/stream.jsonl"
 
   it('dashboard serves /making-of/<loop>, commit diffs and artifacts only', async () => {
     seedLoop();
+    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
     handle.server.listen(0, '127.0.0.1');
@@ -560,5 +615,262 @@ cat "${stubDir}/stream.jsonl"
     } finally {
       await handle.close();
     }
+  });
+
+  function seedStandaloneSession() {
+    const sessionId = 'box-hello-ef6ffb';
+    const runDir = path.join(home, 'runs', sessionId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const turn = {
+      v: 1,
+      sessionId,
+      engine: 'cursor',
+      at: '2026-12-01T12:00:00.000Z',
+      prompt: 'Say hi in one sentence.',
+      reply: 'Hello there from a standalone session.',
+      usage: { totalInput: 10, inputTokens: 10, outputTokens: 8, model: 'Auto', accuracy: 'reported' },
+    };
+    fs.writeFileSync(path.join(runDir, 'turns.jsonl'), JSON.stringify(turn) + '\n');
+    fs.writeFileSync(
+      path.join(runDir, 'usage-summary.json'),
+      JSON.stringify({ v: 1, totalInput: 10, outputTokens: 8, totalTokens: 18, accuracy: 'reported', cli: 'cursor' }) + '\n'
+    );
+    const sessionsPath = path.join(home, 'sessions.json');
+    const reg = fs.existsSync(sessionsPath) ? JSON.parse(fs.readFileSync(sessionsPath, 'utf8')) : { sessions: [] };
+    reg.sessions = reg.sessions || [];
+    if (!reg.sessions.some((s) => s.id === sessionId)) {
+      reg.sessions.push({
+        id: sessionId,
+        title: 'box-hello',
+        project: 'dash',
+        engine: 'cursor',
+        status: 'done',
+        cwd: repo,
+        lastUsed: '2026-12-01T12:00:05.000Z',
+      });
+    }
+    fs.writeFileSync(sessionsPath, JSON.stringify(reg, null, 2));
+    return sessionId;
+  }
+
+  it('collectSession builds a making-of report from turns when no engine archive exists', () => {
+    const sessionId = seedStandaloneSession();
+    const mo = require('../lib/making-of');
+    const data = mo.collectSession(sessionId, { fleetHome: home });
+    assert.equal(data.run.scope, 'session');
+    assert.equal(data.run.sessionId, sessionId);
+    assert.equal(data.run.loop, null);
+    assert.equal(data.run.displayName, 'box-hello');
+    assert.equal(data.phases.length, 1);
+    assert.equal(data.phases[0].type, 'session');
+    assert.equal(data.phases[0].phase, 'box-hello');
+    assert.ok(data.calls.length >= 1);
+    assert.match(data.calls[0].output.text, /Hello there/);
+    assert.ok(data.gaps.some((g) => /turns\.jsonl/.test(g)));
+    assert.doesNotMatch(JSON.stringify(data.phases.map((p) => p.phase)), /write-hello|m0|m1/);
+    // Registry `done` → completed; never leave raw active on the Making of header.
+    assert.equal(data.run.status, 'completed');
+    assert.notEqual(data.run.status, 'active');
+  });
+
+  it('collectSession derives lifecycle status (not registry active) for finished sessions', () => {
+    const mo = require('../lib/making-of');
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus({ status: 'active', lastExit: 0 }),
+      'idle'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus({ status: 'active', lastExit: 1 }),
+      'failed'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus(
+        { id: 'w1', status: 'active', lastExit: 0 },
+        { loopSessionOutcomes: { w1: 'completed' } }
+      ),
+      'completed'
+    );
+    assert.equal(
+      mo.deriveMakingOfLifecycleStatus(
+        { id: 'w2', status: 'active', lastExit: 0 },
+        { loopSessionOutcomes: { w2: 'passed' } }
+      ),
+      'completed'
+    );
+    const sid = 'active-finished-mo-001';
+    const run = path.join(home, 'runs', sid);
+    fs.mkdirSync(run, { recursive: true });
+    fs.writeFileSync(
+      path.join(run, 'turns.jsonl'),
+      JSON.stringify({
+        v: 1,
+        sessionId: sid,
+        at: '2026-12-01T12:00:00.000Z',
+        prompt: 'hi',
+        reply: 'yo',
+      }) + '\n'
+    );
+    const sessionsPath = path.join(home, 'sessions.json');
+    const reg = fs.existsSync(sessionsPath)
+      ? JSON.parse(fs.readFileSync(sessionsPath, 'utf8'))
+      : { version: 1, sessions: [] };
+    reg.sessions = reg.sessions || [];
+    reg.sessions.push({
+      id: sid,
+      title: 'still-active-finished',
+      engine: 'cursor',
+      status: 'active',
+      lastExit: 0,
+      cwd: repo,
+    });
+    fs.writeFileSync(sessionsPath, JSON.stringify(reg, null, 2));
+    const data = mo.collectSession(sid, { fleetHome: home });
+    assert.notEqual(data.run.status, 'active');
+    assert.ok(['idle', 'completed', 'failed', 'working', 'archived'].includes(data.run.status), data.run.status);
+    assert.notEqual(data.run.status, 'passed');
+  });
+
+  it('collectSession uses session lifecycle completed (not phase passed) for loop workers', () => {
+    const mo = require('../lib/making-of');
+    const sid = 'loop-worker-mo-status-001';
+    const run = path.join(home, 'runs', sid);
+    fs.mkdirSync(run, { recursive: true });
+    fs.writeFileSync(
+      path.join(run, 'turns.jsonl'),
+      JSON.stringify({
+        v: 1,
+        sessionId: sid,
+        at: '2026-12-01T12:00:00.000Z',
+        prompt: 'write greeting',
+        reply: 'ok',
+      }) + '\n'
+    );
+    const sessionsPath = path.join(home, 'sessions.json');
+    const reg = fs.existsSync(sessionsPath)
+      ? JSON.parse(fs.readFileSync(sessionsPath, 'utf8'))
+      : { version: 1, sessions: [] };
+    reg.sessions = reg.sessions || [];
+    reg.sessions.push({
+      id: sid,
+      title: 'loop-write-greeting',
+      engine: 'cursor',
+      status: 'active',
+      lastExit: 0,
+      cwd: repo,
+      project: 'demo',
+      tags: ['loop', 'demo-loop', 'loop-phase'],
+    });
+    fs.writeFileSync(sessionsPath, JSON.stringify(reg, null, 2));
+    const loopDir = path.join(home, 'loops', 'demo-loop');
+    fs.mkdirSync(loopDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(loopDir, 'state.json'),
+      JSON.stringify({
+        version: 1,
+        name: 'demo-loop',
+        status: 'completed',
+        definition: { name: 'demo-loop', project: 'demo', cwd: repo, phases: [] },
+        phases: {
+          'write-greeting': { id: 'write-greeting', sessionId: sid, status: 'passed' },
+        },
+      })
+    );
+    const data = mo.collectSession(sid, { fleetHome: home });
+    assert.equal(data.run.status, 'completed');
+    assert.notEqual(data.run.status, 'passed');
+    assert.equal(data.phases[0].status, 'completed');
+  });
+
+  it('runDir and collectSession read an explicit fleetHome when process home differs', () => {
+    const sessionId = 'foreign-home-mo-001';
+    const foreign = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-mo-foreign-'));
+    try {
+      const run = path.join(foreign, 'runs', sessionId);
+      fs.mkdirSync(run, { recursive: true });
+      const call = {
+        v: 1,
+        phase: null,
+        index: 1,
+        timestamp: '2026-12-01T17:00:00.000Z',
+        engine: 'cursor',
+        model: 'Auto',
+        chatId: null,
+        input: [{ type: 'user', text: 'foreign home call' }],
+        output: { text: 'from-foreign', reasoning: '', reasoningEncrypted: false, toolRequests: [] },
+        toolCalls: [],
+        tokens: null,
+        cost: null,
+        costBasis: null,
+      };
+      fs.writeFileSync(path.join(run, 'calls.jsonl'), JSON.stringify(call) + '\n');
+      fs.writeFileSync(
+        path.join(foreign, 'sessions.json'),
+        JSON.stringify({
+          version: 1,
+          sessions: [{ id: sessionId, title: 'foreign', engine: 'cursor', status: 'done', cwd: foreign }],
+        }) + '\n'
+      );
+      const mo = require('../lib/making-of');
+      assert.equal(mo.runDir(sessionId), path.join(home, 'runs', sessionId));
+      assert.equal(mo.runDir(sessionId, { fleetHome: foreign }), path.join(foreign, 'runs', sessionId));
+      const empty = mo.buildSessionRecord(sessionId, {});
+      assert.equal(empty.calls.length, 0);
+      const data = mo.collectSession(sessionId, { fleetHome: foreign });
+      assert.equal(data.totals.calls, 1);
+      assert.equal(data.calls[0].output.text, 'from-foreign');
+      assert.equal(process.env.AGENTFLEET_HOME, home);
+    } finally {
+      fs.rmSync(foreign, { recursive: true, force: true });
+    }
+  });
+
+  it('dashboard serves /making-of/session/<id> without colliding with loop routes', async () => {
+    const sessionId = seedStandaloneSession();
+    seedLoop();
+    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
+    const dash = require('../lib/dashboard');
+    const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
+    handle.server.listen(0, '127.0.0.1');
+    await new Promise((resolve) => handle.server.once('listening', resolve));
+    const port = handle.server.address().port;
+    const get = (p) =>
+      new Promise((resolve, reject) => {
+        http
+          .get({ host: '127.0.0.1', port, path: p }, (res) => {
+            let body = '';
+            res.on('data', (c) => (body += c));
+            res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+          })
+          .on('error', reject);
+      });
+    try {
+      const page = await get(`/making-of/session/${sessionId}`);
+      assert.equal(page.status, 200);
+      assert.match(page.type, /text\/html/);
+      assert.match(page.body, /making-of-data/);
+      assert.match(page.body, /box-hello/);
+      const json = JSON.parse((await get(`/making-of/session/${sessionId}.json`)).body);
+      assert.equal(json.run.scope, 'session');
+      assert.equal(json.run.sessionId, sessionId);
+      assert.equal(json.links.diffBase, `/making-of/session/${sessionId}/commit/`);
+      assert.ok(json.calls.length >= 1);
+      const loopPage = await get('/making-of/demo');
+      assert.equal(loopPage.status, 200);
+      assert.equal((await get('/making-of/session/missing-session-zzzzzz')).status, 404);
+      assert.equal((await get('/making-of/session')).status, 404);
+    } finally {
+      await handle.close();
+    }
+  });
+
+});
+
+describe('making-of phase timeline bar', () => {
+  it('script-only phases (zero calls/credits) share the bar equally', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'templates', 'making-of', 'view.html'), 'utf8');
+    assert.match(src, /flex:\$\{tot>0\?Math\.max\(w\(p\)\/tot,0\.02\):1\}/);
+    assert.match(src, /text-overflow:ellipsis/);
+    assert.match(src, /D\.run&&D\.run\.scope==='session'\?'This session':'All phases'/);
+    assert.match(src, /D\.phases\.map\(p=>`<option value=/);
   });
 });

@@ -80,6 +80,8 @@ describe('dashboard loops polish', () => {
   }
 
   async function withServer(fn) {
+    const { promoteFleetRootToNamedSpace } = require('./_named-space-view');
+    promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME);
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({
       loopScheduler: false,
@@ -267,12 +269,17 @@ describe('dashboard loops polish', () => {
     assert.equal(okView.activityState, 'working');
   });
 
-  it('d: lands on Loops when loops exist, History otherwise; serves a favicon', async () => {
+  it('d: always defaults to History (Loops still reachable); serves a favicon', async () => {
     const loop = require('../lib/loop');
     const dash = require('../lib/dashboard');
     assert.equal(dash.collectState({ enrichmentById: {} }).defaultView, 'history');
     seedLoop(loop, definition());
-    assert.equal(dash.collectState({ enrichmentById: {} }).defaultView, 'loops');
+    // Spaces with loops still open on History (not Loops).
+    assert.equal(dash.collectState({ enrichmentById: {} }).defaultView, 'history');
+    assert.ok(
+      dash.collectState({ enrichmentById: {} }).views.includes('loops'),
+      'Loops remains a selectable view'
+    );
 
     await withServer(async (port) => {
       const icon = await httpGet(port, '/favicon.ico');
@@ -281,6 +288,7 @@ describe('dashboard loops polish', () => {
       assert.match(icon.body, /^<svg /);
       const page = await httpGet(port, '/');
       assert.match(page.body, /<link rel="icon"/);
+      assert.match(page.body, /id="view-loops"/);
     });
 
     const ui = require('../templates/dashboard/dashboard.js');
@@ -289,7 +297,9 @@ describe('dashboard loops polish', () => {
       path.join(__dirname, '..', 'templates', 'dashboard', 'dashboard.js'),
       'utf8'
     );
-    assert.match(src, /defaultView === 'loops'/);
+    // Explicit ?view= / #loops (or defaultView) can still open Loops.
+    assert.match(src, /parseViewFromUrl|view=loops|want === 'loops'/);
+    assert.match(src, /setView\('loops'\)/);
   });
 
   it('e: detail pane re-syncs when the polled loop row changes', () => {

@@ -79,10 +79,10 @@ describe('aflt init (new looped project)', () => {
     assert.equal(cfg.space, 'seeded-space');
     assert.equal(out.space.name, 'seeded-space');
 
-    const forced = af(['init', 'seeded', '--dir', dir, '--yes', '--json', '--force', '--no-space']);
+    const forced = af(['init', 'seeded', '--dir', dir, '--yes', '--json', '--force', '--space', 'seeded-space']);
     assert.equal(forced.status, 0, forced.stderr);
     const fo = JSON.parse(forced.stdout);
-    assert.equal(fo.space, null);
+    assert.equal(fo.space.name, 'seeded-space');
     assert.deepEqual(fo.files.map((f) => f.action).slice(0, 2), ['overwritten', 'overwritten']);
     assert.match(fs.readFileSync(path.join(dir, 'SPEC.md'), 'utf8'), /## How we know it works/);
   });

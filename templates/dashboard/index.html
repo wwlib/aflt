@@ -99,7 +99,7 @@
           </div>
           <label class="spread-control" for="graph-spread">
             Spread
-            <input type="range" id="graph-spread" min="0" max="100" value="30" step="1"/>
+            <input type="range" id="graph-spread" min="0" max="100" value="35" step="1"/>
           </label>
         </div>
         <svg id="graph" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -124,7 +124,7 @@
           <label class="loops-start-path" for="loops-start-input">
             Start from file
             <span class="loops-start-row">
-              <input type="text" id="loops-start-input" placeholder="$AGENTFLEET_HOME/loops/definitions/name.json" autocomplete="off" spellcheck="false"/>
+              <input type="text" id="loops-start-input" placeholder="loops/definitions/name.json" autocomplete="off" spellcheck="false"/>
               <button type="button" id="loops-start-btn" class="loops-btn">Start</button>
             </span>
           </label>
@@ -170,7 +170,7 @@
           </div>
         </div>
         <div class="hint loops-hint">
-          Loops run via the dashboard scheduler · approval gates pause until Approve · definitions save under $AGENTFLEET_HOME/loops/definitions
+          Loops run via the dashboard scheduler · approval gates pause until Approve · definitions save under this space’s loops/definitions
         </div>
       </div>
     </main>
@@ -180,11 +180,11 @@
       <section class="sparks">
         <div class="spark-block">
           <div class="label">last 24h</div>
-          <svg class="spark" id="spark24" viewBox="0 0 280 40" preserveAspectRatio="none"></svg>
+          <div class="spark-host" id="spark24"></div>
         </div>
         <div class="spark-block">
           <div class="label">last 7d</div>
-          <svg class="spark" id="spark7" viewBox="0 0 280 40" preserveAspectRatio="none"></svg>
+          <div class="spark-host" id="spark7"></div>
         </div>
       </section>
       <section class="detail" id="detail">

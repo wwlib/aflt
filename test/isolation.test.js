@@ -39,7 +39,7 @@ describe('isolation checks', () => {
     }
   });
 
-  it('flags global instructions, a shared memory repo and a shared or default space', () => {
+  it('flags global instructions, a shared memory repo and a missing named space', () => {
     const root = tmp('aflt-iso-');
     try {
       const proj = path.join(root, 'proj');
@@ -96,8 +96,9 @@ describe('isolation checks', () => {
       fs.mkdirSync(seeded);
       fs.writeFileSync(path.join(seeded, 'SPEC.md'), '# spec\n');
       fs.writeFileSync(path.join(seeded, 'AGENTS.md'), '# agents\n');
-      const ok = projectInit.initProject({ name: 'seeded', dir: seeded, space: false, env: {}, home: root });
+      const ok = projectInit.initProject({ name: 'seeded', dir: seeded, env: {}, home: root });
       assert.equal(ok.ok, true);
+      assert.ok(ok.space && ok.space.name === 'seeded');
       assert.equal(fs.readFileSync(path.join(seeded, 'SPEC.md'), 'utf8'), '# spec\n');
 
       const busy = path.join(root, 'busy');
@@ -105,13 +106,14 @@ describe('isolation checks', () => {
       fs.writeFileSync(path.join(busy, 'server.js'), '// old code\n');
       fs.writeFileSync(path.join(busy, 'notes.txt'), 'old notes\n');
       assert.throws(
-        () => projectInit.initProject({ name: 'busy', dir: busy, space: false, env: {}, home: root }),
+        () => projectInit.initProject({ name: 'busy', dir: busy, env: {}, home: root }),
         /not empty \(notes\.txt, server\.js\).*--existing/
       );
       assert.equal(fs.existsSync(path.join(busy, '.git')), false, 'nothing written on refusal');
-      const res = projectInit.initProject({ name: 'busy', dir: busy, space: false, existing: true, env: {}, home: root });
+      const res = projectInit.initProject({ name: 'busy', dir: busy, existing: true, env: {}, home: root });
       assert.deepEqual(res.existingEntries, ['notes.txt', 'server.js']);
-      assert.ok(res.isolation.warnings.some((w) => w.code === 'shared-space'));
+      assert.ok(res.space && res.space.name === 'busy');
+      assert.equal(res.isolation.ok, true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -124,7 +126,7 @@ describe('isolation checks', () => {
       fs.writeFileSync(path.join(root, 'AGENTS.md'), '# parent rules\n');
       const dir = path.join(root, 'p');
       assert.throws(
-        () => projectInit.initProject({ name: 'p', dir, space: false, isolated: true, env: {}, home: root }),
+        () => projectInit.initProject({ name: 'p', dir, isolated: true, env: {}, home: root }),
         /isolation check failed[\s\S]*AGENTS\.md/
       );
       assert.equal(fs.existsSync(dir), false);

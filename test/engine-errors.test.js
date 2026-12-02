@@ -61,4 +61,23 @@ describe('classifyEngineError', () => {
       assert.equal(classifyEngineError(text, { engine: 'cursor' }), null);
     });
   }
+
+  it('hints cursor-agent login when Cursor stderr says agent login', () => {
+    const r = classifyEngineError(
+      "Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY environment variable.",
+      { engine: 'cursor' }
+    );
+    assert.equal(r.kind, 'auth_required');
+    assert.match(r.message, /cursor-agent login/);
+    assert.match(r.message, /CURSOR_API_KEY/);
+    assert.doesNotMatch(r.line, /cursor-agent login/);
+  });
+
+  it('does not repeat the hint when stderr already names cursor-agent login', () => {
+    const r = classifyEngineError('Not logged in. Please log in with `cursor-agent login`.', {
+      engine: 'cursor',
+    });
+    assert.equal(r.kind, 'auth_required');
+    assert.equal((r.message.match(/cursor-agent login/g) || []).length, 1);
+  });
 });

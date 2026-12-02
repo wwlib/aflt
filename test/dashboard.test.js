@@ -77,6 +77,24 @@ function seedSession(home, partial) {
   });
 }
 
+/**
+ * Dashboard HTTP views are named-space-only. Move fleet-root sessions/runs into
+ * $HOME/.agentfleet/spaces/<name> (same root as listNamedSpaceDirs) so
+ * createDashboardServer /api/state (no ?space=) can see them.
+ */
+function promoteFleetRootToNamedSpace(fleetHome, name = 'dash') {
+  const spacesRoot = path.join(process.env.HOME || fleetHome, '.agentfleet', 'spaces');
+  const spaceHome = path.join(spacesRoot, name);
+  fs.mkdirSync(spaceHome, { recursive: true, mode: 0o700 });
+  for (const rel of ['sessions.json', 'runs', 'loops', 'doc-checkpoints', 'doc-bot-pending.json']) {
+    const src = path.join(fleetHome, rel);
+    const dst = path.join(spaceHome, rel);
+    if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
+    fs.renameSync(src, dst);
+  }
+  return { name, home: spaceHome };
+}
+
 function httpRequest(port, pathname, opts = {}) {
   return new Promise((resolve, reject) => {
     const { body, ...reqOpts } = opts;
@@ -314,18 +332,46 @@ describe('aflt dashboard', () => {
     assert.equal((snapshot.match(/<line /g) || []).length, expected.length);
   });
 
-  it('shortens long node labels while preserving full session identities and short IDs', () => {
+  it('prefers session titles on graph labels and wraps/ellipsizes long ids at a word boundary', () => {
     const dash = loadDashboard(home);
-    const ids = ['pla-funnel-lifecycle-29c501', 'pla-funnel-lifecycle-29c502', '123456789012345678', 'short'];
-    const state = dash.aggregateDashboard({ sessions: ids.map((id) => ({ id, project: 'alpha' })) });
+    const longTitle = 'regular-session-with-a-long-descriptive-title';
+    const ids = [
+      'pla-funnel-lifecycle-29c501',
+      'pla-funnel-lifecycle-29c502',
+      '123456789012345678',
+      'short',
+      'regular-session-with-a-long-descriptive-title-bdd2b4',
+    ];
+    const state = dash.aggregateDashboard({
+      sessions: [
+        { id: ids[0], title: 'Long agent', project: 'alpha' },
+        { id: ids[1], project: 'alpha' },
+        { id: ids[2], project: 'alpha' },
+        { id: ids[3], project: 'alpha' },
+        { id: ids[4], title: longTitle, project: 'alpha' },
+      ],
+    });
     assert.deepEqual(state.sessions.map((s) => s.id), ids);
-    assert.deepEqual(state.sessions.map((s) => s.nodeLabel), [
-      'pla-funne...29c501', 'pla-funne...29c502', '123456789012345678', 'short',
-    ]);
+    const labels = state.sessions.map((s) => s.nodeLabel);
+    assert.equal(labels[0], 'Long agent');
+    // Long id wraps onto two lines instead of truncating at the old 22-char cap.
+    assert.ok(labels[1].includes('\n'), 'expected wrapped id label: ' + labels[1]);
+    assert.ok(!labels[1].includes('pla-funne...29c501'));
+    assert.ok(labels[1].length > 22 || labels[1].includes('\n'));
+    assert.equal(labels[2], '123456789012345678');
+    assert.equal(labels[3], 'short');
+    // Long human title is not chopped at 22 chars ("regular-session-with…").
+    assert.ok(!/^regular-session-with…$/.test(labels[4]));
+    assert.ok(labels[4].includes('long-descriptive') || labels[4].includes('descriptive-title'));
+    assert.ok(labels[4].includes('\n') || labels[4].length > 22);
+    assert.ok(dash.SESSION_NODE_LABEL_LINE > 22 || dash.SESSION_NODE_LABEL_LINES >= 2);
+
     const svg = dash.renderSvg(state);
-    assert.ok(svg.includes('>pla-funne...29c501</text>'));
+    assert.ok(svg.includes('>Long agent</text>') || svg.includes('Long agent</tspan>'));
     assert.ok(svg.includes('Session ID: pla-funnel-lifecycle-29c501\n'));
-    assert.ok(!svg.includes('>pla-funnel-lifecycle-29c501</text>'));
+    assert.ok(!svg.includes('pla-funne...29c501'));
+    // Full title stays in the tooltip/aria path even when the visible label wraps.
+    assert.ok(svg.includes('Session ID: regular-session-with-a-long-descriptive-title-bdd2b4\n'));
   });
 
   it('focuses the uniquely live labeled terminal rather than stale saved Herdr metadata', async () => {
@@ -376,8 +422,9 @@ describe('aflt dashboard', () => {
 
   it('requires a local authenticated POST for Herdr focus and never writes the registry', async () => {
     const session = seedSession(home, { title: 'Focus me', project: 'alpha' });
+    const space = promoteFleetRootToNamedSpace(home);
     const dash = loadDashboard(home);
-    const registryFile = path.join(home, 'sessions.json');
+    const registryFile = path.join(space.home, 'sessions.json');
     const before = fs.readFileSync(registryFile, 'utf8');
     const focused = [];
     let fail = false;
@@ -1081,7 +1128,7 @@ describe('aflt dashboard', () => {
     assert.equal(client.renderGraphHint(null, null), '');
   });
 
-  it('limits session popups to escaped state, ID, engine, status and Herdr status', () => {
+  it('limits session popups to escaped state, ID, engine and Herdr (no registry active)', () => {
     const client = require('../templates/dashboard/dashboard');
     const html = client.renderGraphHint({
       name: 'project-private',
@@ -1091,16 +1138,15 @@ describe('aflt dashboard', () => {
       status: 'active', engine: '<copilot>', herdr: { runtime: '<running>' },
       completion: { summary: 'Long completion' },
     });
-    assert.equal((html.match(/<p>/g) || []).length, 5);
+    assert.equal((html.match(/<p>/g) || []).length, 4);
     assert.match(html, /State: <strong>Working<\/strong>/);
     assert.match(html, /Session ID: <code>worker&lt;id&gt;<\/code>/);
     assert.match(html, /Engine: <strong>&lt;copilot&gt;<\/strong>/);
-    assert.match(html, /<p>Status: <strong>active<\/strong>/);
-    assert.match(html, /Herdr status: <strong>&lt;running&gt;<\/strong>/);
-    assert.doesNotMatch(html, /project-private|Project progress|Long note|Session title|Long completion|Doc Bot|<copilot>|<running>/);
+    assert.match(html, /Herdr: <strong>&lt;running&gt;<\/strong>/);
+    assert.doesNotMatch(html, /Status:|project-private|Project progress|Long note|Session title|Long completion|Doc Bot|<copilot>|<running>/);
     const missing = client.renderGraphHint(null, { id: 'unreported', displayState: 'idle' });
     assert.match(missing, /State: <strong>Idle<\/strong>/);
-    assert.match(missing, /Herdr status: <strong>unknown<\/strong>/);
+    assert.match(missing, /Herdr: <strong>unknown<\/strong>/);
   });
 
   it('serves project documents through state/SSE and refreshes note edits without registry writes', async () => {
@@ -1109,6 +1155,7 @@ describe('aflt dashboard', () => {
     fs.mkdirSync(path.join(repo, 'alpha', 'status-notes'), { recursive: true });
     const note = path.join(repo, 'alpha', 'status-notes', '2026-11-16-note.md');
     fs.writeFileSync(note, '# Proposal\nDraft');
+    promoteFleetRootToNamedSpace(home);
     const handle = dash.createDashboardServer({
       sessions: [], memoryRepo: repo, enrichmentById: {},
       sseIntervalMs: 60_000, registryPollMs: 60_000,
@@ -1324,7 +1371,7 @@ describe('aflt dashboard', () => {
     assert.doesNotMatch(css, /\.edge\.parent\s*\{[^}]*stroke-dasharray/);
     const nodeLayer = graphWorld.children[2];
     const longSession = nodeLayer.children.find((n) => n.getAttribute('data-id') === 'pla-funnel-lifecycle-29c501');
-    assert.equal(longSession.children[1].textContent, 'pla-funne...29c501');
+    assert.equal(longSession.children[1].textContent, 'Long agent');
     assert.match(longSession.getAttribute('aria-label'), /^pla-funnel-lifecycle-29c501/);
     longSession.dispatch('mouseenter', {});
     assert.match(element('graph-tooltip').innerHTML, /Session ID: <code>pla-funnel-lifecycle-29c501<\/code>/);
@@ -1397,10 +1444,18 @@ describe('aflt dashboard', () => {
     assert.equal(element('project-select').value, 'project:alpha');
     assert.match(element('project-memory').innerHTML, /Alpha/);
     const session = nodeLayer.children.find((n) => n.getAttribute('data-id') === 'beta-session');
-    assert.equal(session.children[1].textContent, 'beta-session');
+    assert.equal(session.children[1].textContent, 'Beta worker');
     assert.equal(session.children[1].getAttribute('visibility'), 'visible');
     assert.equal(session.children[1].getAttribute('class'), 'session-label');
-    assert.equal(session.children[1].getAttribute('y'), String(Number(session.children[0].getAttribute('cy')) + 22));
+    // Label sits below the circle: cy + r + GRAPH_LABEL_Y_OFFSET (18).
+    assert.equal(
+      session.children[1].getAttribute('y'),
+      String(
+        Number(session.children[0].getAttribute('cy')) +
+          Number(session.children[0].getAttribute('r')) +
+          18
+      )
+    );
     session.dispatch('dblclick', { stopPropagation() { this.stopped = true; } });
     assert.match(element('action-status').textContent, /live local dashboard/);
     assert.match(session.children[0].getAttribute('class'), /completed/);
@@ -1460,8 +1515,12 @@ describe('aflt dashboard', () => {
             }),
           };
         }
+        if (/\/making-of\//.test(String(url))) {
+          return { ok: true, json: async () => ({ totals: { calls: 0, toolCalls: 0 }, commits: [] }) };
+        }
         if (!opts) return { json: async () => state };
-        focusRequests.push({ url, opts });
+        // Only Herdr focus / mutating POSTs are tracked here (graph panel GETs use Accept headers).
+        if (opts.method === 'POST') focusRequests.push({ url, opts });
         return { ok: !focusError, json: async () => focusError ? { error: focusError } : { ok: true } };
       },
       EventSource: function () { source = this; },
@@ -1626,6 +1685,7 @@ describe('aflt dashboard', () => {
       lastUsed: '2024-01-01T00:00:00.000Z',
       created: '2024-01-01T00:00:00.000Z',
     });
+    promoteFleetRootToNamedSpace(home);
 
     const dash = loadDashboard(home);
     const registry = require('../lib/registry');
@@ -1681,7 +1741,11 @@ describe('aflt dashboard', () => {
       assert.match(sse.body, /^data: /m);
       const line = sse.body.split('\n').find((l) => l.startsWith('data: '));
       const ssePayload = JSON.parse(line.slice(6));
-      assert.ok(ssePayload.sessions.some((s) => s.title === 'dash-alpha'));
+      // SSE tracks the serve home (fleet root here). Named-space sessions are on /api/state.
+      assert.ok(Array.isArray(ssePayload.sessions));
+      assert.ok(!ssePayload.sessions.some((s) => s.title === 'dash-alpha'));
+      assert.equal(payload.dashboard.viewSpace, 'dash');
+      assert.ok(payload.dashboard.spaces.some((s) => s.name === 'dash'));
 
       assert.equal(saveCalls, 0);
       assert.equal(updateCalls, 0);
@@ -1776,11 +1840,12 @@ describe('aflt dashboard', () => {
 
   it('captures native completion messages over live SSE and exposes their notes without changing the registry', async () => {
     const session = seedSession(home, { title: 'Feature', project: 'alpha', engine: 'copilot', status: 'active' });
+    const space = promoteFleetRootToNamedSpace(home);
     const repo = path.join(home, 'memory');
     fs.mkdirSync(repo);
     const source = path.join(process.env.AGENTFLEET_COPILOT_HOME, 'session-state', session.chatId, 'events.jsonl');
     fs.mkdirSync(path.dirname(source), { recursive: true });
-    const registryFile = path.join(home, 'sessions.json');
+    const registryFile = path.join(space.home, 'sessions.json');
     const before = fs.readFileSync(registryFile, 'utf8');
     const dash = loadDashboard(home);
     const handle = dash.createDashboardServer({
@@ -1858,9 +1923,11 @@ describe('aflt dashboard', () => {
       runHost: os.hostname(),
       lastUsed: '2026-11-19T12:00:00.000Z',
     });
-    const runDir = path.join(home, 'runs', child.id);
-    fs.mkdirSync(runDir, { recursive: true });
-    fs.writeFileSync(path.join(runDir, 'log.txt'), 'keep\n', 'utf8');
+    const runDirRoot = path.join(home, 'runs', child.id);
+    fs.mkdirSync(runDirRoot, { recursive: true });
+    fs.writeFileSync(path.join(runDirRoot, 'log.txt'), 'keep\n', 'utf8');
+    const space = promoteFleetRootToNamedSpace(home);
+    const runDir = path.join(space.home, 'runs', child.id);
 
     const dash = loadDashboard(home);
     const handle = dash.createDashboardServer({
@@ -1940,30 +2007,43 @@ describe('aflt dashboard', () => {
       assert.ok(idleBody.archived.some((s) => s.id === child.id || s.id === parent.id));
       assert.ok(!idleBody.archived.some((s) => s.id === busy.id));
 
-      assert.ok(loadRegistry(home).findExact(child.id).archived);
+      const fleetHomeEnv = process.env.HOME;
+      const fleetAfEnv = process.env.AGENTFLEET_HOME;
+      const withSpaceRegistry = (fn) => {
+        const reg = loadRegistry(space.home);
+        const out = fn(reg);
+        process.env.HOME = fleetHomeEnv;
+        process.env.AGENTFLEET_HOME = fleetAfEnv;
+        clearDashboardModules();
+        return out;
+      };
+      assert.ok(withSpaceRegistry((reg) => reg.findExact(child.id).archived));
       const del = await httpRequest(port, '/api/session/delete', {
         method: 'POST',
         headers,
         body: { id: child.id },
       });
       assert.equal(del.status, 200, del.body);
-      assert.ok(!loadRegistry(home).findExact(child.id));
+      assert.ok(!withSpaceRegistry((reg) => reg.findExact(child.id)));
       assert.ok(fs.existsSync(path.join(runDir, 'log.txt')));
       // Parent links: deleting parent clears child parent — seed a fresh child of parent.
-      const orphan = seedSession(home, {
+      const orphan = seedSession(space.home, {
         title: 'OrphanA',
         project: 'archui',
         status: 'done',
         id: 'orphan-a-444444',
         parent: parent.id,
       });
+      process.env.HOME = fleetHomeEnv;
+      process.env.AGENTFLEET_HOME = fleetAfEnv;
+      clearDashboardModules();
       const delParent = await httpRequest(port, '/api/session/delete', {
         method: 'POST',
         headers,
         body: { id: parent.id },
       });
       assert.equal(delParent.status, 200, delParent.body);
-      assert.equal(loadRegistry(home).findExact(orphan.id).parent, null);
+      assert.equal(withSpaceRegistry((reg) => reg.findExact(orphan.id).parent), null);
     } finally {
       await handle.close();
     }
@@ -2175,6 +2255,8 @@ describe('aflt dashboard', () => {
     });
     assert.match(element('history-tree').innerHTML, /data-id="live-dom-555555"/);
     assert.match(element('history-tree').innerHTML, /data-action="archive"/);
+    assert.match(element('history-tree').innerHTML, /href="\/making-of\/session\/live-dom-555555"/);
+    assert.match(element('history-tree').innerHTML, /session-making-of/);
     assert.doesNotMatch(element('history-tree').innerHTML, /data-id="arch-dom-666666"/);
 
     element('show-archived').checked = true;
@@ -2693,6 +2775,7 @@ describe('aflt dashboard', () => {
     // Project rows never carry aggregated child markers (server payload).
     assert.ok(!byName.alpha.markers || byName.alpha.markers.length === 0);
 
+    promoteFleetRootToNamedSpace(home);
     const handle = dash.createDashboardServer({
       memoryRepo: mem,
       enrichmentById: {},
@@ -2709,6 +2792,10 @@ describe('aflt dashboard', () => {
       assert.ok(body.leftOff);
       assert.ok(body.history.some((e) => e.type === 'prompt-reply' && e.prompt === 'Fix the tests'));
       assert.match(body.history.find((e) => e.type === 'prompt-reply').reply, /All green/);
+      assert.ok(body.leftOff.lastPrompt);
+      assert.match(body.leftOff.lastPrompt.text || '', /Fix the tests/);
+      assert.ok(body.leftOff.lastResponse);
+      assert.match(body.leftOff.lastResponse.text || '', /All green/);
       assert.equal(body.messages.issue, 2);
       assert.equal(body.messages.deferred, false);
       assert.ok(Array.isArray(body.messages.items));
@@ -2811,7 +2898,9 @@ describe('aflt dashboard', () => {
     clearDashboardModules();
     const ui = require('../templates/dashboard/dashboard.js');
     assert.equal(ui.GRAPH_SPREAD_STORAGE_KEY, 'aflt.dashboard.graphSpread');
-    assert.equal(ui.DEFAULT_GRAPH_SPREAD, 0.3);
+    assert.equal(ui.DEFAULT_GRAPH_SPREAD, 0.35);
+    assert.ok(ui.GRAPH_FIT_ZOOM_MAX > 1 && ui.GRAPH_FIT_ZOOM_MAX <= 2.2);
+    assert.ok(ui.GRAPH_FIT_ZOOM_MAX >= 1.6);
 
     const tight = ui.graphForceParams(0);
     const loose = ui.graphForceParams(1);
@@ -2823,14 +2912,117 @@ describe('aflt dashboard', () => {
 
     const fitted = ui.fitGraphView(
       [
-        { x: 100, y: 100, r: 10 },
-        { x: 200, y: 180, r: 8 },
+        { x: 100, y: 100, r: 10, label: 'hello', kind: 'session' },
+        { x: 200, y: 180, r: 8, label: 'world', kind: 'session' },
       ],
       800,
-      600,
-      { padding: 40 }
+      600
     );
+    // Small graph scales up to the fit cap (not beyond), so it fills the view.
+    assert.equal(fitted.scale, ui.GRAPH_FIT_ZOOM_MAX);
     assert.ok(fitted.scale > 1);
+    assert.ok(ui.GRAPH_ZOOM_MAX > ui.GRAPH_FIT_ZOOM_MAX);
+
+    const noLabel = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 20, label: '', kind: 'project' },
+        { x: 80, y: 0, r: 10, label: '', kind: 'session' },
+      ],
+      400,
+      300,
+      { padding: 20, maxScale: 4 }
+    );
+    const withLabel = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 20, label: 'short', kind: 'project' },
+        { x: 80, y: 0, r: 10, label: 'a-very-long-session-title', kind: 'session' },
+      ],
+      400,
+      300,
+      { padding: 20, maxScale: 4 }
+    );
+    assert.ok(withLabel.scale < noLabel.scale);
+
+    const crowded = ui.fitGraphView(
+      [
+        { x: 0, y: 0, r: 40, label: 'alpha', kind: 'project' },
+        { x: 900, y: 700, r: 20, label: 'far-session', kind: 'session' },
+      ],
+      400,
+      300
+    );
+    assert.ok(crowded.scale < 1);
+
+    // Synthesize a larger graph (~25 nodes); Fit must still scale below 1.
+    const largeNodes = [{ x: 400, y: 400, r: 28, label: 'hub', kind: 'project' }];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      largeNodes.push({
+        x: 400 + Math.cos(ang) * 520,
+        y: 400 + Math.sin(ang) * 420,
+        r: 10,
+        label: 'session-' + i + '-longish',
+        kind: 'session',
+      });
+    }
+    const largeFit = ui.fitGraphView(largeNodes, 1019, 835);
+    assert.ok(largeFit.scale < 1, 'large graph fit scale=' + largeFit.scale);
+    assert.ok(largeFit.scale >= ui.GRAPH_ZOOM_MIN);
+
+    // Hub label clearance at fit max: label extent below the circle is counted.
+    assert.ok(ui.GRAPH_LABEL_BELOW >= ui.GRAPH_LABEL_Y_OFFSET);
+    const hubBounds = ui.graphNodeBounds({ x: 0, y: 0, r: 30, label: 'polish-verify', kind: 'project' });
+    assert.ok(hubBounds.maxY >= 30 + ui.GRAPH_LABEL_Y_OFFSET);
+
+    // Multi-line labels expand the fit bbox (height + longest-line width).
+    const oneLine = ui.graphNodeBounds({
+      x: 0,
+      y: 0,
+      r: 8,
+      label: 'regular-session-with…',
+      kind: 'session',
+    });
+    const twoLine = ui.graphNodeBounds({
+      x: 0,
+      y: 0,
+      r: 8,
+      label: 'regular-session-with-a-\nlong-descriptive-title',
+      kind: 'session',
+    });
+    assert.ok(twoLine.maxY > oneLine.maxY);
+    assert.equal(twoLine.labelLines, 2);
+
+    // Fit centers the label-inclusive bbox in the viewport.
+    const polishNodes = [
+      { x: 470, y: 420, r: 20, label: 'polish-verify', kind: 'project' },
+      { x: 320, y: 420, r: 8, label: 'regular-session-with-a-\nlong-descriptive-title', kind: 'session' },
+      { x: 560, y: 340, r: 8, label: 'loop-greeting-loop', kind: 'session' },
+      { x: 680, y: 260, r: 8, label: 'loop-write-greeting', kind: 'session' },
+      { x: 660, y: 480, r: 8, label: 'loop-write-farewell', kind: 'session' },
+    ];
+    const vw = 1019;
+    const vh = 835;
+    const centered = ui.fitGraphView(polishNodes, vw, vh);
+    assert.ok(centered.scale > 1);
+    assert.ok(centered.scale <= ui.GRAPH_FIT_ZOOM_MAX);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of polishNodes) {
+      const b = ui.graphNodeBounds(n);
+      minX = Math.min(minX, b.minX);
+      minY = Math.min(minY, b.minY);
+      maxX = Math.max(maxX, b.maxX);
+      maxY = Math.max(maxY, b.maxY);
+    }
+    const left = minX * centered.scale + centered.tx;
+    const right = vw - (maxX * centered.scale + centered.tx);
+    const top = minY * centered.scale + centered.ty;
+    const bottom = vh - (maxY * centered.scale + centered.ty);
+    assert.ok(Math.abs(left - right) < 1e-6, `left ${left} vs right ${right}`);
+    assert.ok(Math.abs(top - bottom) < 1e-6, `top ${top} vs bottom ${bottom}`);
+
     assert.match(ui.graphViewTransform(fitted), /translate\(/);
     assert.match(ui.graphViewTransform(fitted), /scale\(/);
 
@@ -2844,6 +3036,304 @@ describe('aflt dashboard', () => {
     assert.equal(panned.ty, -55);
     assert.equal(ui.clampGraphZoom(99), ui.GRAPH_ZOOM_MAX);
   });
+
+  it('formatMakingOfTotals uses singular for 1 call/tool/commit', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(ui.pluralCount(1, 'commit', 'commits'), '1 commit');
+    assert.equal(ui.pluralCount(0, 'commit', 'commits'), '0 commits');
+    assert.equal(ui.pluralCount(2, 'commit', 'commits'), '2 commits');
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 1, toolCalls: 1 }, 1),
+      /1 call · 1 tool · 1 commit/
+    );
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 8, toolCalls: 15 }, 1),
+      /8 calls · 15 tools · 1 commit/
+    );
+    assert.match(
+      ui.formatMakingOfTotals({ calls: 0, toolCalls: 0 }, 0),
+      /0 calls · 0 tools · 0 commits/
+    );
+  });
+
+  it('sparkAxisModel / sparkChartHtml label axes without stretching text', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    const empty24 = ui.sparkAxisModel([], '24h');
+    assert.equal(empty24.empty, true);
+    assert.deepEqual(empty24.xLabels, ['−24h', '−12h', 'now']);
+    assert.match(empty24.unit, /events \/ hour/);
+    assert.ok(empty24.yTicks.includes(0));
+    assert.ok(empty24.yTicks.includes(1));
+
+    const series = [0, 0, 2, 4, 1];
+    const model7 = ui.sparkAxisModel(series, '7d');
+    assert.equal(model7.max, 4);
+    assert.deepEqual(model7.xLabels, ['−7d', '−3d', 'today']);
+    assert.match(model7.unit, /events \/ day/);
+    assert.ok(model7.yTicks.length >= 2);
+    assert.equal(model7.yTicks[0], 4);
+    assert.equal(model7.yTicks[model7.yTicks.length - 1], 0);
+
+    const html = ui.sparkChartHtml(series, 'var(--cp-accent)', '24h');
+    assert.match(html, /spark-frame/);
+    assert.match(html, /spark-ytick/);
+    assert.match(html, /spark-xtick/);
+    assert.match(html, /−24h/);
+    assert.match(html, /now/);
+    assert.match(html, /events \/ hour/);
+    assert.match(html, /preserveAspectRatio="none"/);
+    // Axis labels are HTML text, not inside the stretched spark SVG path-only region.
+    assert.match(html, /<div class="spark-y"/);
+    assert.match(html, /<div class="spark-x"/);
+    assert.equal(html.includes('<script'), false);
+  });
+
+  it('builds History making-of session links and preserves ?space=', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(ui.makingOfSessionHref('box-hello-ef6ffb'), '/making-of/session/box-hello-ef6ffb');
+    assert.equal(ui.makingOfHref('hello-eval'), '/making-of/hello-eval');
+    assert.match(ui.makingOfSessionHref('sid/odd'), /\/making-of\/session\/sid%2Fodd/);
+  });
+
+  it('detail pane Making of link uses the selected session id and viewed space', async () => {
+    const selectedId = 'loop-hello-world-ddf67f';
+    const otherId = 'loop-hello-loop-df3942';
+    const viewSpace = 'hello-world';
+    const selected = seedSession(home, {
+      title: 'hello-world phase',
+      project: 'hello',
+      status: 'done',
+      id: selectedId,
+      lastUsed: '2026-12-01T12:00:00.000Z',
+    });
+    seedSession(home, {
+      title: 'loop-root',
+      project: 'hello',
+      status: 'done',
+      id: otherId,
+      lastUsed: '2026-12-01T11:00:00.000Z',
+    });
+    const dash = loadDashboard(home);
+    const state = {
+      ...dash.collectState({
+        now: '2026-12-01T18:00:00.000Z',
+        herdrFetch: { ok: true, terminals: [], checkedAt: '2026-12-01T18:00:00.000Z' },
+        isAlive: () => false,
+      }),
+      actions: { herdrFocusToken: 'tok', actionToken: 'tok' },
+      dashboard: {
+        serveSpace: null,
+        viewSpace,
+        viewOnly: true,
+        schedulerHere: false,
+        noSpaces: false,
+        spaces: [
+          { name: viewSpace, label: viewSpace, serve: false },
+        ],
+      },
+    };
+    assert.ok(state.sessions.some((s) => s.id === selected.id));
+
+    const elements = new Map();
+    const storage = { 'aflt.dashboard.hideDormant': '0' };
+    function makeElement(_ns, tagName) {
+      return {
+        html: '',
+        handlers: {},
+        attributes: {},
+        style: {},
+        hidden: false,
+        children: [],
+        checked: tagName === 'input' ? false : undefined,
+        tagName,
+        value: '',
+        dataset: {},
+        options: [],
+        parent: null,
+        get innerHTML() {
+          return this.html;
+        },
+        set innerHTML(v) {
+          this.html = String(v == null ? '' : v);
+        },
+        get textContent() {
+          return this._text || '';
+        },
+        set textContent(v) {
+          this._text = String(v == null ? '' : v);
+        },
+        setAttribute(name, value) {
+          this.attributes[name] = String(value);
+        },
+        getAttribute(name) {
+          return Object.prototype.hasOwnProperty.call(this.attributes, name)
+            ? this.attributes[name]
+            : null;
+        },
+        appendChild(child) {
+          this.children.push(child);
+          if (tagName === 'select' || this.tagName === 'select') this.options.push(child);
+          child.parent = this;
+          return child;
+        },
+        addEventListener(type, listener) {
+          this.handlers[type] = listener;
+        },
+        getBoundingClientRect() {
+          return { width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600 };
+        },
+      };
+    }
+    function element(id) {
+      if (id === 'aflt-dashboard-data') return null; // live mode
+      if (!elements.has(id)) {
+        const tag =
+          id === 'space-select' || id === 'project-select' || id === 'history-sort'
+            ? 'select'
+            : id === 'hide-dormant' || id === 'show-archived'
+              ? 'input'
+              : id.includes('dialog')
+                ? 'dialog'
+                : 'div';
+        elements.set(id, makeElement(null, tag));
+      }
+      return elements.get(id);
+    }
+    element('graph').parent = element('graph-view');
+    element('graph-view').parent = element('stage');
+    element('hide-dormant').checked = false;
+    element('show-archived').checked = false;
+
+    let resolveBoot;
+    const booted = new Promise((r) => {
+      resolveBoot = r;
+    });
+    const browser = vm.createContext({
+      document: {
+        getElementById: element,
+        createElementNS: makeElement,
+        createElement: (tag) => makeElement(null, tag),
+        activeElement: null,
+      },
+      window: {
+        addEventListener() {},
+        confirm: () => true,
+        history: { replaceState() {} },
+      },
+      location: {
+        hostname: '127.0.0.1',
+        href: `http://127.0.0.1/?space=${viewSpace}`,
+        search: `?space=${viewSpace}`,
+        pathname: '/',
+        hash: '',
+      },
+      localStorage: {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : null),
+        setItem: (k, v) => {
+          storage[k] = String(v);
+        },
+      },
+      URL,
+      URLSearchParams,
+      matchMedia: () => ({ matches: true }),
+      setInterval() {},
+      setTimeout(fn) {
+        if (typeof fn === 'function') setImmediate(fn);
+        return 1;
+      },
+      clearTimeout() {},
+      clearInterval() {},
+      requestAnimationFrame(fn) {
+        if (typeof fn === 'function') setImmediate(fn);
+        return 1;
+      },
+      cancelAnimationFrame() {},
+      fetch(url) {
+        const u = String(url);
+        if (u.startsWith('/api/state')) {
+          return Promise.resolve({ ok: true, json: async () => state }).then((r) => {
+            setImmediate(() => resolveBoot());
+            return r;
+          });
+        }
+        if (u.startsWith('/api/history')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ history: [], leftOff: null, messages: { items: [] } }),
+          });
+        }
+        return Promise.resolve({ ok: true, json: async () => ({}) });
+      },
+      EventSource: function EventSource() {
+        this.onmessage = null;
+        this.onerror = null;
+        this.close = () => {};
+      },
+    });
+    const src = fs.readFileSync(path.join(__dirname, '..', 'templates', 'dashboard', 'dashboard.js'), 'utf8');
+    vm.runInContext(src, browser);
+    await booted;
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+
+    // Expand project so both session rows (and their Making of links) exist in the tree.
+    element('history-tree').handlers.click({
+      target: {
+        closest: (sel) => {
+          if (sel === '[data-action]') return null;
+          if (sel === 'button[data-twist]') {
+            return { disabled: false, getAttribute: () => 'project:hello' };
+          }
+          return null;
+        },
+      },
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    assert.match(element('history-tree').innerHTML, new RegExp(`data-id="${selectedId}"`));
+    assert.match(element('history-tree').innerHTML, new RegExp(`data-id="${otherId}"`));
+    assert.match(
+      element('history-tree').innerHTML,
+      new RegExp(`/making-of/session/${otherId}\\?space=${viewSpace}`)
+    );
+
+    element('history-tree').handlers.click({
+      target: {
+        closest: (sel) => {
+          if (sel === '[data-action]') return null;
+          if (sel === 'button[data-twist]') return null;
+          if (sel === '.history-row') {
+            return {
+              getAttribute: (k) =>
+                k === 'data-id' ? selectedId : k === 'data-kind' ? 'session' : null,
+            };
+          }
+          return null;
+        },
+      },
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    await new Promise((r) => setImmediate(r));
+
+    const detailHtml = element('detail').innerHTML;
+    assert.match(detailHtml, new RegExp(`<h2>[^<]*${selected.title}`));
+    assert.match(
+      detailHtml,
+      new RegExp(
+        `session-actions[\\s\\S]*session-making-of[\\s\\S]*href="/making-of/session/${selectedId}\\?space=${viewSpace}"`
+      )
+    );
+    // The detail pane must not point at the other session (querySelector artifact trap).
+    assert.doesNotMatch(
+      detailHtml,
+      new RegExp(`session-actions[\\s\\S]*href="/making-of/session/${otherId}`)
+    );
+  });
+
 
   it('timeline scale helpers resolve presets, zoom/pan, and spread overlapping markers', () => {
     clearDashboardModules();
@@ -2976,5 +3466,314 @@ describe('aflt dashboard', () => {
     const long = ui.formatTimelineAxisLabel(local.getTime(), 10 * 24 * 60 * 60 * 1000);
     assert.equal(long, '11/20');
   });
+
+  it('renderLeftOff shows last prompt/response and keeps the empty condition tight', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.match(
+      ui.renderLeftOff({ completion: null, statusNote: null, checkpoint: null, lastPrompt: null, lastResponse: null }),
+      /Nothing recorded yet for this selection/
+    );
+    assert.match(ui.renderLeftOff(null), /Nothing recorded yet for this selection/);
+
+    const withExchange = ui.renderLeftOff({
+      completion: null,
+      statusNote: null,
+      checkpoint: null,
+      lastPrompt: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionId: 's1',
+        sessionTitle: 'Worker <x>',
+        text: 'Fix <tests> & ship',
+        source: 'run-log',
+      },
+      lastResponse: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionId: 's1',
+        sessionTitle: 'Worker <x>',
+        text: 'All **green**',
+        pending: false,
+        source: 'run-log',
+      },
+    });
+    assert.match(withExchange, /Last prompt/);
+    assert.match(withExchange, /Last response/);
+    assert.match(withExchange, /left-off-prompt/);
+    assert.match(withExchange, /Fix &lt;tests&gt; &amp; ship/);
+    assert.doesNotMatch(withExchange, /Fix <tests>/);
+    assert.match(withExchange, /Worker &lt;x&gt;/);
+    assert.match(withExchange, /All/);
+    assert.doesNotMatch(withExchange, /Nothing recorded yet/);
+
+    const pending = ui.renderLeftOff({
+      lastPrompt: {
+        at: '2026-12-01T16:00:00.000Z',
+        sessionTitle: 'Running',
+        text: 'still going',
+      },
+      lastResponse: {
+        at: '2026-12-01T16:00:00.000Z',
+        sessionTitle: 'Running',
+        text: null,
+        pending: true,
+      },
+    });
+    assert.match(pending, /Last prompt/);
+    assert.match(pending, /still going/);
+    assert.match(pending, /Last response/);
+    assert.match(pending, /Response pending/);
+
+    const withCompletion = ui.renderLeftOff({
+      completion: {
+        sessionTitle: 'Done sess',
+        at: '2026-12-01T14:00:00.000Z',
+        summary: 'Finished the job',
+      },
+      statusNote: {
+        title: 'Pickup',
+        date: '2026-12-01',
+        path: 'status-notes/note.md',
+        preview: 'Left off on auth.',
+      },
+      checkpoint: null,
+      lastPrompt: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionTitle: 'Done sess',
+        text: 'last ask',
+      },
+      lastResponse: {
+        at: '2026-12-01T15:00:00.000Z',
+        sessionTitle: 'Done sess',
+        text: 'last answer',
+        pending: false,
+      },
+    });
+    assert.match(withCompletion, /Latest Task Complete/);
+    assert.match(withCompletion, /Finished the job/);
+    assert.match(withCompletion, /Last prompt/);
+    assert.match(withCompletion, /last ask/);
+    assert.match(withCompletion, /Last response/);
+    assert.match(withCompletion, /last answer/);
+    assert.match(withCompletion, /Latest status note/);
+    assert.match(withCompletion, /Left off on auth/);
+    const taskIdx = withCompletion.indexOf('Latest Task Complete');
+    const promptIdx = withCompletion.indexOf('Last prompt');
+    const noteIdx = withCompletion.indexOf('Latest status note');
+    assert.ok(taskIdx >= 0 && promptIdx > taskIdx && noteIdx > promptIdx);
+  });
+
+  it('lifecycleStatusKey never surfaces registry active; working stays working', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'fin',
+        status: 'active',
+        activityState: 'completed',
+        displayState: 'done',
+        lastExit: 0,
+      }),
+      'completed'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'idle-fin',
+        status: 'active',
+        activityState: 'idle',
+        displayState: 'idle',
+        lastExit: 0,
+      }),
+      'idle'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'live',
+        status: 'active',
+        activityState: 'working',
+        displayState: 'running',
+      }),
+      'working'
+    );
+    assert.equal(
+      ui.lifecycleStatusKey({
+        id: 'arch',
+        status: 'active',
+        archived: true,
+        activityState: 'idle',
+        displayState: 'idle',
+      }),
+      'archived'
+    );
+    assert.equal(ui.lifecycleStatusKey({ name: 'p', sessionCount: 2, filterState: 'idle' }), 'idle');
+  });
+
+  it('history title CSS prefers the full title when actions wrap', () => {
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', 'templates', 'dashboard', 'dashboard.css'),
+      'utf8'
+    );
+    assert.match(css, /\.history-label\s*\{[^}]*flex-wrap:\s*wrap/s);
+    assert.match(css, /\.history-row\.selected \.history-label \.title[\s\S]*white-space:\s*normal/);
+    // Title must not flex-basis 100% (that drops it under the twist / loses tree indent).
+    assert.doesNotMatch(
+      css,
+      /\.history-row\.selected \.history-label \.title[^}]*flex:\s*1 1 100%/
+    );
+    assert.match(css, /\.history-row \.row-actions[\s\S]*flex:\s*1 0 100%/);
+    assert.match(css, /\.completion-body\.left-off-prompt\s*\{\s*white-space:\s*pre-wrap/);
+    assert.match(css, /\.shell\[data-view="graph"\] \.detail[\s\S]*max-height:\s*none/);
+    assert.match(
+      css,
+      /\.shell\[data-view="graph"\] \.graph-selection-panel\s*>\s*\.badge[\s\S]*align-self:\s*flex-start/
+    );
+  });
+
+  it('graph selection panel renders session/project summaries and keeps ?space=', () => {
+    clearDashboardModules();
+    const ui = require('../templates/dashboard/dashboard.js');
+    const empty = ui.renderGraphSelectionPanel({});
+    assert.match(empty, /Click a project or session node/);
+    assert.doesNotMatch(empty, /ACTIVE PROJECTS|LAST 24H|spark/i);
+
+    const sessionHtml = ui.renderGraphSelectionPanel({
+      item: {
+        id: 'loop-write-greeting-bf5447',
+        title: 'loop-write-greeting',
+        engine: 'cursor',
+        status: 'active',
+        activityState: 'completed',
+        displayState: 'done',
+      },
+      leftOff: {
+        lastPrompt: {
+          text: 'line1\nline2',
+          sessionTitle: 'loop-write-greeting',
+          at: '2026-12-01T21:00:00.000Z',
+        },
+        lastResponse: { text: 'ok', pending: false },
+      },
+      history: [
+        {
+          at: '2026-12-01T21:00:00.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Fix the greeting eval',
+          type: 'prompt-reply',
+        },
+      ],
+      makingOf: {
+        totals: { calls: 8, toolCalls: 15, durationMs: 14700, aflt: { totalInput: 124500, outputTokens: 1900 } },
+        commits: [{ sha: 'abc' }],
+      },
+      makingHref: '/making-of/session/loop-write-greeting-bf5447?space=polish-verify',
+    });
+    assert.match(sessionHtml, /graph-selection-panel/);
+    assert.match(sessionHtml, /<dd>completed<\/dd>/);
+    assert.doesNotMatch(sessionHtml, />\s*active\s*</);
+    assert.match(sessionHtml, /Last prompt/);
+    assert.match(sessionHtml, /left-off-prompt/);
+    assert.match(sessionHtml, /Recent history/);
+    assert.match(sessionHtml, /Fix the greeting eval/);
+    assert.match(sessionHtml, /8 calls/);
+    assert.match(sessionHtml, /1 commit(?:\s|<|$)/);
+    assert.doesNotMatch(sessionHtml, /1 commits/);
+    // Making of block comes before left-off / recent history.
+    assert.ok(sessionHtml.indexOf('graph-panel-making') < sessionHtml.indexOf('Last prompt'));
+    assert.match(
+      sessionHtml,
+      /href="\/making-of\/session\/loop-write-greeting-bf5447\?space=polish-verify"/
+    );
+
+    const twinHtml = ui.renderGraphSelectionPanel({
+      item: {
+        id: 'loop-write-greeting-bf5447',
+        title: 'loop-write-greeting',
+        engine: 'cursor',
+        activityState: 'completed',
+        displayState: 'done',
+      },
+      history: [
+        {
+          type: 'prompt-reply',
+          at: '2026-12-01T21:19:07.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'The previous evaluation for this loop phase failed. Fix the issues…',
+          source: 'run-log',
+        },
+        {
+          type: 'turn',
+          at: '2026-12-01T21:19:07.400Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'The previous evaluation for this loop phase failed. Fix the issues…',
+          source: 'headless-run',
+        },
+        {
+          type: 'prompt-reply',
+          at: '2026-12-01T21:17:07.000Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Create a file named HELLO.txt…',
+          source: 'run-log',
+        },
+        {
+          type: 'turn',
+          at: '2026-12-01T21:17:07.200Z',
+          sessionId: 'loop-write-greeting-bf5447',
+          prompt: 'Create a file named HELLO.txt…',
+          source: 'headless-run',
+        },
+      ],
+      makingHref: '/making-of/session/x',
+    });
+    assert.equal((twinHtml.match(/The previous evaluation/g) || []).length, 1);
+    assert.equal((twinHtml.match(/Create a file named HELLO/g) || []).length, 1);
+
+    const projectHtml = ui.renderGraphSelectionPanel({
+      item: { id: 'project:polish-verify', name: 'polish-verify', sessionCount: 2, filterState: 'idle' },
+      sessionSummaries: [
+        {
+          id: 'a',
+          title: 'regular-session',
+          status: 'active',
+          activityState: 'idle',
+          displayState: 'idle',
+        },
+        {
+          id: 'b',
+          title: 'loop-write-greeting',
+          status: 'active',
+          activityState: 'completed',
+          displayState: 'done',
+        },
+      ],
+      makingHref: '/making-of/greeting-loop?space=polish-verify',
+      makingOf: { totals: { calls: 12, toolCalls: 20 }, commits: [] },
+    });
+    assert.match(projectHtml, /polish-verify/);
+    assert.match(projectHtml, /Sessions/);
+    assert.match(projectHtml, /regular-session/);
+    assert.match(projectHtml, /href="\/making-of\/greeting-loop\?space=polish-verify"/);
+  });
 });
 
+describe('dashboard status-note order', () => {
+  it('loadMemoryProjects lists the later same-second completed note first', () => {
+    const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-dash-notes-'));
+    const notes = path.join(mem, 'dash', 'status-notes');
+    fs.mkdirSync(notes, { recursive: true });
+    const stamp = '2026-12-01T074959';
+    const writeHello = path.join(notes, `${stamp}-loop-write-hello-passed.md`);
+    const completed = path.join(notes, `${stamp}-loop-acceptance-summary.md`);
+    fs.writeFileSync(writeHello, '# Loop hello-script: loop.phase.passed\n\nLoop status: running\n');
+    fs.writeFileSync(completed, '# Loop hello-script: loop.completed\n\nLoop status: completed\n');
+    const t0 = Date.parse('2026-12-01T12:49:59.890Z');
+    fs.utimesSync(writeHello, t0 / 1000, t0 / 1000);
+    fs.utimesSync(completed, (t0 + 12) / 1000, (t0 + 12) / 1000);
+    const dashboard = require('../lib/dashboard');
+    const loaded = dashboard.loadMemoryProjects(mem);
+    const project = loaded.projects.find((row) => row.project === 'dash');
+    assert.ok(project);
+    const statusDocs = project.documents.filter((d) => d.kind === 'status');
+    assert.equal(statusDocs[0].title, 'Loop hello-script: loop.completed');
+    assert.match(statusDocs[0].content, /Loop status: completed/);
+    fs.rmSync(mem, { recursive: true, force: true });
+  });
+});

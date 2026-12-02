@@ -74,7 +74,6 @@ function textOf(tree) {
 function spaceListJson(names) {
   return JSON.stringify({
     current: null,
-    default: { name: null, label: '(default)', path: '/h/.agentfleet', current: true },
     spaces: names.map((name) => ({ name, path: `/h/.agentfleet/spaces/${name}`, current: false })),
   });
 }
@@ -143,7 +142,7 @@ describe('af sessions afspace helpers', () => {
     assert.equal(a.normalizeAfltSpace('../x'), null);
     assert.equal(a.normalizeAfltSpace('a/b'), null);
     assert.equal(a.normalizeAfltSpace(' scratch-composer '), 'scratch-composer');
-    assert.equal(a.afltSpaceLabel(null), 'default');
+    assert.equal(a.afltSpaceLabel(null), '(none)');
     assert.equal(a.afltSpaceLabel('lab'), 'lab');
   });
 
@@ -154,17 +153,17 @@ describe('af sessions afspace helpers', () => {
     assert.deepEqual(a.withAfltSpace(['resume', 't', '--no-open'], 'lab'), ['--space', 'lab', 'resume', 't', '--no-open']);
   });
 
-  it('parses aflt space ls --json and lists default first', async () => {
+  it('parses aflt space ls --json as named spaces only', async () => {
     const a = await importAfspace();
     const p = a.parseAfltSpaceList(spaceListJson(['zeta', 'alpha', 'bad/name']));
     assert.equal(p.error, null);
     assert.deepEqual(p.names, ['alpha', 'zeta']);
-    assert.deepEqual(a.afltSpaceOptions(p.names), [null, 'alpha', 'zeta']);
+    assert.deepEqual(a.afltSpaceOptions(p.names), ['alpha', 'zeta']);
     assert.equal(a.parseAfltSpaceList('nope').error, 'parse failed');
     assert.equal(a.parseAfltSpaceList('{}').error, 'bad json');
   });
 
-  it('resolves a vanished space to default with missing=true', async () => {
+  it('resolves a vanished space to null with missing=true', async () => {
     const a = await importAfspace();
     assert.deepEqual(a.resolveAfltSpace('lab', ['lab']), { space: 'lab', missing: false });
     assert.deepEqual(a.resolveAfltSpace('gone', ['lab']), { space: null, missing: true });
@@ -230,7 +229,7 @@ describe('af sessions panel: aflt space picker', () => {
     assert.match(mainSrc, /this\.af\(\["resume", row\.title, "--no-open"\][^)]*row\.afltSpace\)/);
   });
 
-  it('default space: no --space flag, header shows "default"', async () => {
+  it('no space selected: no --space flag, header shows "(none)"', async () => {
     const { view, cx } = await start(memoryStorage());
     assert.equal(view.afltSpace, null);
     const lsCall = state.calls.find((a) => a[0] === 'ls');
@@ -240,7 +239,7 @@ describe('af sessions panel: aflt space picker', () => {
     const tree = view.render(cx);
     const chip = findById(tree, 'af-space-chip');
     assert.ok(chip, 'header has the space chip');
-    assert.match(textOf({ __node: chip }), /default/);
+    assert.match(textOf({ __node: chip }), /\(none\)/);
   });
 
   it('picking a space persists it, passes --space to ls, and tags rows', async () => {
@@ -250,7 +249,7 @@ describe('af sessions panel: aflt space picker', () => {
     findById(view.render(cx), 'af-space-chip').click({}, cx);
     assert.equal(view.afltSpacePickerOpen, true);
     const tree = view.render(cx);
-    assert.ok(findById(tree, 'af-space-opt-(default)'));
+    assert.equal(findById(tree, 'af-space-opt-(default)'), null);
     assert.ok(findById(tree, 'af-space-opt-scratch-composer'));
     findById(tree, 'af-space-opt-lab').click({}, cx);
     await settle(pending);

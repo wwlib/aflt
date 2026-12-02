@@ -162,7 +162,7 @@ export default class AfSessions extends View {
     return execAf(withAfltSpace(args, afltSpace), timeout);
   }
 
-  /** Refresh the aflt space list; fall back to default if the pick vanished. */
+  /** Refresh the aflt space list; clear the pick if it vanished. */
   async refreshAfltSpaces() {
     let r;
     try {
@@ -180,7 +180,7 @@ export default class AfSessions extends View {
       this.setAfltSpace(space);
       notify({
         title: "af sessions",
-        body: `aflt space "${gone}" no longer exists; showing default.`,
+        body: `aflt space "${gone}" no longer exists; no space selected.`,
         level: "warning",
       });
     }
@@ -485,7 +485,7 @@ export default class AfSessions extends View {
       .child(div().flex_none().text_color(t.dim).child("▾"));
   }
 
-  /** Inline list: default plus every `aflt space ls` name. */
+  /** Inline list: every named `aflt space ls` entry (no fleet-root row). */
   afltSpacePicker(t) {
     const opts = afltSpaceOptions(this.afltSpaceNames);
     // Keep the current pick visible even before the first space list arrives.
@@ -506,7 +506,7 @@ export default class AfSessions extends View {
         opts.map((name) => {
           const current = name === this.afltSpace;
           return h_flex()
-            .id(`af-space-opt-${name || "(default)"}`)
+            .id(`af-space-opt-${name}`)
             .h(24)
             .px(8)
             .gap(6)
@@ -519,7 +519,7 @@ export default class AfSessions extends View {
             .cursor_pointer()
             .on_click((_e, cx) => this.pickAfltSpace(name, cx))
             .child(div().w(10).flex_none().text_color(t.accent || t.foreground).child(current ? "✓" : ""))
-            .child(div().min_w(0).flex_1().truncate().text_color(name ? t.foreground : t.dim).child(afltSpaceLabel(name)));
+            .child(div().min_w(0).flex_1().truncate().text_color(t.foreground).child(afltSpaceLabel(name)));
         }),
       );
   }

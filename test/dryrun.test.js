@@ -226,11 +226,16 @@ process.exit(1);
     {
       name: 'docs',
       setup: () => {
+        // This suite snapshots AGENTFLEET_HOME (`home`) immediately after setup.
+        // Newer git may spawn detached `git maintenance run --auto` after commit,
+        // which races snapshotTree with `.git/objects/maintenance.lock` — disable it.
         spawnSync('git', ['init'], { cwd: home, encoding: 'utf8' });
         spawnSync('git', ['-C', home, 'config', 'user.email', 'af-test@example.com'], {
           encoding: 'utf8',
         });
         spawnSync('git', ['-C', home, 'config', 'user.name', 'af-test'], { encoding: 'utf8' });
+        spawnSync('git', ['-C', home, 'config', 'maintenance.auto', 'false'], { encoding: 'utf8' });
+        spawnSync('git', ['-C', home, 'config', 'gc.auto', '0'], { encoding: 'utf8' });
         fs.writeFileSync(path.join(home, '.agentfleet.json'), '{"docs":true}\n');
         spawnSync('git', ['-C', home, 'add', '.agentfleet.json'], { encoding: 'utf8' });
         spawnSync(
@@ -242,6 +247,10 @@ process.exit(1);
             'user.email=af-test@example.com',
             '-c',
             'user.name=af-test',
+            '-c',
+            'maintenance.auto=false',
+            '-c',
+            'gc.auto=0',
             'commit',
             '-m',
             'init',

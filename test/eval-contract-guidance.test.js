@@ -94,7 +94,8 @@ describe('aflt init --guidance', () => {
   it('copies guidance and adds SPEC pointer', () => {
     const guidance = path.join(work, 'brief.md');
     fs.writeFileSync(guidance, '# Brief\n');
-    const res = spawnSync(process.execPath, [afJs, 'init', 'chat-agent', '--yes', '--json', '--guidance', guidance, '--no-space'], {
+    // Hermetic AGENTFLEET_HOME (non-fleet-root); init always creates a named space.
+    const res = spawnSync(process.execPath, [afJs, 'init', 'chat-agent', '--yes', '--json', '--guidance', guidance], {
       cwd: work,
       env: { ...process.env, HOME: home, AGENTFLEET_HOME: home },
       encoding: 'utf8',

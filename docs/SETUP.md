@@ -59,7 +59,7 @@ flowchart LR
 - **macOS** (Intel or Apple Silicon).
 - **Node.js ≥ 20.10** (required by `af` / `package.json` `engines`; Cursor CLI is also a Node binary).
 - Ability to write under your home directory (`~/.local`, `~/.config`, `~/.agentfleet`). Admin/`sudo` is **not** required for the user-local install path used below.
-- A Cursor account (for `agent login`), unless you use `CURSOR_API_KEY` instead.
+- A Cursor account (for `cursor-agent login` or `agent login`, depending on how the CLI is installed), unless you use `CURSOR_API_KEY` instead. On machines where `agent` is a different tool, use `cursor-agent login`.
 - Git (for worktrees).
 - Network access to the install URLs (or a pre-downloaded archive of this repo).
 

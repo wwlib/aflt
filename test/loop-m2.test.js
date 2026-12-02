@@ -406,6 +406,9 @@ exit 0
     const dash = require('../lib/dashboard');
     const file = writeLoopFile(cwd, 'api.json', baseDef({ name: 'api-loop' }));
     loop.startFromFile(file);
+    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(home);
+    // Point the process fleet home at the viewed space so loadState matches API writes.
+    process.env.AGENTFLEET_HOME = space.home;
 
     const handle = dash.createDashboardServer({
       loopScheduler: false,
@@ -533,9 +536,23 @@ exit 0
       },
     };
 
+    const noSpace = service.install({
+      platform: 'darwin',
+      print: true,
+      space: null,
+      env: afEnv(),
+      host: '127.0.0.1',
+      port: 8799,
+      launchctl: fake,
+    });
+    assert.equal(noSpace.ok, false);
+    assert.equal(noSpace.supported, true);
+    assert.match(noSpace.error, /named space/i);
+
     const printed = service.install({
       platform: 'darwin',
       print: true,
+      space: 'svc',
       env: afEnv(),
       host: '127.0.0.1',
       port: 8799,
@@ -543,7 +560,8 @@ exit 0
     });
     assert.equal(printed.ok, true);
     assert.equal(printed.print, true);
-    assert.match(printed.plist, /dev\.aflt\.dashboard/);
+    assert.match(printed.plist, /dev\.aflt\.dashboard\.svc/);
+    assert.match(printed.plist, /--space<\/string>\n\s*<string>svc/);
     assert.match(printed.plist, /--port<\/string>\n\s*<string>8799/);
     assert.match(printed.plist, /KeepAlive/);
     assert.equal(loads.length, 0);
@@ -551,11 +569,12 @@ exit 0
     const agentsDir = path.join(home, 'Library', 'LaunchAgents');
     const installed = service.install({
       platform: 'darwin',
+      space: 'svc',
       env: afEnv(),
       host: '127.0.0.1',
       port: 8799,
       launchctl: fake,
-      plistPath: path.join(agentsDir, 'dev.aflt.dashboard.plist'),
+      plistPath: path.join(agentsDir, 'dev.aflt.dashboard.svc.plist'),
     });
     assert.equal(installed.ok, true);
     assert.equal(installed.written, true);
@@ -565,6 +584,7 @@ exit 0
 
     const st = service.status({
       platform: 'darwin',
+      space: 'svc',
       env: afEnv(),
       launchctl: fake,
       plistPath: installed.path,
@@ -574,6 +594,7 @@ exit 0
 
     const un = service.uninstall({
       platform: 'darwin',
+      space: 'svc',
       env: afEnv(),
       launchctl: fake,
       plistPath: installed.path,
@@ -582,23 +603,43 @@ exit 0
     assert.equal(un.removed, true);
     assert.equal(fs.existsSync(installed.path), false);
 
-    const bad = service.install({ platform: 'linux', env: afEnv(), launchctl: fake });
+    // Legacy unlabeled plist: status/uninstall still work without a named space.
+    const legacyPath = path.join(agentsDir, 'dev.aflt.dashboard.plist');
+    fs.mkdirSync(agentsDir, { recursive: true });
+    fs.writeFileSync(legacyPath, '<plist/>\n');
+    const legacySt = service.status({
+      platform: 'darwin',
+      env: afEnv(),
+      launchctl: fake,
+      plistPath: legacyPath,
+    });
+    assert.equal(legacySt.exists, true);
+    const legacyUn = service.uninstall({
+      platform: 'darwin',
+      env: afEnv(),
+      launchctl: fake,
+      plistPath: legacyPath,
+    });
+    assert.equal(legacyUn.ok, true);
+    assert.equal(fs.existsSync(legacyPath), false);
+
+    const bad = service.install({ platform: 'linux', space: 'svc', env: afEnv(), launchctl: fake });
     assert.equal(bad.ok, false);
     assert.equal(bad.supported, false);
     assert.match(bad.error, /macOS/i);
   });
 
   it('CLI service --print does not write', () => {
-    const r = af(['service', 'install', '--print', '--port', '8801'], {
+    const r = af(['--space', 'svc', 'service', 'install', '--print', '--port', '8801'], {
       // Force darwin path even on CI linux by going through lib with platform —
       // CLI uses process.platform; on non-darwin expect exit 1.
     });
     if (process.platform === 'darwin') {
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stdout, /dev\.aflt\.dashboard/);
+      assert.match(r.stdout, /dev\.aflt\.dashboard\.svc/);
       assert.match(r.stdout, /8801/);
       assert.equal(
-        fs.existsSync(path.join(home, 'Library', 'LaunchAgents', 'dev.aflt.dashboard.plist')),
+        fs.existsSync(path.join(home, 'Library', 'LaunchAgents', 'dev.aflt.dashboard.svc.plist')),
         false
       );
     } else {
