@@ -15,7 +15,8 @@ aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing
 aflt --space tutorial loop init [--engine E] [--build-model M --plan-model M] [--dry-run] [--force] [--isolated]
 aflt --space tutorial loop validate <file.json> [--json]
 aflt --space tutorial loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
-aflt --space tutorial loop start <file.json> [--json]    # register active for dashboard scheduler
+aflt --space tutorial loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
+aflt --space tutorial loop start <file.json> [--json] [--fresh]    # register active for dashboard scheduler
 aflt --space tutorial loop pause <name> [--json]
 aflt --space tutorial loop status [name] [--json]
 aflt --space tutorial loop stop <name> [--json]
@@ -159,6 +160,45 @@ a stale `pending` row without a live lock is not styled as running.
 ![Loops view: a completed hello-aflt run with eval scores per phase](../images/dashboard-loops.png)
 
 `budget.hoursUsed`, `elapsedMs` and the Loops “Elapsed” / “budget” hours are **active run time**: the sum of run segments from each start or resume until the loop completes, fails, stops, pauses or waits at a gate. A loop that finishes and is resumed hours later does not count the idle gap, and `budget.maxHours` is enforced on the same number. `wallElapsedMs` (in `aflt loop status --json`) keeps the wall time since `startedAt`. Loop state written before this change has no `activeMs`; its active time is rebuilt from the loop's history at read time (the state file is not rewritten until the loop runs again).
+
+## Continuing a finished loop
+
+When a loop is **completed** and you want more work under the **same loop name**
+(same History / Making of / usage rollup), edit the loop file and run
+`aflt loop continue` — you do **not** need a new name.
+
+```bash
+# After tile-dungeon / hello-aflt finished, add m6 to the SAME loop.json:
+#   { "id": "m6", "prompt": "…", "eval": { "command": ["…"], "exitCode": 0 }, "gate": "approve" }
+aflt --space tutorial loop continue .agentfleet/loop.json --dry-run --json
+aflt --space tutorial loop continue .agentfleet/loop.json
+# If the new phase has gate: "approve":
+aflt --space tutorial loop approve <name>
+aflt --space tutorial loop resume <name>
+```
+
+**Merge rule:** top-level fields (goal, acceptance, budget, …) come from the
+file. Passed phases keep their stored definition and are never re-run. Planned
+improve-round phases that are only in state stay. Still-pending file phases take
+the file version. New file phase ids are appended. `acceptanceEval` re-runs at
+the end of a continuation.
+
+**Budget:** `maxPhases` counts **total** phases (old + new). `maxRuns` /
+`maxHours` / `maxTokens` are **per continuation** (a baseline is snapshotted on
+each continue). Fresh runs without a baseline behave as before.
+
+**Nothing to do:** if every phase is already passed and goal/acceptance/
+acceptanceEval are unchanged, continue refuses without mutating state. If only
+goal/acceptance/acceptanceEval changed, it is an **acceptance-only**
+continuation (no phase work; re-run acceptanceEval).
+
+**When to use a new loop name instead:** a separate product track, a throwaway
+experiment, or a continue-only definition that should not share history with the
+first run (e.g. `hello-aflt-improve.json` with `--allow-existing`). Use
+`--fresh` only when you intentionally want 0 of N in the same fleethome.
+
+`loop run` on a completed loop no longer writes new file phases into state; it
+prints a continue hint. `loop start` on completed refuses unless `--fresh`.
 
 ## Review a run: making of
 

@@ -103,6 +103,7 @@ aflt loop init                                   # draft .agentfleet/loop.json (
 aflt loop validate .agentfleet/loop.json
 aflt loop run .agentfleet/loop.json --dry-run    # check engine/model/permission per phase
 aflt loop run .agentfleet/loop.json              # run (or: aflt loop start + dashboard scheduler)
+aflt loop continue .agentfleet/loop.json         # append phases on a completed loop (same name)
 aflt loop status <name> --json
 aflt loop approve <name>                         # release a gate: "approve" phase
 aflt making-of <name>                            # review every AI call + commit

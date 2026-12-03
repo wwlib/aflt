@@ -96,6 +96,12 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
   skipped when the engine recorded no token total). Size them from the budget
   you are given.
 - Copilot bills AI credits per token; keep prompts short and phases few.
+- After a loop **completes**, append more phases with
+  `aflt loop continue <name|file>` (same name; passed phases are skipped).
+  `maxPhases` still counts **all** phases; `maxRuns` / `maxHours` / `maxTokens`
+  reset for that continuation. Do not invent a new loop name just to add a
+  milestone — edit the file and continue. Use a new name + `--allow-existing`
+  only for a separate track; use `--fresh` only to wipe progress.
 
 ## 8. Improve rounds (optional, recommended when there is an eval)
 
