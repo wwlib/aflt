@@ -1223,6 +1223,19 @@ function loopRowMetaExtras(loop) {
     parts.push('no runner');
   }
   if (loop && loop.cwdMissing) parts.push('cwd missing');
+  const contCount = loop && Number(loop.continuationCount);
+  if (contCount > 0) {
+    const last =
+      Array.isArray(loop.continuations) && loop.continuations.length
+        ? loop.continuations[loop.continuations.length - 1]
+        : null;
+    const added =
+      last && Array.isArray(last.addedPhaseIds) && last.addedPhaseIds.length
+        ? ' +' + last.addedPhaseIds.join(',')
+        : '';
+    const when = loop.continuedAt ? ' — last ' + formatAgo(loop.continuedAt) : '';
+    parts.push('continued ' + contCount + '×' + when + added);
+  }
   if (loop && loop.lastError) {
     const err = String(loop.lastError).trim();
     if (err) parts.push(err.length > 72 ? err.slice(0, 69) + '…' : err);
@@ -1705,7 +1718,7 @@ function renderLoopDetailHtml(detail) {
   const resumeDisabled = !canResume
     ? ' disabled aria-disabled="true" title="' +
       (status === 'completed'
-        ? 'Loop is completed; use --fresh to run again'
+        ? 'Loop is completed; use aflt loop continue <name> for new phases, or --fresh to restart'
         : 'Resume is only available when paused, stopped, failed, or needs_human') +
       '"'
     : '';
@@ -1772,6 +1785,15 @@ function renderLoopDetailHtml(detail) {
     { k: 'Elapsed', v: formatLoopElapsed(detail.elapsedMs) },
     { k: 'Budget', v: formatLoopBudget(detail.budget) },
     { k: 'Tokens', v: formatLoopUsage(detail.usage) },
+    {
+      k: 'Continued',
+      v:
+        detail.continuationCount > 0
+          ? detail.continuationCount +
+            '×' +
+            (detail.continuedAt ? ' · last ' + formatLocalDateTime(detail.continuedAt) : '')
+          : '—',
+    },
   ];
   for (let i = 0; i < stats.length; i++) {
     html +=
