@@ -93,6 +93,55 @@ describe('engine argv', () => {
   });
 });
 
+describe('spawn inherits parent allowAll', () => {
+  function runAf(args) {
+    const env = { ...process.env, AGENTFLEET_HOME: tmp, AGENTFLEET_COPILOT_BIN: '/bin/echo' };
+    delete process.env.AFLT_ALLOW_ALL;
+    return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env });
+  }
+
+  it('worker gets allowAll false when parent opted out despite fleet config', () => {
+    writeConfig({ allowAll: true });
+    const master = registry.add({
+      title: 'no-yolo-master',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-000000000001',
+      cwd: tmp,
+      engine: 'copilot',
+      allowAll: false,
+      status: 'active',
+    });
+    const r = runAf([
+      'spawn',
+      '--parent',
+      master.title,
+      '--engine',
+      'copilot',
+      '--prompt',
+      'work',
+      '--title',
+      'w1',
+      '--dry-run',
+    ]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /--allow-all(\s|'|$)/m);
+    const r2 = runAf([
+      'spawn',
+      '--parent',
+      master.title,
+      '--engine',
+      'copilot',
+      '--prompt',
+      'work',
+      '--title',
+      'w2',
+    ]);
+    assert.equal(r2.status, 0, r2.stderr);
+    const worker = registry.list().find((s) => s.parent === master.id);
+    assert.ok(worker);
+    assert.equal(worker.allowAll, false);
+  });
+});
+
 describe('CLI --allow-all persists across resume', () => {
   function runAf(args) {
     const env = { ...process.env, AGENTFLEET_HOME: tmp, AGENTFLEET_COPILOT_BIN: '/bin/echo' };

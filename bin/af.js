@@ -74,7 +74,7 @@ const fleetPolicy = require('../lib/fleet-home-policy');
 function applyAllowAllField(entry, flags, { parent = null } = {}) {
   const v = permissions.allowAllFromFlags(flags);
   if (v !== null) entry.allowAll = v;
-  else if (parent && parent.allowAll === true) entry.allowAll = true;
+  else if (parent && typeof parent.allowAll === 'boolean') entry.allowAll = parent.allowAll;
   return entry;
 }
 
@@ -5254,6 +5254,7 @@ async function cmdSpawn(argv) {
       messaging: messagingFlag,
     };
     applyProjectField(previewEntry, flags, { parent });
+    applyAllowAllField(previewEntry, flags, { parent });
     const previewMessaging = messages.isMessagingEnabled({
       ...previewEntry,
       messaging: messagingFlag,

@@ -51,6 +51,34 @@ function truncate(s, n) {
   return t.length <= n ? t : t.slice(0, Math.max(0, n - 1)) + "…";
 }
 
+function stripAnsi(s) {
+  return String(s).replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+/** Herdr notify body for `aflt loop status` (approval gate must stay visible). */
+function loopStatusNotifyBody(text) {
+  const lines = String(text || "")
+    .split("\n")
+    .map((l) => stripAnsi(l));
+  if (lines.some((l) => l.includes("WAITING FOR APPROVAL"))) {
+    const pick = lines.filter(
+      (l) =>
+        l.includes("WAITING FOR APPROVAL") ||
+        /^\s*Next phase:/.test(l) ||
+        /^\s*Approve and continue:/.test(l)
+    );
+    if (pick.length) return pick.join("\n");
+  }
+  const joined = lines.join("\n");
+  const approveAt = joined.search(/\baflt loop approve\b/);
+  if (approveAt >= 0) {
+    const start = Math.max(0, approveAt - 120);
+    const slice = joined.slice(start, start + 400);
+    return slice.length < joined.length - start ? slice.replace(/[^\n]*$/, "") + "…" : slice;
+  }
+  return joined.length <= 400 ? joined : joined.slice(0, 399) + "…";
+}
+
 function runtimeColor(t, runtime) {
   if (runtime === "running") return t.working || t.accent;
   if (runtime === "shell") return t.blocked || t.unknown || t.accent || t.dim;
@@ -337,7 +365,7 @@ export default class AfSessions extends View {
         try {
           const r = await this.af(["loop", "status", name], EXEC_TIMEOUT, row.afltSpace);
           const text = String(r.stdout || r.stderr || "").trim();
-          if (text) body = text.split("\n").slice(0, 6).join("\n").slice(0, 400);
+          if (text) body = loopStatusNotifyBody(text);
         } catch (_) { /* keep default body */ }
         notify({ title: `aflt loop ${name}`, body });
       });

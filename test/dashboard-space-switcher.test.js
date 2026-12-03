@@ -474,7 +474,14 @@ describe('dashboard space switcher', () => {
     const dash = require('../lib/dashboard');
     serverHandle = dash.createDashboardServer({
       port: 0,
-      loopScheduler: false,
+      loopScheduler: true,
+      loopSchedulerHandle: {
+        tick: () => Promise.resolve(),
+        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
+        isRunning: () => false,
+        stop: () => Promise.resolve(),
+      },
+      loopSchedulerPollMs: 60000,
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
     });
@@ -527,6 +534,32 @@ describe('dashboard space switcher', () => {
     assert.ok(otherRegistry.sessions[0].archived);
     const serveRegistry = JSON.parse(fs.readFileSync(path.join(serveHome, 'sessions.json'), 'utf8'));
     assert.ok(!serveRegistry.sessions[0].archived);
+  });
+
+  it('cross-space read before a per-space scheduler is attached reports schedulerHere false', async () => {
+    const dashboard = loadDashboard(serveHome, userHome);
+    serverHandle = dashboard.createDashboardServer({
+      port: 0,
+      loopScheduler: true,
+      loopSchedulerHandle: {
+        tick: () => Promise.resolve(),
+        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
+        isRunning: () => false,
+        stop: () => Promise.resolve(),
+      },
+      loopSchedulerPollMs: 60000,
+      captureTurns: false,
+      herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
+    });
+    await new Promise((resolve, reject) => {
+      serverHandle.server.once('error', reject);
+      serverHandle.server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = serverHandle.server.address().port;
+    const other = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
+    assert.equal(other.status, 200);
+    assert.equal(other.body.dashboard.schedulerHere, false);
+    assert.match(other.body.dashboard.schedulerNotice, /not running for this space/);
   });
 
   it('loop resume in viewed space does not tick serve scheduler', async () => {

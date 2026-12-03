@@ -51,30 +51,30 @@ _af() {
 
   case "${COMP_WORDS[1]}" in
     resume|pick)
-      COMPREPLY=( $(compgen -W "--all --via --tag --dry-run --tmux-session --here --open --no-open --no-herdr-app --prompt --force --interactive -i tmux iterm2 wezterm herdr plain" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--all --via --tag --dry-run --tmux-session --here --open --no-open --no-herdr-app --prompt --force --allow-all --no-allow-all --yolo --interactive -i tmux iterm2 wezterm herdr plain" -- "${cur}") )
       ;;
     adopt)
       COMPREPLY=( $(compgen -W "--all --dry-run --json" -- "${cur}") )
       ;;
     new|add)
-      COMPREPLY=( $(compgen -W "--cwd --prompt --model --tag --chat --engine --project --force --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--cwd --prompt --model --tag --chat --engine --project --force --allow-all --no-allow-all --yolo --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
       ;;
     init)
       COMPREPLY=( $(compgen -W "--dir --space --engine --goal --stack --checks --budget-credits --budget-hours --yes --existing --isolated --force --json cursor copilot opencode" -- "${cur}") )
       ;;
     run)
-      COMPREPLY=( $(compgen -W "--prompt --cwd --model --engine --project --mode --force --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--prompt --cwd --model --engine --project --mode --force --allow-all --no-allow-all --yolo --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
       ;;
     spawn)
       if [[ "$prev" == "--parent" ]]; then
         titles="$(_af_session_titles)"
         COMPREPLY=( $(compgen -W "${titles}" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "--parent --prompt --engine --cwd --project --title --task --model --timeout --force --interactive --detach --messaging --no-messaging --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--parent --prompt --engine --cwd --project --title --task --model --timeout --force --allow-all --no-allow-all --yolo --interactive --detach --messaging --no-messaging --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
       fi
       ;;
     master)
-      COMPREPLY=( $(compgen -W "--goal --engine --cwd --title --model --project --worker-engine --headless --timeout --force --messaging --no-messaging --no-docs --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--goal --engine --cwd --title --model --project --worker-engine --headless --timeout --force --allow-all --no-allow-all --yolo --messaging --no-messaging --no-docs --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
       ;;
     docs)
       COMPREPLY=( $(compgen -W "--status --all --since --engine --model --force --no-force --anyway --dry-run --json --cwd --timeout cursor copilot opencode" -- "${cur}") )
