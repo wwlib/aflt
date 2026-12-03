@@ -89,9 +89,9 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 ## What's new (unreleased)
 
-- **`aflt guide [<name>]`** — list or print the guides shipped with this install (`loop-guide`, `agents`, `tutorial/09-loops`, …); `--path` / `--url` / `--json`. Agents use it to read the loop guide without finding the npm folder.
+- **`aflt guide [<name>]`** — list or print the guides shipped with this install (`start`, `loop-guide`, `agents`, `setup`, `tutorial/09-loops`, `how-to/…`, …); `--path` / `--url` / `--json`. To onboard a fresh agent, tell it to run `aflt guide start` (short primer that points to the rest).
 - **`aflt init` + `aflt loop init`** — start a looped project from `SPEC.md` / `AGENTS.md`: optional `aflt init --guidance FILE` copies human eval briefs into `docs/guidance/`; the engine drafts `.agentfleet/loop.json` and prompts, checked against [templates/loop-guide.md](templates/loop-guide.md) (tests + eval, eval-contract fields including `eval.coverage` tier probe minimums before protected paths lock, `live-eval` immediately after the eval milestone with the approval gate after it, when a live-eval phase is present, budget caps). `--isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning. Tutorial: [docs/tutorial/14-new-project.md](docs/tutorial/14-new-project.md).
-- **Named spaces + dashboard (issues #20–#25)** — creators and several reads refuse the fleet root (`FLEET_SPACE_REQUIRED`); `dashboard --serve` applies project `space` or auto-picks the first named space (prefer `--space` for the scheduler); one server can read/write other spaces via the Space dropdown / `?space=` while the scheduler stays on the launched home; `space rehome` / `archive` / `retire`; Herdr **aflt sessions** space picker lists named spaces only (no default row).
+- **Named spaces + dashboard (issues #20–#25)** — creators and several reads refuse the fleet root (`FLEET_SPACE_REQUIRED`); `dashboard --serve` applies project `space` or auto-picks the first named space (prefer `--space` for the scheduler); one server can read/write other spaces via the Space dropdown / `?space=` and runs their loops after a start/resume/approve there; `space rehome` / `archive` / `retire`; Herdr **aflt sessions** space picker lists named spaces only (no default row).
 - **Gate cost so far**, **`improveModel`**, **`workdir.mode: "project"`**, prompt/check-script snapshots in the loop state, and isolation checks (`--isolated`). Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## What's new (2026-11-24)
@@ -110,7 +110,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 ## What's new (2026-11-30)
 
-- **Dashboard space switcher** — one `aflt dashboard --serve` keeps the loop scheduler and SSE on the **serving** space. The header **Space** dropdown and `?space=<name>` can read and mutate another named space (archive/purge, loop control, Herdr focus) without a second server; cross-space loop start/resume writes the viewed home and reports `viewWrite.schedulerHere: false` when that space has no scheduler here. Start a separate serve or LaunchAgent when you need an unattended scheduler on another space.
+- **Dashboard space switcher** — one `aflt dashboard --serve` keeps SSE on the **serving** space. The header **Space** dropdown and `?space=<name>` can read and mutate another named space (archive/purge, loop control, Herdr focus) without a second server. Loop start/resume/approve in a viewed space attach a scheduler for that space; its loops run as child `aflt loop resume` processes with that space's fleet home (log `<space home>/logs/loop-<name>.log`), so it no longer matters which space the dashboard was started with.
 
 ## What's new (2026-11-22)
 
@@ -328,9 +328,9 @@ which home the in-process loop scheduler binds to. `aflt service install` still
 requires an explicit named space; it does not auto-pick. With `AGENTFLEET_HOME`
 unset, open the printed URL. Use the header **Space** dropdown or `?space=`
 on the URL to **read or write** another fleet home without starting another
-server (mutations target the viewed space; the in-process loop scheduler stays
-on the launched space). Start that space's own dashboard or LaunchAgent when
-you need its scheduler to run active loops there. Named spaces still record their
+server (mutations target the viewed space). Starting, resuming or approving a
+loop in a viewed space also schedules that space's loops from this server (child
+`aflt loop resume`, log `<space home>/logs/loop-<name>.log`). Named spaces still record their
 own dashboard port when a dedicated serve is listening.
 The server starts a scheduler that can run registered active loops and write
 their state/configured memory notes; it is not always a passive viewer.

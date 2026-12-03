@@ -97,3 +97,24 @@ describe('live headless runs', () => {
     assert.equal(row.workerStatus, 'running');
   });
 });
+
+describe('dashboard scanners skip loop containers', () => {
+  it('reports no invalid Copilot chat ID for a loop container', () => {
+    const { collectTaskCompletions } = require('../lib/task-completions');
+    const turns = require('../lib/turns');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-lc-scan-'));
+    const container = {
+      id: 'loop-demo-abc123',
+      title: 'loop-demo',
+      engine: 'copilot',
+      kind: 'loop',
+      loopName: 'demo',
+      chatId: 'loop-00000000-0000-4000-8000-000000000000',
+    };
+    const env = { ...process.env, AGENTFLEET_HOME: home, COPILOT_HOME: home, AGENTFLEET_COPILOT_HOME: home };
+    assert.deepEqual(collectTaskCompletions([container], { env }).errors, []);
+    assert.deepEqual(turns.captureSessions([container], { env }).errors, []);
+    assert.deepEqual(turns.backfillTurns([container], { env }).errors, []);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+});

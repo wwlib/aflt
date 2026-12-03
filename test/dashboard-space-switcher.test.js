@@ -555,6 +555,7 @@ describe('dashboard space switcher', () => {
     );
 
     const tickCalls = [];
+    const spawned = [];
     const dashboard = loadDashboard(serveHome, userHome);
     serverHandle = dashboard.createDashboardServer({
       port: 0,
@@ -567,6 +568,11 @@ describe('dashboard space switcher', () => {
         getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
         isRunning: () => false,
         stop: () => Promise.resolve(),
+      },
+      loopSchedulerPollMs: 60000,
+      spawnLoopResume: (name, o) => {
+        spawned.push({ name, home: o.home, space: o.space, envHome: o.env.AGENTFLEET_HOME });
+        return Promise.resolve({ ok: true, code: 0 });
       },
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
@@ -587,9 +593,34 @@ describe('dashboard space switcher', () => {
     );
     assert.equal(res.status, 200);
     assert.equal(tickCalls.length, 0);
+    assert.equal(res.body.viewWrite.schedulerHere, true);
     const st = loopLib.loadStateFromHome(otherHome, loopName);
     assert.equal(st.active, true);
     assert.equal(st.status, 'pending');
+    for (let i = 0; i < 50 && !spawned.length; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(spawned, [
+      { name: loopName, home: path.resolve(otherHome), space: otherSpace, envHome: path.resolve(otherHome) },
+    ]);
+    assert.ok(!fs.existsSync(path.join(serveHome, 'loops', loopName)));
+  });
+
+  it('spaceChildEnv points a child at the viewed space and drops session identity', () => {
+    const runner = require('../lib/loop-space-runner');
+    const prev = { id: process.env.AGENTFLEET_ID, reg: process.env.AGENTFLEET_REGISTRY };
+    process.env.AGENTFLEET_ID = 'parent-session';
+    process.env.AGENTFLEET_REGISTRY = path.join(serveHome, 'sessions.json');
+    try {
+      const env = runner.spaceChildEnv(otherHome, otherSpace);
+      assert.equal(env.AGENTFLEET_HOME, path.resolve(otherHome));
+      assert.equal(env.AFLT_SPACE, otherSpace);
+      assert.equal(env.AGENTFLEET_ID, undefined);
+      assert.equal(env.AGENTFLEET_REGISTRY, undefined);
+    } finally {
+      if (prev.id === undefined) delete process.env.AGENTFLEET_ID;
+      else process.env.AGENTFLEET_ID = prev.id;
+      if (prev.reg === undefined) delete process.env.AGENTFLEET_REGISTRY;
+      else process.env.AGENTFLEET_REGISTRY = prev.reg;
+    }
   });
 
   it('GET /api/spaces lists spaces', async () => {

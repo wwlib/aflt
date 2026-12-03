@@ -4,7 +4,9 @@ This guide is for **AI coding agents** (GitHub Copilot CLI, Cursor CLI / `cursor
 
 `aflt` is the **primary command**. `af` and `agentfleet` are aliases for the same CLI (`bin/af.js`). The product name is **AgentFleet**. Internal names are unchanged: `~/.agentfleet`, `AGENTFLEET_*`, `.agentfleet.json`, MCP server name `af`, Herdr mod `af-sessions`. The npm package name is **`aflt`** (homepage [aflt.dev](https://aflt.dev)).
 
-Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **`aflt guide [<name>] [--path|--url] [--json]`** lists and prints the guides shipped with the installed aflt (`loop-guide`, `agents`, `readme`, `orchestrator`, `tutorial/09-loops`, …); use it instead of searching for the npm install folder. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
+**New agent? Run `aflt guide start` first** — a ~6 KB primer (what aflt is, rules, core workflows, which guide to read next). This file is the long reference; search it rather than reading it whole.
+
+Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **`aflt guide [<name>] [--path|--url] [--json]`** lists and prints the guides shipped with the installed aflt (`start`, `loop-guide`, `agents`, `readme`, `orchestrator`, `setup`, `tutorial/09-loops`, `how-to/…`, …; listing shows each size); use it instead of searching for the npm install folder. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
 
 Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`; regenerate with `npm run screenshots` against a running `aflt dashboard --serve`). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
@@ -17,7 +19,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 ## What's new (2026-11-30)
 
 - **Always use named spaces (breaking)** — `~/.agentfleet` is the fleet root (holds `spaces/`), not a selectable space; global `--no-space` is removed. `aflt init` always creates a project space (`--isolated` still errors/warns on shared fleet-root memory when applicable). `aflt new`, `aflt run`, `aflt loop init`, and `aflt loop run` refuse the fleet root unless `--space`, `AFLT_SPACE`, or project `.agentfleet.json` `space`. `aflt service install` requires a named space; `aflt dashboard --serve` auto-picks the alphabetically first named space when none is set (refuses only when there are zero spaces); `dashboard --snapshot` stays read-only. Hermetic suites: explicit `AGENTFLEET_HOME` under `AGENTFLEET_TEST_HERMETIC=1` or a named space. `aflt doctor` warns on a mixed fleet root; `--strict` fails (`lib/fleet-home-policy.js`, `test/always-use-spaces.test.js`).
-- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads or writes another named space’s fleet home without changing the server’s `AGENTFLEET_HOME`. SSE and the loop scheduler stay on the launched space; cross-space writes land in the viewed home (API returns `viewWrite.schedulerHere`). Same-server links prefer `?space=`; blocked/non-listening ports are not advertised. `loop pause` / `stop` auto-apply project space. Tests: `test/dashboard-space-switcher.test.js`, `test/loop-project-space.test.js`.
+- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads or writes another named space’s fleet home without changing the server’s `AGENTFLEET_HOME`. SSE stays on the launched space; cross-space writes land in the viewed home. Loop start/resume/approve in a viewed space attach a scheduler for that space, which runs its loops as child `aflt loop resume` processes (log `<space home>/logs/loop-<name>.log`; `viewWrite.schedulerHere: true`). Same-server links prefer `?space=`; blocked/non-listening ports are not advertised. `loop pause` / `stop` auto-apply project space. Tests: `test/dashboard-space-switcher.test.js`, `test/loop-project-space.test.js`.
 - **`aflt space rehome`** — `aflt space rehome --from default --group project|cwd|loop --to NAME [--dry-run]` (with `--project` / `--cwd` / `--loop`) copies matching registry rows, `runs/<id>/`, `loops/<name>/`, and related `messages/` logs into a named space (creates it when missing), verifies copies, then deletes from the source; session `cwd` values are unchanged. Skips missing or test-temp cwds; refuses destination id collisions; warns on live Herdr/runner.lock. Manifest under `<from>/rehome/` + `aflt space rehome --undo MANIFEST`. Tests: `test/space-rehome.test.js`.
 - **Loop fleet home in tests + scheduler stale cwd** — loop APIs resolve `$AGENTFLEET_HOME` from `opts.env` (and `runLoop` async context) so gate/approve helpers do not write into a live fleet root. The test bootstrap sets a throwaway `AGENTFLEET_HOME` when unset. The dashboard scheduler marks loops with missing/refused cwd as `failed` (`loop.scheduler.blocked`, `active: false`) instead of retrying every poll. Loops list shows runner lock, cwd missing, and `lastError`; stale `pending` without a live lock is not styled as running. Tests: `test/loop-hermetic-home.test.js`.
 - **Messaging fixes** — master direct sends to non-team sessions use DM logs; `inbox --mark-read` / MCP `read_inbox` keep `completed` in returned rows; `aflt msg --dry-run` does not create `messages/` or team locks. Tests: `test/messages.test.js`, `test/mcp.test.js`.
@@ -299,8 +301,10 @@ aflt projects [<id>] [--json]
 aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
 # Live local activity dashboard (read-only by default). Default bind 127.0.0.1:8787.
 # Space switcher: UI dropdown + ?space= read/write another fleet home (request-scoped;
-# does not change AGENTFLEET_HOME). SSE and in-process scheduler stay on the
-# launched space; mutations target the viewed home (GET /api/spaces lists homes).
+# does not change AGENTFLEET_HOME). SSE stays on the launched space; mutations
+# target the viewed home (GET /api/spaces lists homes). Loop start/resume/approve
+# in a viewed space also schedule that space's loops (child `aflt loop resume`,
+# log <space home>/logs/loop-<name>.log).
 # History-first UI (tree + activity-only Gantt markers with zoom/pan/presets);
 # Graph toggle keeps the star view (zoom/pan/fit + Spread slider). Shared states:
 # Working/Waiting/Idle/Completed/Failed. Click a row for prompt/reply history

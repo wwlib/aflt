@@ -111,6 +111,7 @@ const PKG_VERSION = (() => {
 
 const USAGE = `aflt (AgentFleet) — track & resume Cursor / Copilot / OpenCode CLI agent sessions
 Aliases: af, agentfleet (same CLI)
+AI agent new to aflt? Start with: aflt guide start  (all guides: aflt guide)
 
 Usage:
   aflt --version | -v | version [--json]
@@ -590,7 +591,10 @@ Usage:
   aflt loop approve <name> [--json]
                             Release an approval gate (phase gate: "approve";
                             emits loop.gate.approved and re-activates for the
-                            dashboard scheduler).
+                            dashboard scheduler). Then run \`aflt loop resume\`
+                            unless a dashboard is scheduling this space. A run
+                            or resume that stops at a gate prints WAITING FOR
+                            APPROVAL and exits 3.
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
@@ -826,6 +830,23 @@ function enforceFleetSpaceForRead(cwd, { json } = {}) {
   }
 }
 
+/** The `aflt <cmd> …` entries (with their indented descriptions) from USAGE. */
+function commandUsageFromUsage(cmd) {
+  const lines = USAGE.split('\n');
+  const out = [];
+  let inBlock = false;
+  for (const line of lines) {
+    if (/^\s{2}aflt /.test(line) && !/^\s{3,}/.test(line)) {
+      const words = line.trim().split(/\s+/);
+      inBlock = words[1] === cmd || (words[1] || '').split('|').includes(cmd);
+    } else if (!/^\s{3,}\S/.test(line)) {
+      inBlock = false;
+    }
+    if (inBlock) out.push(line);
+  }
+  return out.length ? `usage:\n${out.join('\n')}\n\nAll commands: aflt help` : null;
+}
+
 function earlyHelpUsage(argv) {
   const args = Array.isArray(argv) ? argv.filter((a) => a !== '-h' && a !== '--help') : [];
   if (!args.length) return USAGE;
@@ -889,7 +910,7 @@ function earlyHelpUsage(argv) {
     case 'mcp':
       return 'usage: aflt mcp | aflt mcp install --engine copilot|cursor [--write] [--project] [--cwd DIR] [--dry-run] [--json]';
     default:
-      return USAGE;
+      return commandUsageFromUsage(cmd) || USAGE;
   }
 }
 
@@ -1967,7 +1988,7 @@ function cmdGuide(argv) {
   const wantPath = recoverBoolFlag(flags, 'path', args);
   const wantUrl = recoverBoolFlag(flags, 'url', args);
   if (wantPath && wantUrl) fail('use only one of --path / --url', { json: asJson });
-  const strip = ({ id, title, path: p, url, aliases }) => ({ id, title, path: p, url, aliases });
+  const strip = ({ id, title, path: p, url, aliases, bytes }) => ({ id, title, path: p, url, aliases, bytes });
 
   if (!args.length) {
     const list = guides.listGuides();
@@ -1976,8 +1997,10 @@ function cmdGuide(argv) {
       return;
     }
     const w = Math.max(...list.map((g) => g.id.length), 4);
+    const kb = (n) => `${Math.max(1, Math.round(n / 1024))}K`.padStart(5);
     process.stdout.write(`aflt guides (${guides.PKG_ROOT})\n`);
-    for (const g of list) process.stdout.write(`  ${g.id.padEnd(w)}  ${g.title}\n`);
+    process.stdout.write('New to aflt? Read first: aflt guide start\n\n');
+    for (const g of list) process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
     process.stdout.write('\nPrint one: aflt guide <name>   (--path for the file, --url for GitHub)\n');
     return;
   }
@@ -8841,6 +8864,48 @@ function runDetachedLoopRunner(loopArgv) {
   });
 }
 
+/** Lines that make a loop stopped at an approval gate hard to miss. */
+function loopGateBannerLines(state, name) {
+  if (!state || !state.gate || !state.gate.waiting) return null;
+  const loopName = name || state.name;
+  const gate = state.gate;
+  let pipeline = [];
+  try {
+    pipeline = loopLib.buildPhasePipeline(state) || [];
+  } catch (_) {
+    pipeline = [];
+  }
+  const passed = pipeline.filter((p) => p.status === 'passed');
+  const scored = passed.filter((p) => p.evalScore != null);
+  const lastScore = scored.length ? scored[scored.length - 1] : null;
+  const lines = [
+    `WAITING FOR APPROVAL: loop ${loopName}`,
+    `  Next phase: ${gate.phaseId || state.phaseId || '-'} (gate: approve)`,
+    `  Passed: ${passed.length}/${pipeline.length || '?'} phases` +
+      (lastScore ? ` · last eval score ${lastScore.evalScore} (${lastScore.id})` : ''),
+  ];
+  if (gate.costSoFar && gate.costSoFar.text) lines.push(`  Cost so far: ${gate.costSoFar.text}`);
+  lines.push(
+    '  The runner has exited. Nothing runs until you approve.',
+    '',
+    `  Approve and continue:  aflt loop approve ${loopName} && aflt loop resume ${loopName}`,
+    `  Stop instead:          aflt loop stop ${loopName}`,
+    `  Review first:          aflt making-of ${loopName} --serve`
+  );
+  return lines;
+}
+
+function printLoopGateBanner(state, name, stream = process.stdout) {
+  const lines = loopGateBannerLines(state, name);
+  if (!lines) return false;
+  const width = Math.max(...lines.map((l) => l.length)) + 2;
+  const rule = '='.repeat(Math.min(width, 100));
+  const color = stream.isTTY && !process.env.NO_COLOR;
+  const head = color ? `\x1b[1;33m${lines[0]}\x1b[0m` : lines[0];
+  stream.write(['', rule, head, ...lines.slice(1), rule, ''].join('\n') + '\n');
+  return true;
+}
+
 async function cmdLoopRunner(argv) {
   await cmdLoop(argv || []);
 }
@@ -9009,13 +9074,14 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      printLoopGateBanner(result.state, result.state.name);
     } else {
       process.stderr.write(
         `loop failed: ${result.error || result.status || 'unknown'}\n`
       );
     }
     await notify.flushPendingNotifies();
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
     return;
   }
 
@@ -9106,6 +9172,8 @@ async function cmdLoop(argv) {
           process.stdout.write(
             `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${row.phaseId || '-'} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
+              (row.gate && row.gate.waiting ? `  << WAITING FOR APPROVAL: aflt loop approve ${row.name}` : '') +
+              (row.status === 'failed' ? `  << FAILED: aflt loop status ${row.name} (retry: aflt loop resume ${row.name} --force)` : '') +
               '\n'
           );
         }
@@ -9122,13 +9190,10 @@ async function cmdLoop(argv) {
           `project: ${result.project || '-'}`,
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
-          result.gate && result.gate.waiting
-            ? `gate: waiting for approval before phase ${result.gate.phaseId || '-'} (aflt loop approve ${result.name})`
-            : null,
-          result.gate && result.gate.waiting && result.gate.costSoFar
-            ? `cost so far: ${result.gate.costSoFar.text}`
-            : null,
           result.lastError ? `lastError: ${result.lastError}` : null,
+          result.status === 'failed'
+            ? `retry from phase ${result.phaseId || '-'}: aflt loop resume ${result.name} --force`
+            : null,
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
@@ -9136,6 +9201,14 @@ async function cmdLoop(argv) {
           .filter(Boolean)
           .join('\n') + '\n'
       );
+      if (result.gate && result.gate.waiting) {
+        try {
+          const saved = loopLib.loadState(result.name) || { name: result.name };
+          printLoopGateBanner({ ...saved, gate: result.gate }, result.name);
+        } catch (_) {
+          /* ignore */
+        }
+      }
     }
     return;
   }
@@ -9202,11 +9275,12 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      printLoopGateBanner(result.state, name);
     } else {
       process.stderr.write(`loop resume failed: ${result.error || result.status}\n`);
     }
     await notify.flushPendingNotifies();
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
     return;
   }
 
@@ -9238,7 +9312,9 @@ async function cmdLoop(argv) {
       });
     } else {
       process.stdout.write(
-        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n`
+        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n` +
+          `Continue with: aflt loop resume ${result.state.name}\n` +
+          '(a dashboard that is already running loops for this space continues it on its own)\n'
       );
     }
     await notify.flushPendingNotifies();

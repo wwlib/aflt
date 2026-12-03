@@ -43,3 +43,25 @@ test('aflt guide prints text, path, url and json', () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /unknown guide "nope"/);
 });
+
+test('start primer is listed first and points agents at the other guides', () => {
+  const list = guides.listGuides();
+  assert.equal(list[0].id, 'start');
+  for (const q of ['primer', 'onboard']) assert.equal(guides.findGuide(q).guide.id, 'start');
+  const text = guides.readGuide(list[0]);
+  const ids = new Set(list.flatMap((g) => [g.id, ...g.aliases]));
+  for (const [, ref] of text.matchAll(/aflt guide ([a-z0-9/-]+)/g)) assert.ok(ids.has(ref), `primer references unknown guide ${ref}`);
+  assert.ok(guides.findGuide('how-to/retire-a-space').guide);
+  const out = run();
+  assert.match(out.stdout, /Read first: aflt guide start/);
+  assert.ok(JSON.parse(run('--json').stdout).guides.every((g) => g.bytes > 0));
+});
+
+test('<cmd> --help prints just that command when it has no dedicated usage', () => {
+  for (const cmd of ['spawn', 'wait', 'master']) {
+    const r = spawnSync(process.execPath, [BIN, cmd, '--help'], { encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, new RegExp(`^usage:\\n\\s+aflt ${cmd} `));
+    assert.doesNotMatch(r.stdout, /aflt space create/);
+  }
+});
