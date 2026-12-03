@@ -322,6 +322,17 @@ describe('aflt sessions panel: aflt space picker', () => {
     assert.ok(state.calls.some((a) => a.join(' ') === `--space lab adopt ${row.title}`));
   });
 
+  it('loop container rows show loop status instead of resuming', async () => {
+    const { view, cx, pending } = await start(memoryStorage({ afltSpace: 'lab' }));
+    const row = { ...view.sessions[0], title: 'loop-demo', kind: 'loop', loopName: 'demo' };
+    view.onRowClick(row, cx);
+    await settle(pending);
+    const joined = state.calls.map((a) => a.join(' '));
+    assert.ok(joined.includes('--space lab loop status demo'), JSON.stringify(state.calls));
+    assert.ok(!joined.some((c) => c.includes('resume loop-demo')));
+    assert.equal(state.notes.at(-1).title, 'aflt loop demo');
+  });
+
   it('falls to the first remaining space with a toast when the saved space disappears', async () => {
     state.spaceNames = ['scratch-composer'];
     const storage = memoryStorage({ afltSpace: 'lab' });

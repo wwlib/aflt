@@ -89,6 +89,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 ## What's new (unreleased)
 
+- **`aflt guide [<name>]`** — list or print the guides shipped with this install (`loop-guide`, `agents`, `tutorial/09-loops`, …); `--path` / `--url` / `--json`. Agents use it to read the loop guide without finding the npm folder.
 - **`aflt init` + `aflt loop init`** — start a looped project from `SPEC.md` / `AGENTS.md`: optional `aflt init --guidance FILE` copies human eval briefs into `docs/guidance/`; the engine drafts `.agentfleet/loop.json` and prompts, checked against [templates/loop-guide.md](templates/loop-guide.md) (tests + eval, eval-contract fields including `eval.coverage` tier probe minimums before protected paths lock, `live-eval` immediately after the eval milestone with the approval gate after it, when a live-eval phase is present, budget caps). `--isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning. Tutorial: [docs/tutorial/14-new-project.md](docs/tutorial/14-new-project.md).
 - **Named spaces + dashboard (issues #20–#25)** — creators and several reads refuse the fleet root (`FLEET_SPACE_REQUIRED`); `dashboard --serve` applies project `space` or auto-picks the first named space (prefer `--space` for the scheduler); one server can read/write other spaces via the Space dropdown / `?space=` while the scheduler stays on the launched home; `space rehome` / `archive` / `retire`; Herdr **aflt sessions** space picker lists named spaces only (no default row).
 - **Gate cost so far**, **`improveModel`**, **`workdir.mode: "project"`**, prompt/check-script snapshots in the loop state, and isolation checks (`--isolated`). Details in [CHANGELOG.md](CHANGELOG.md).
@@ -479,6 +480,7 @@ aflt cursor / aflt copilot / aflt opencode     # aliases
 | Workspace | `--workspace` / `--trust` (default on; `--no-trust` to keep dialog) | `-C <cwd>` | Process cwd |
 | Headless | `-p`, `--output-format`, `--mode ask|plan`, `--force` | `-p`, `--output-format`; `--force` → `--allow-all-tools` | `opencode run`; JSON via `--format json`; no stable permission-grant flag |
 | Interactive `--force` | Unchanged for Cursor on `new`/`resume` | `--allow-all-tools` | Currently a no-op |
+| Pre-approved (`allowAll`) | `--force` on every launch | `--allow-all` on every launch | Ignored (no stable flag) |
 | Import | Scan `~/.cursor/chats/` | `~/.copilot/session-state/` (`AGENTFLEET_COPILOT_HOME` / `COPILOT_HOME`) | Discovery via `import` unsupported; register a known id with `add` |
 | Turn capture | Uniquely mapped transcripts | `events.jsonl` | Read-only `opencode.db` |
 
@@ -606,6 +608,7 @@ aflt space rehome --undo ~/.agentfleet/rehome/<timestamp>.manifest.json
 - **Script phases:** `type: "script"` makes the phase's `eval.command` the whole step — no worker AI call, no prompt or session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. The command itself can still incur live backend costs. hello-aflt `seed-docs` and hello-aflt-seeded `m0` use this.
 - **hello-aflt:** [`examples/loops/hello-aflt/`](examples/loops/hello-aflt/) is the default from-scratch tile-dungeon loop (`seed-docs` → agent M0 → M1–M5a → ≤3 improve rounds; `plannedPhaseGate: "none"`). Loop, prompts, and checks live in the project (`.agentfleet/`); `install.sh` copies the seed. Improve rounds use `node .agentfleet/checks/improve-gate.cjs` (HEAD vs working tree). Continue-only: `hello-aflt-improve.json`. Non-default [`hello-aflt-seeded`](examples/loops/hello-aflt-seeded/) copies M0 with `seed-m0.js`. Work-Mac walkthrough: [docs/copilot-live-test.md](docs/copilot-live-test.md).
 - **`--fresh`:** without it, a completed loop returns `loop already completed` and does no work. With `--fresh`, start a new state (0 of N) in the **same** fleethome (prefer over a new space so the default Loops view still shows the run). Fresh runs mint new planner / loop-root sessions.
+- **Loop root session:** `loop-<name>` groups the phase sessions (History / Graph / usage). It is a container with no engine chat: `aflt resume` / `run` / `send` refuse it and the Herdr panel shows `aflt loop status` instead. Review with `aflt loop status <name>` or `aflt making-of <name>`.
 - **Semantics:** run phase prompt → run eval → on fail send failing output back to the same session as a fix prompt (up to `maxFixAttempts`) → mark phase passed/failed. With `gate: "approve"`, the runner pauses (`status=waiting`) before the phase work until `aflt loop approve` or the dashboard/API. Prompts are argv data (no shell interpolation). Phase `eval` may set `minOverall` / `minTiers` / `noRegress`, `coverage` (≥3 cases per tier by default, `minUpdateChains` for update tiers), and script phases `infraRetries`.
 - **Plan-next (M4):** `type: "plan-next"` gives the configured engine the goal, history, and status notes and requires JSON at `$AGENTFLEET_HOME/loops/<name>/plan-next.json`. Copilot runs get a scoped write grant for that one file (plus loop state dir add-dir), not blanket path access. `{ "done": true }` ends planning (then optional `acceptanceEval` + completion); `{ "phases": [ … ] }` validates and inserts phases before the plan-next sentinel (default gate from `plannedPhaseGate`). Cap with `budget.maxPhases`. When `goal`/`acceptance` are set, completion writes an acceptance-summary status note.
 - **State:** `$AGENTFLEET_HOME/loops/<name>/state.json` (atomic writes) + `runner.lock`. Includes per-loop `usage` rollup from phase `usage-summary.json` (never estimates USD from tokens; Copilot `credits` / `usd` only as Copilot recorded them). `active` marks the loop for the dashboard scheduler. On `run`/`resume`, stale dead-pid locks are cleared and only lock-recorded child processes are reaped. Crash/restart resumes via `aflt loop resume` or the scheduler on `dashboard --serve` start.
@@ -767,6 +770,7 @@ aflt projects my-app --json
 ```json
 {
   "defaultEngine": "cursor",
+  "allowAll": false,
   "project": "ops",
   "memoryRepo": "/path/to/aflt-memory",
   "memoryActiveDays": 14,
@@ -794,6 +798,7 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `AGENTFLEET_REGISTRY` | Override `sessions.json` path |
 | `AGENTFLEET_ENGINE` | Default engine for **new** sessions |
 | `AFLT_PROJECT` | Default project for **new** sessions (after `--project` / parent; before `.agentfleet.json` / config / basename). No git required. |
+| `AFLT_ALLOW_ALL` | `1`/`0`: default pre-approval for sessions without a stored `allowAll` (beats `config.json` `allowAll`; session `--allow-all` / `--no-allow-all` wins) |
 | `AFLT_MEMORY_REPO` | Override project-memory repo path (else `config.json` `memoryRepo`) |
 | `AFLT_NOTIFY_URL` | Opt-in webhook URL (else `config.json` `notify.url`); off unless set |
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`) |

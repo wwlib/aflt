@@ -329,6 +329,21 @@ export default class AfSessions extends View {
   }
 
   onRowClick(row, cx) {
+    // Loop containers have no chat: show loop status instead of resuming.
+    if (row.kind === "loop") {
+      cx.spawn(async () => {
+        const name = row.loopName || String(row.title || "").replace(/^loop-/, "");
+        let body = `Loop container (no chat). See: aflt loop status ${name} · dashboard Loops tab`;
+        try {
+          const r = await this.af(["loop", "status", name], EXEC_TIMEOUT, row.afltSpace);
+          const text = String(r.stdout || r.stderr || "").trim();
+          if (text) body = text.split("\n").slice(0, 6).join("\n").slice(0, 400);
+        } catch (_) { /* keep default body */ }
+        notify({ title: `aflt loop ${name}`, body });
+      });
+      return;
+    }
+
     const runtime = row?.herdr?.runtime;
     const space = row.herdrApp?.space;
     const tab = row.herdrApp?.tab;
