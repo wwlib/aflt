@@ -873,4 +873,71 @@ exit 0
     assert.equal(rate.status, 1, rate.stderr);
     assert.match(rate.stderr, /rate limit/);
   });
+
+  it('rejects a message addressed to a loop container', () => {
+    const { w1 } = seedTeam({ messaging: true });
+    const registry = loadRegistry();
+    const loop = registry.add({
+      title: 'loop-demo',
+      chatId: 'loop-00000000-0000-0000-0000-000000000099',
+      cwd: project,
+      engine: 'cursor',
+      status: 'active',
+      role: 'master',
+      kind: 'loop',
+      loopName: 'demo',
+      messaging: true,
+      tags: ['loop-root'],
+    });
+    const legacy = registry.add({
+      title: 'loop-legacy',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeee00aa',
+      cwd: project,
+      engine: 'cursor',
+      status: 'active',
+      messaging: true,
+      tags: ['loop-root'],
+    });
+    const direct = af(['msg', loop.id, 'ping the loop', '--from', w1.id, '--json']);
+    assert.equal(direct.status, 1, direct.stdout + direct.stderr);
+    const body = JSON.parse(direct.stdout);
+    assert.equal(body.ok, false);
+    assert.match(body.error, /loop container/);
+    assert.match(body.error, /aflt loop status demo/);
+
+    const byTitle = af(['msg', legacy.title, 'nope', '--from', w1.id]);
+    assert.equal(byTitle.status, 1, byTitle.stderr);
+    assert.match(byTitle.stderr, /loop container/);
+
+    const worker = registry.add({
+      title: 'UnderLoop',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeee00bb',
+      cwd: project,
+      engine: 'cursor',
+      status: 'active',
+      role: 'worker',
+      parent: loop.id,
+      messaging: true,
+    });
+    const alias = af(['msg', 'master', 'via alias', '--from', worker.id]);
+    assert.equal(alias.status, 1, alias.stderr);
+    assert.match(alias.stderr, /loop container/);
+
+    const joinLoop = af(['msg', 'channel', 'join', 'ops', '--session', loop.id]);
+    assert.equal(joinLoop.status, 1, joinLoop.stderr);
+    assert.match(joinLoop.stderr, /loop container/);
+    loadRegistry().update(loop.id, { channels: ['ops'] });
+    assert.equal(af(['msg', 'channel', 'join', 'ops', '--session', w1.id]).status, 0);
+    assert.equal(af(['msg', 'channel', 'join', 'ops', '--session', worker.id]).status, 0);
+    const channel = af(['msg', '#ops', 'humans only', '--from', w1.id, '--json']);
+    assert.equal(channel.status, 0, channel.stderr);
+    const sent = JSON.parse(channel.stdout);
+    assert.ok(sent.skippedContainers.some((s) => s.id === loop.id));
+    assert.match(channel.stderr, /skipped \(loop container\): loop-demo/);
+    const workerInbox = JSON.parse(af(['inbox', worker.id, '--json']).stdout).messages;
+    assert.ok(workerInbox.some((m) => m.text === 'humans only'));
+    const channelLog = fs.readFileSync(path.join(home, 'messages', 'ch__ops.jsonl'), 'utf8');
+    assert.ok(channelLog.includes('humans only'));
+    assert.ok(!channelLog.includes('"to":"' + loop.id + '"'));
+  });
 });

@@ -22,6 +22,7 @@ const herdrapp = require('../lib/herdrapp');
 const orchestrate = require('../lib/orchestrate');
 const launch = require('../lib/launch');
 const messages = require('../lib/messages');
+const dispatchLib = require('../lib/dispatch');
 const docs = require('../lib/docs');
 const mcp = require('../lib/mcp');
 const projectLib = require('../lib/project');
@@ -346,9 +347,22 @@ Usage:
                             all-siblings (team only), or channel:<name> / #<name>
                             (sender must have joined). Both sides must opt in.
                             With --reply and no <to>, defaults to=reply sender.
-                            Default delivery is held (FYI). --delivery wake records
-                            a wake request only; it does not resume the recipient
-                            or change lifecycle/role/parent.
+                            Default delivery is held (FYI; does not resume anyone).
+                            --delivery wake records a request for aflt msg dispatch.
+                            Sending does not resume the recipient or change
+                            lifecycle/role/parent. A loop container is rejected.
+  aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
+                            [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
+                            Resume sessions that have unread wake messages.
+                            One-shot unless --watch. Held messages do not resume
+                            anyone; they are included in the digest when a wake
+                            does. Skips a live headless run and loop containers.
+                            Coalesces wakes per session. Records kind:dispatch
+                            so a delivered wake is not resumed again. Debounce,
+                            backoff, per-pass cap, hourly cap, and max attempts
+                            bound usage. Stored allowAll is honored (Cursor
+                            --force / Copilot --allow-all); --no-allow-all
+                            suppresses it for this launch only.
   aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
                             Per-session messaging opt-in / opt-out.
                             enable --role NAME also sets agentRole.
@@ -896,6 +910,7 @@ function earlyHelpUsage(argv) {
     case 'msg':
       return (
         'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+        '       aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] [--timeout SEC] [--no-allow-all] [--dry-run] [--json]\n' +
         '       aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]\n' +
         '       aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]\n' +
         '       aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]\n' +
@@ -1008,7 +1023,7 @@ async function main() {
       await cmdDocs(rest);
       break;
     case 'msg':
-      cmdMsg(rest);
+      await cmdMsg(rest);
       break;
     case 'inbox':
       cmdInbox(rest);
@@ -7038,7 +7053,98 @@ function reclaimBooleanFlag(flags, args, key) {
   }
 }
 
-function cmdMsg(argv) {
+const DISPATCH_USAGE =
+  'usage: aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] [--timeout SEC] [--no-allow-all] [--dry-run] [--json]';
+
+function flagNonNegInt(flags, key, asJson) {
+  if (flags[key] == null) return null;
+  if (flags[key] === true) fail(`--${key} requires a number`, { json: asJson });
+  const n = Number(flags[key]);
+  if (!Number.isInteger(n) || n < 0) fail(`--${key} must be a non-negative integer`, { json: asJson });
+  return n;
+}
+
+async function cmdMsgDispatch(args, flags) {
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const watch = Boolean(flags.watch);
+  if (args.length) fail(DISPATCH_USAGE, { json: asJson });
+  let limits;
+  try {
+    limits = dispatchLib.limitsFromEnv(process.env);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  const max = flagNonNegInt(flags, 'max', asJson);
+  const timeout = flagNonNegInt(flags, 'timeout', asJson);
+  const interval = flagNonNegInt(flags, 'interval', asJson);
+  const passes = flagNonNegInt(flags, 'passes', asJson);
+  if (max != null) limits.maxPerPass = max;
+  if (timeout != null) {
+    limits.timeoutMs = timeout * 1000;
+    limits.inflightMs = timeout > 0 ? limits.timeoutMs + 30_000 : 30 * 60 * 1000;
+  }
+  if (interval != null) {
+    if (interval < 1) fail('--interval must be at least 1 second', { json: asJson });
+    limits.intervalMs = interval * 1000;
+  }
+  if (passes != null && passes < 1) fail('--passes must be at least 1', { json: asJson });
+
+  const sessions = registry.list({ includeDone: true, includeArchived: false });
+  let stop = false;
+  const onStop = () => {
+    stop = true;
+  };
+  if (watch) {
+    process.on('SIGINT', onStop);
+    process.on('SIGTERM', onStop);
+  }
+  let result;
+  try {
+    result = await dispatchLib.runDispatch({
+      sessions,
+      dryRun,
+      watch,
+      limits,
+      maxPasses: passes != null ? passes : undefined,
+      suppressAllowAll: Boolean(flags['no-allow-all']),
+      shouldStop: () => stop,
+      onPass: (summary) => {
+        if (asJson && watch) process.stdout.write(JSON.stringify(summary) + '\n');
+      },
+    });
+  } catch (err) {
+    fail(err.message || String(err), { json: asJson });
+  } finally {
+    if (watch) {
+      process.off('SIGINT', onStop);
+      process.off('SIGTERM', onStop);
+    }
+  }
+  if (asJson && !watch) {
+    emitJson(result);
+    return;
+  }
+  if (asJson && watch) {
+    process.stdout.write(
+      JSON.stringify({
+        ok: true,
+        stopped: result.stopped,
+        passes: result.passes,
+        resumed: result.resumed,
+        failed: result.failed,
+      }) + '\n'
+    );
+    return;
+  }
+  process.stdout.write(
+    `dispatch: resumed=${result.resumed} failed=${result.failed} skipped=${result.skipped} dry-run=${result.dryRunCount || 0} passes=${result.passes}` +
+      (result.stopped ? ` stopped=${result.stopped}` : '') +
+      '\n'
+  );
+}
+
+async function cmdMsg(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
   const dryRun = Boolean(flags['dry-run']);
@@ -7061,6 +7167,10 @@ function cmdMsg(argv) {
   }
   if (args[0] === 'team') {
     cmdMsgTeam(args.slice(1), flags);
+    return;
+  }
+  if (args[0] === 'dispatch') {
+    await cmdMsgDispatch(args.slice(1), flags);
     return;
   }
 
@@ -7160,7 +7270,21 @@ function cmdMsg(argv) {
         dryRun: Boolean(result.dryRun),
         message: result.message,
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
+        skippedContainers: (result.skippedContainers || []).map((s) => ({
+          id: s.id,
+          title: s.title,
+        })),
       });
+      if (result.skipped && result.skipped.length) {
+        process.stderr.write(
+          `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
+        );
+      }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
     } else if (dryRun) {
       process.stderr.write(
         `[dry-run] validated; would assign ${result.message.id}; wrote nothing\n`
@@ -7170,11 +7294,21 @@ function cmdMsg(argv) {
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
         );
       }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
     } else {
       process.stdout.write(`${result.message.id}\n`);
       if (result.skipped && result.skipped.length) {
         process.stderr.write(
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
+        );
+      }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
         );
       }
     }

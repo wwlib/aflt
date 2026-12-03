@@ -91,10 +91,10 @@ _af() {
         fi
       elif [[ ${COMP_CWORD} -eq 2 ]]; then
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "enable disable role channel team master all-siblings --type --reply --from --delivery --wake --held --role --json --dry-run ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "enable disable role channel team dispatch master all-siblings --type --reply --from --delivery --wake --held --role --json --dry-run ${titles}" -- "${cur}") )
       else
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "--type --reply --from --delivery --wake --held --role --session --clear --json --dry-run master all-siblings join leave ls ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--type --reply --from --delivery --wake --held --watch --passes --interval --max --timeout --no-allow-all --role --session --clear --json --dry-run master all-siblings join leave ls ${titles}" -- "${cur}") )
       fi
       ;;
     inbox)
