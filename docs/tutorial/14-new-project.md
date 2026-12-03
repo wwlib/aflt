@@ -74,6 +74,10 @@ conflict), and writes `.agentfleet/loop.json` plus one prompt file per phase und
 `.agentfleet/prompts/`. Defaults: Cursor builds on `composer-2.5` and plans on
 `gpt-5.3-codex`; Copilot builds on `auto` and plans on `claude-sonnet-5.5`.
 
+If you write a kickoff note for an agent instead, point it at `aflt guide loop-guide`
+and `aflt guide tutorial/09-loops` (or `--path` / `--url`). These print the guides
+from the installed aflt, so the agent does not need to find the npm folder.
+
 The draft must pass `aflt loop validate` **and** the checks policy:
 
 | Rule | Why |

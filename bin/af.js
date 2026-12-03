@@ -7,10 +7,13 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const registry = require('../lib/registry');
+const loopContainer = require('../lib/loop-container');
+const guides = require('../lib/guides');
 const cursor = require('../lib/cursor');
 const copilot = require('../lib/copilot');
 const opencode = require('../lib/opencode');
 const engine = require('../lib/engine');
+const permissions = require('../lib/permissions');
 const config = require('../lib/config');
 const backends = require('../lib/backends');
 const runlib = require('../lib/run');
@@ -64,6 +67,25 @@ const {
 const fleetPolicy = require('../lib/fleet-home-policy');
 
 /** Resolve + attach `project` for a new session row (stores derived name). */
+/**
+ * --allow-all / --yolo / --no-allow-all → session.allowAll (pre-approved
+ * launches; lib/permissions.js). Workers inherit a pre-approved parent.
+ */
+function applyAllowAllField(entry, flags, { parent = null } = {}) {
+  const v = permissions.allowAllFromFlags(flags);
+  if (v !== null) entry.allowAll = v;
+  else if (parent && typeof parent.allowAll === 'boolean') entry.allowAll = parent.allowAll;
+  return entry;
+}
+
+/** Persist an explicit --allow-all / --no-allow-all on an existing session. */
+function persistAllowAllFlag(session, flags, { dryRun = false } = {}) {
+  const v = permissions.allowAllFromFlags(flags);
+  if (v === null || !session || session.allowAll === v) return session;
+  if (dryRun) return { ...session, allowAll: v };
+  return registry.update(session.id, { allowAll: v });
+}
+
 function applyProjectField(entry, flags, { parent = null, cache = null } = {}) {
   const c = cache || projectLib.createLookupCache();
   const flag =
@@ -89,13 +111,18 @@ const PKG_VERSION = (() => {
 
 const USAGE = `aflt (AgentFleet) — track & resume Cursor / Copilot / OpenCode CLI agent sessions
 Aliases: af, agentfleet (same CLI)
+AI agent new to aflt? Start with: aflt guide start  (all guides: aflt guide)
 
 Usage:
   aflt --version | -v | version [--json]
                             Print version (aflt ${PKG_VERSION})
   aflt new "<title>" [--cwd DIR] [--prompt "..."] [--model X] [--engine cursor|copilot|opencode]
-                            [--project NAME] [--force] [--messaging|--no-messaging]
-                            [--tag T]... [--dry-run]
+                            [--project NAME] [--force] [--allow-all|--no-allow-all]
+                            [--messaging|--no-messaging] [--tag T]... [--dry-run]
+                            --allow-all (alias --yolo) stores a pre-approved session:
+                            every later launch/resume (incl. Herdr panel, spawn, loop)
+                            runs Copilot --allow-all / Cursor --force. Space default:
+                            config.json {"allowAll": true} or AFLT_ALLOW_ALL=1.
                             Refuses the fleet root (~/.agentfleet) unless --space,
                             AFLT_SPACE, or a project .agentfleet.json space.
   aflt init <name> [--dir PATH] [--space NAME] [--engine cursor|copilot|opencode]
@@ -115,6 +142,7 @@ Usage:
                             Next: aflt loop init.
   aflt add "<title>" --chat <id> [--cwd DIR] [--model X] [--engine cursor|copilot|opencode]
                             [--project NAME] [--tag T]... [--prompt "..."]
+                            [--allow-all|--no-allow-all]
                             For --engine copilot, --chat is the Copilot session UUID
   aflt import [--engine cursor|copilot|opencode] [cursor|copilot|opencode]
                             List local chats/sessions to register. Default engine
@@ -241,6 +269,7 @@ Usage:
                             Persist last-known Herdr runtime evidence (does not change status/lastUsed)
   aflt run "<title>" --prompt "..." [--cwd DIR] [--model X] [--engine cursor|copilot|opencode]
                             [--project NAME] [--mode ask|plan] [--force]
+                            [--allow-all|--no-allow-all]
                             [--output-format text|json] [--timeout SEC]
                             [--messaging|--no-messaging] [--no-docs]
                             [--dry-run] [--json]
@@ -252,8 +281,10 @@ Usage:
   aflt log <title|id> [--path]  Print last captured run output (or its path)
   aflt spawn --parent <id|title> --prompt TEXT [--engine cursor|copilot|opencode] [--cwd DIR]
                             [--project NAME] [--title T] [--task TEXT] [--model X]
-                            [--timeout SEC] [--force] [--interactive] [--detach]
+                            [--timeout SEC] [--force] [--allow-all|--no-allow-all]
+                            [--interactive] [--detach]
                             [--messaging|--no-messaging] [--dry-run] [--json]
+                            Workers inherit a pre-approved (allowAll) master.
                             Create a worker under a master; headless by default
                             (same machinery as aflt run). --interactive launches via Herdr.
                             --detach (headless only): return immediately; a supervisor
@@ -264,7 +295,8 @@ Usage:
   aflt master --goal TEXT [--engine cursor|copilot|opencode] [--cwd DIR] [--title T] [--model X]
                             [--project NAME] [--worker-engine copilot|cursor|opencode]
                             [--headless] [--timeout SEC]
-                            [--force] [--messaging|--no-messaging] [--no-docs]
+                            [--force] [--allow-all|--no-allow-all]
+                            [--messaging|--no-messaging] [--no-docs]
                             [--dry-run] [--json]
                             Create a master session with the orchestrator template as
                             the initial prompt. Default: interactive via Herdr.
@@ -381,7 +413,9 @@ Usage:
                             with fuzzy candidates prompts to confirm/pick; Enter/n cancels.
                             Non-TTY / --json / agents: exact-only + did-you-mean hint.
   aflt resume <title|id> [--via herdr|plain] [--here] [--open|--no-open]
-                            [--prompt "..."] [--force] [--dry-run] [--no-herdr-app]
+                            [--prompt "..."] [--force] [--allow-all|--no-allow-all]
+                            [--dry-run] [--no-herdr-app]
+                            --allow-all / --no-allow-all persist on the session.
                             Resume one session (argv from session.engine). Default:
                             Herdr when hc is on PATH (prints Attach: hc attach <name>).
                             Shell-only live tab (agent stopped after reboot/--keep):
@@ -557,7 +591,10 @@ Usage:
   aflt loop approve <name> [--json]
                             Release an approval gate (phase gate: "approve";
                             emits loop.gate.approved and re-activates for the
-                            dashboard scheduler).
+                            dashboard scheduler). Then run \`aflt loop resume\`
+                            unless a dashboard is scheduling this space. A run
+                            or resume that stops at a gate prints WAITING FOR
+                            APPROVAL and exits 3.
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
@@ -643,6 +680,13 @@ Usage:
                             Exit 0 with stop=true when the improve loop should
                             halt (score plateau vs previous round/baseline, or
                             max rounds). Default max rounds: 3.
+  aflt guide [<name>] [--path | --url] [--json]
+                            Guides shipped with this aflt install (loop-guide,
+                            agents, readme, orchestrator, tutorial/09-loops, …).
+                            No name: list ids, paths and URLs. <name>: print the
+                            text (--path: absolute file path; --url: GitHub URL
+                            for this version). Use this instead of searching for
+                            the npm install folder.
   aflt help
                             Exit: 0 ok, 1 error, 2 wait timeout, 3 waiting,
                             75 critical registry write failed after a run
@@ -786,6 +830,23 @@ function enforceFleetSpaceForRead(cwd, { json } = {}) {
   }
 }
 
+/** The `aflt <cmd> …` entries (with their indented descriptions) from USAGE. */
+function commandUsageFromUsage(cmd) {
+  const lines = USAGE.split('\n');
+  const out = [];
+  let inBlock = false;
+  for (const line of lines) {
+    if (/^\s{2}aflt /.test(line) && !/^\s{3,}/.test(line)) {
+      const words = line.trim().split(/\s+/);
+      inBlock = words[1] === cmd || (words[1] || '').split('|').includes(cmd);
+    } else if (!/^\s{3,}\S/.test(line)) {
+      inBlock = false;
+    }
+    if (inBlock) out.push(line);
+  }
+  return out.length ? `usage:\n${out.join('\n')}\n\nAll commands: aflt help` : null;
+}
+
 function earlyHelpUsage(argv) {
   const args = Array.isArray(argv) ? argv.filter((a) => a !== '-h' && a !== '--help') : [];
   if (!args.length) return USAGE;
@@ -814,6 +875,9 @@ function earlyHelpUsage(argv) {
       return EVAL_USAGE;
     case 'notify':
       return 'usage: aflt notify test [--json]';
+    case 'guide':
+    case 'guides':
+      return 'usage: aflt guide [<name>] [--path | --url] [--json]';
     case 'herdr-app':
       return (
         'usage: aflt herdr-app install [--copy] [--force] [--dry-run]\n' +
@@ -846,7 +910,7 @@ function earlyHelpUsage(argv) {
     case 'mcp':
       return 'usage: aflt mcp | aflt mcp install --engine copilot|cursor [--write] [--project] [--cwd DIR] [--dry-run] [--json]';
     default:
-      return USAGE;
+      return commandUsageFromUsage(cmd) || USAGE;
   }
 }
 
@@ -1000,6 +1064,10 @@ async function main() {
       break;
     case 'making-of':
       await cmdMakingOf(rest);
+      break;
+    case 'guide':
+    case 'guides':
+      cmdGuide(rest);
       break;
     case 'turns':
       cmdTurns(rest);
@@ -1341,6 +1409,7 @@ async function cmdNew(argv) {
   };
   if (messagingFlag !== null) entry.messaging = messagingFlag;
   applyProjectField(entry, flags);
+  applyAllowAllField(entry, flags);
 
   const launchOpts = {
     prompt: prompt || undefined,
@@ -1436,6 +1505,7 @@ function cmdAdd(argv) {
     engine: engineName,
   };
   applyProjectField(entry, flags);
+  applyAllowAllField(entry, flags);
   const saved = registry.add(entry);
   printSession(saved, 'added');
 }
@@ -1831,6 +1901,9 @@ function cmdLs(argv) {
         title: e.session.title,
         chatId: e.session.chatId,
         engine: e.session.engine || 'cursor',
+        kind: loopContainer.isLoopContainer(e.session) ? 'loop' : 'session',
+        loopName: loopContainer.isLoopContainer(e.session) ? loopContainer.loopNameOf(e.session) : null,
+        headlessRunning: orchestrate.isHeadlessRunLive(e.session),
         cwd: e.session.cwd,
         branch: e.session.branch || null,
         project: projectLib.resolveProjectName(e.session, { cache: projectCache }),
@@ -1892,7 +1965,7 @@ function cmdLs(argv) {
     const s = e.session;
     const folder = s.cwd ? path.basename(s.cwd) : '';
     process.stdout.write(
-      `${pad(s.title, 24)} ${pad(displayId(s.id, ID_COL), ID_COL)} ${pad(shortId(s.chatId), 10)} ${pad(s.engine || 'cursor', 8)} ${pad(folder, 24)} ${pad(s.branch || '', 12)} ${pad(s.status, 8)} ${pad(herdr.displayRuntime(e.runtime), 8)} ${s.lastUsed || ''}\n`
+      `${pad(s.title, 24)} ${pad(displayId(s.id, ID_COL), ID_COL)} ${pad(loopContainer.isLoopContainer(s) ? '-' : shortId(s.chatId), 10)} ${pad(loopContainer.isLoopContainer(s) ? 'loop' : s.engine || 'cursor', 8)} ${pad(folder, 24)} ${pad(s.branch || '', 12)} ${pad(s.status, 8)} ${pad(herdr.displayRuntime(e.runtime), 8)} ${s.lastUsed || ''}\n`
     );
   }
 }
@@ -1900,6 +1973,55 @@ function cmdLs(argv) {
 /**
  * Read-only project↔repo mappings + validation. Never writes registry/memory/Herdr.
  */
+function headlessRunningMessage(session) {
+  return (
+    `"${session.title}" is running headless (pid ${session.runPid}); resuming would start a second ` +
+    `engine on the same chat. Watch it with aflt tail ${session.id} / aflt wait ${session.id}, ` +
+    `or aflt stop ${session.id} first.`
+  );
+}
+
+function cmdGuide(argv) {
+  const { args: rawArgs, flags } = parseArgs(argv);
+  const args = rawArgs.slice();
+  const asJson = recoverBoolFlag(flags, 'json', args);
+  const wantPath = recoverBoolFlag(flags, 'path', args);
+  const wantUrl = recoverBoolFlag(flags, 'url', args);
+  if (wantPath && wantUrl) fail('use only one of --path / --url', { json: asJson });
+  const strip = ({ id, title, path: p, url, aliases, bytes }) => ({ id, title, path: p, url, aliases, bytes });
+
+  if (!args.length) {
+    const list = guides.listGuides();
+    if (asJson) {
+      emitJson({ ok: true, root: guides.PKG_ROOT, guides: list.map(strip) });
+      return;
+    }
+    const w = Math.max(...list.map((g) => g.id.length), 4);
+    const kb = (n) => `${Math.max(1, Math.round(n / 1024))}K`.padStart(5);
+    process.stdout.write(`aflt guides (${guides.PKG_ROOT})\n`);
+    process.stdout.write('New to aflt? Read first: aflt guide start\n\n');
+    for (const g of list) process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
+    process.stdout.write('\nPrint one: aflt guide <name>   (--path for the file, --url for GitHub)\n');
+    return;
+  }
+
+  const found = guides.findGuide(args[0]);
+  if (!found.guide) {
+    const ids = found.candidates.map((g) => g.id).join(', ');
+    fail(`${found.error}. Available: ${ids}`, { json: asJson });
+  }
+  const g = found.guide;
+  if (asJson) {
+    const out = { ok: true, ...strip(g) };
+    if (!wantPath && !wantUrl) out.text = guides.readGuide(g);
+    emitJson(out);
+    return;
+  }
+  if (wantPath) process.stdout.write(`${g.path}\n`);
+  else if (wantUrl) process.stdout.write(`${g.url}\n`);
+  else process.stdout.write(guides.readGuide(g));
+}
+
 function cmdProjects(argv) {
   const { args: rawArgs, flags } = parseArgs(argv);
   const args = rawArgs.slice();
@@ -2972,8 +3094,15 @@ async function cmdResume(argv) {
   const query = args[0];
   if (!query) fail('usage: aflt resume <title|id>  OR  aflt resume --all [--via …]');
 
-  const session = registry.find(query);
+  let session = registry.find(query);
   if (!session) fail(`session not found: ${query}`);
+  if (loopContainer.isLoopContainer(session)) fail(loopContainer.containerMessage(session));
+  if (orchestrate.isHeadlessRunLive(session)) fail(headlessRunningMessage(session));
+  try {
+    session = persistAllowAllFlag(session, flags, { dryRun: Boolean(flags['dry-run']) });
+  } catch (err) {
+    fail(err.message);
+  }
 
   // Resume restores chat context via --resume; do not resend session.prompt.
   // An explicit --prompt on this invocation may still be passed.
@@ -3121,7 +3250,9 @@ async function cmdResumeAll(flags) {
   const via = flags.via || undefined;
   const tag = flags.tag || undefined;
   const dryRun = Boolean(flags['dry-run']);
-  let sessions = registry.list({ status: 'active', tag });
+  let sessions = registry
+    .list({ status: 'active', tag })
+    .filter((s) => !loopContainer.isLoopContainer(s) && !orchestrate.isHeadlessRunLive(s));
   if (sessions.length === 0) {
     process.stdout.write('No active sessions to resume.\n');
     return;
@@ -3329,7 +3460,9 @@ async function cmdResumePick(flags) {
     fail('interactive resume requires Herdr (hc on PATH); use aflt resume <title> --here for this terminal');
   }
 
-  const sessions = registry.list({ status: 'active', tag: flags.tag });
+  const sessions = registry.list({ status: 'active', tag: flags.tag }).filter(
+    (s) => !loopContainer.isLoopContainer(s) && !orchestrate.isHeadlessRunLive(s)
+  );
   if (sessions.length === 0) {
     process.stdout.write('No active sessions to resume.\n');
     return;
@@ -4385,6 +4518,7 @@ async function executeHeadlessRun(session, opts = {}) {
     trackRun = true,
   } = opts;
 
+  if (loopContainer.isLoopContainer(session)) fail(loopContainer.containerMessage(session));
   const engineName = session.engine || 'cursor';
   if (mode && engineName === 'copilot') {
     fail('--mode ask|plan is a Cursor flag; Copilot has no equivalent here');
@@ -4443,7 +4577,11 @@ async function executeHeadlessRun(session, opts = {}) {
   }
 
   if (!quietCopilotHints) {
-    if (engineName === 'copilot' && force) {
+    if (engineName === 'copilot' && permissions.sessionAllowAll(session)) {
+      process.stderr.write(
+        'warning: pre-approved session (allowAll): Copilot --allow-all (tools, paths and URLs run without confirmation).\n'
+      );
+    } else if (engineName === 'copilot' && force) {
       process.stderr.write(
         'warning: --force adds Copilot --allow-all-tools (tools run without confirmation; not --allow-all/--yolo).\n'
       );
@@ -4884,8 +5022,14 @@ async function cmdRun(argv) {
   }
 
   if (session) {
+    if (loopContainer.isLoopContainer(session)) fail(loopContainer.containerMessage(session));
     if (engineFlag && (session.engine || 'cursor') !== engineFlag) {
       fail(`session "${session.title}" is engine=${session.engine || 'cursor'}, not ${engineFlag}`);
+    }
+    try {
+      session = persistAllowAllFlag(session, flags, { dryRun });
+    } catch (err) {
+      fail(err.message);
     }
   } else {
     let resolved;
@@ -4927,6 +5071,7 @@ async function cmdRun(argv) {
     };
     if (messagingFlag !== null) entry.messaging = messagingFlag;
     applyProjectField(entry, flags);
+    applyAllowAllField(entry, flags);
     if (dryRun) {
       session = { ...entry, id: 'dry-run' };
     } else {
@@ -5109,6 +5254,7 @@ async function cmdSpawn(argv) {
       messaging: messagingFlag,
     };
     applyProjectField(previewEntry, flags, { parent });
+    applyAllowAllField(previewEntry, flags, { parent });
     const previewMessaging = messages.isMessagingEnabled({
       ...previewEntry,
       messaging: messagingFlag,
@@ -5187,6 +5333,7 @@ async function cmdSpawn(argv) {
     };
     if (messagingFlag !== null) addPartial.messaging = messagingFlag;
     applyProjectField(addPartial, flags, { parent });
+    applyAllowAllField(addPartial, flags, { parent });
     worker = registry.add(addPartial, addOpts);
   } catch (err) {
     fail(err.message);
@@ -5656,6 +5803,7 @@ async function cmdMaster(argv) {
     };
     if (messagingFlag !== null) masterPartial.messaging = messagingFlag;
     applyProjectField(masterPartial, flags);
+    applyAllowAllField(masterPartial, flags);
     master = registry.add(masterPartial);
   } catch (err) {
     fail(err.message);
@@ -8069,6 +8217,9 @@ async function cmdSend(argv) {
   const asJsonEarly = Boolean(flags.json);
   if (args.length < 2) fail('usage: aflt send <id|title> "text" [--timeout SEC] [--force] [--json]', { json: asJsonEarly });
   let session = requireSession(args[0]);
+  if (loopContainer.isLoopContainer(session)) {
+    fail(loopContainer.containerMessage(session), { json: asJsonEarly });
+  }
   const text = args.slice(1).join(' ');
   if (!text) fail('usage: aflt send <id|title> "text" [--timeout SEC] [--force] [--json]', { json: asJsonEarly });
   const forceFlag = flags.force != null ? Boolean(flags.force) : null;
@@ -8714,6 +8865,48 @@ function runDetachedLoopRunner(loopArgv) {
   });
 }
 
+/** Lines that make a loop stopped at an approval gate hard to miss. */
+function loopGateBannerLines(state, name) {
+  if (!state || !state.gate || !state.gate.waiting) return null;
+  const loopName = name || state.name;
+  const gate = state.gate;
+  let pipeline = [];
+  try {
+    pipeline = loopLib.buildPhasePipeline(state) || [];
+  } catch (_) {
+    pipeline = [];
+  }
+  const passed = pipeline.filter((p) => p.status === 'passed');
+  const scored = passed.filter((p) => p.evalScore != null);
+  const lastScore = scored.length ? scored[scored.length - 1] : null;
+  const lines = [
+    `WAITING FOR APPROVAL: loop ${loopName}`,
+    `  Next phase: ${gate.phaseId || state.phaseId || '-'} (gate: approve)`,
+    `  Passed: ${passed.length}/${pipeline.length || '?'} phases` +
+      (lastScore ? ` · last eval score ${lastScore.evalScore} (${lastScore.id})` : ''),
+  ];
+  if (gate.costSoFar && gate.costSoFar.text) lines.push(`  Cost so far: ${gate.costSoFar.text}`);
+  lines.push(
+    '  The runner has exited. Nothing runs until you approve.',
+    '',
+    `  Approve and continue:  aflt loop approve ${loopName} && aflt loop resume ${loopName}`,
+    `  Stop instead:          aflt loop stop ${loopName}`,
+    `  Review first:          aflt making-of ${loopName} --serve`
+  );
+  return lines;
+}
+
+function printLoopGateBanner(state, name, stream = process.stdout) {
+  const lines = loopGateBannerLines(state, name);
+  if (!lines) return false;
+  const width = Math.max(...lines.map((l) => l.length)) + 2;
+  const rule = '='.repeat(Math.min(width, 100));
+  const color = stream.isTTY && !process.env.NO_COLOR;
+  const head = color ? `\x1b[1;33m${lines[0]}\x1b[0m` : lines[0];
+  stream.write(['', rule, head, ...lines.slice(1), rule, ''].join('\n') + '\n');
+  return true;
+}
+
 async function cmdLoopRunner(argv) {
   await cmdLoop(argv || []);
 }
@@ -8882,13 +9075,14 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      printLoopGateBanner(result.state, result.state.name);
     } else {
       process.stderr.write(
         `loop failed: ${result.error || result.status || 'unknown'}\n`
       );
     }
     await notify.flushPendingNotifies();
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
     return;
   }
 
@@ -8979,6 +9173,8 @@ async function cmdLoop(argv) {
           process.stdout.write(
             `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${row.phaseId || '-'} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
+              (row.gate && row.gate.waiting ? `  << WAITING FOR APPROVAL: aflt loop approve ${row.name}` : '') +
+              (row.status === 'failed' ? `  << FAILED: aflt loop status ${row.name} (retry: aflt loop resume ${row.name} --force)` : '') +
               '\n'
           );
         }
@@ -8995,13 +9191,10 @@ async function cmdLoop(argv) {
           `project: ${result.project || '-'}`,
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
-          result.gate && result.gate.waiting
-            ? `gate: waiting for approval before phase ${result.gate.phaseId || '-'} (aflt loop approve ${result.name})`
-            : null,
-          result.gate && result.gate.waiting && result.gate.costSoFar
-            ? `cost so far: ${result.gate.costSoFar.text}`
-            : null,
           result.lastError ? `lastError: ${result.lastError}` : null,
+          result.status === 'failed'
+            ? `retry from phase ${result.phaseId || '-'}: aflt loop resume ${result.name} --force`
+            : null,
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
@@ -9009,6 +9202,14 @@ async function cmdLoop(argv) {
           .filter(Boolean)
           .join('\n') + '\n'
       );
+      if (result.gate && result.gate.waiting) {
+        try {
+          const saved = loopLib.loadState(result.name) || { name: result.name };
+          printLoopGateBanner({ ...saved, gate: result.gate }, result.name);
+        } catch (_) {
+          /* ignore */
+        }
+      }
     }
     return;
   }
@@ -9075,11 +9276,12 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      printLoopGateBanner(result.state, name);
     } else {
       process.stderr.write(`loop resume failed: ${result.error || result.status}\n`);
     }
     await notify.flushPendingNotifies();
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
     return;
   }
 
@@ -9111,7 +9313,9 @@ async function cmdLoop(argv) {
       });
     } else {
       process.stdout.write(
-        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n`
+        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n` +
+          `Continue with: aflt loop resume ${result.state.name}\n` +
+          '(a dashboard that is already running loops for this space continues it on its own)\n'
       );
     }
     await notify.flushPendingNotifies();

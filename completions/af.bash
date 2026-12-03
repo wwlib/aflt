@@ -42,7 +42,7 @@ _af() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread mcp help turns archive unarchive loop notify service space eval"
+  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread mcp help turns archive unarchive loop notify service space eval guide"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${cmds}" -- "${cur}") )
@@ -51,30 +51,30 @@ _af() {
 
   case "${COMP_WORDS[1]}" in
     resume|pick)
-      COMPREPLY=( $(compgen -W "--all --via --tag --dry-run --tmux-session --here --open --no-open --no-herdr-app --prompt --force --interactive -i tmux iterm2 wezterm herdr plain" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--all --via --tag --dry-run --tmux-session --here --open --no-open --no-herdr-app --prompt --force --allow-all --no-allow-all --yolo --interactive -i tmux iterm2 wezterm herdr plain" -- "${cur}") )
       ;;
     adopt)
       COMPREPLY=( $(compgen -W "--all --dry-run --json" -- "${cur}") )
       ;;
     new|add)
-      COMPREPLY=( $(compgen -W "--cwd --prompt --model --tag --chat --engine --project --force --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--cwd --prompt --model --tag --chat --engine --project --force --allow-all --no-allow-all --yolo --messaging --no-messaging --dry-run --no-trust cursor copilot opencode" -- "${cur}") )
       ;;
     init)
       COMPREPLY=( $(compgen -W "--dir --space --engine --goal --stack --checks --budget-credits --budget-hours --yes --existing --isolated --force --json cursor copilot opencode" -- "${cur}") )
       ;;
     run)
-      COMPREPLY=( $(compgen -W "--prompt --cwd --model --engine --project --mode --force --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--prompt --cwd --model --engine --project --mode --force --allow-all --no-allow-all --yolo --output-format --timeout --messaging --no-messaging --no-docs --dry-run --json --no-trust --no-silent cursor copilot opencode ask plan text json" -- "${cur}") )
       ;;
     spawn)
       if [[ "$prev" == "--parent" ]]; then
         titles="$(_af_session_titles)"
         COMPREPLY=( $(compgen -W "${titles}" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "--parent --prompt --engine --cwd --project --title --task --model --timeout --force --interactive --detach --messaging --no-messaging --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--parent --prompt --engine --cwd --project --title --task --model --timeout --force --allow-all --no-allow-all --yolo --interactive --detach --messaging --no-messaging --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
       fi
       ;;
     master)
-      COMPREPLY=( $(compgen -W "--goal --engine --cwd --title --model --project --worker-engine --headless --timeout --force --messaging --no-messaging --no-docs --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--goal --engine --cwd --title --model --project --worker-engine --headless --timeout --force --allow-all --no-allow-all --yolo --messaging --no-messaging --no-docs --dry-run --json --no-trust cursor copilot opencode" -- "${cur}") )
       ;;
     docs)
       COMPREPLY=( $(compgen -W "--status --all --since --engine --model --force --no-force --anyway --dry-run --json --cwd --timeout cursor copilot opencode" -- "${cur}") )
@@ -249,6 +249,9 @@ _af() {
       ;;
     dashboard)
       COMPREPLY=( $(compgen -W "--serve --port --host --snapshot --json --capture-completions --space" -- "${cur}") )
+      ;;
+    guide|guides)
+      COMPREPLY=( $(compgen -W "$(aflt guide --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).guides.map(g=>g.id).join(" "))}catch{}})') --path --url --json" -- "${cur}") )
       ;;
     making-of)
       COMPREPLY=( $(compgen -W "--out --data --serve --port --host --build-url --build-label --seed --repo --no-diffs --with-files --json --space" -- "${cur}") )

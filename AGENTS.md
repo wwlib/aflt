@@ -4,11 +4,21 @@ This guide is for **AI coding agents** (GitHub Copilot CLI, Cursor CLI / `cursor
 
 `aflt` is the **primary command**. `af` and `agentfleet` are aliases for the same CLI (`bin/af.js`). The product name is **AgentFleet**. Internal names are unchanged: `~/.agentfleet`, `AGENTFLEET_*`, `.agentfleet.json`, MCP server name `af`, Herdr mod `af-sessions`. The npm package name is **`aflt`** (homepage [aflt.dev](https://aflt.dev)).
 
-Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
+**New agent? Run `aflt guide start` first** — a ~6 KB primer (what aflt is, rules, core workflows, which guide to read next). This file is the long reference; search it rather than reading it whole.
+
+Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **`aflt guide [<name>] [--path|--url] [--json]`** lists and prints the guides shipped with the installed aflt (`start`, `loop-guide`, `agents`, `readme`, `orchestrator`, `setup`, `tutorial/09-loops`, `how-to/…`, …; listing shows each size); use it instead of searching for the npm install folder. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
 
 Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`; regenerate with `npm run screenshots` against a running `aflt dashboard --serve`). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
+
+## What's new (2026-12-03)
+
+- **Pre-approved sessions (`allowAll`)** — `--allow-all` (alias `--yolo`) / `--no-allow-all` on `new` / `add` / `run` / `spawn` / `master` / `resume` persists on the session; Copilot gets `--allow-all`, Cursor gets `--force` on every later launch. Workers inherit the parent's explicit boolean. Space default: `config.json` `allowAll` or `AFLT_ALLOW_ALL`. Tests: `test/permissions.test.js`.
+- **Loop approval gate UX** — stopped at `gate: "approve"`, `loop run` / `resume` print a WAITING FOR APPROVAL banner and exit `3`; `loop status` prints the same banner; dashboard and Herdr surface it. Tests: `test/loop-gate-cost.test.js`, `test/herdr-af-sessions-space.test.js`.
+- **Live headless resume guard** — do not `aflt resume` while a headless run still has a live `runPid`; Herdr panel and dashboard skip or notify. Tests: `test/loop-container.test.js`, `test/herdr-af-sessions-space.test.js`.
+- **Loop root is a container** — `loop-<name>` has no engine chat (`kind: "loop"`); `resume` / `run` / `send` refuse with `aflt loop status` / `making-of`. Tests: `test/loop-container.test.js`.
+- **`aflt guide`** — `aflt guide [<name>]` lists and prints shipped guides; `--help` / `-h` per subcommand. Tests: `test/guides.test.js`.
 
 ## What's new (2026-12-02)
 
@@ -17,7 +27,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 ## What's new (2026-11-30)
 
 - **Always use named spaces (breaking)** — `~/.agentfleet` is the fleet root (holds `spaces/`), not a selectable space; global `--no-space` is removed. `aflt init` always creates a project space (`--isolated` still errors/warns on shared fleet-root memory when applicable). `aflt new`, `aflt run`, `aflt loop init`, and `aflt loop run` refuse the fleet root unless `--space`, `AFLT_SPACE`, or project `.agentfleet.json` `space`. `aflt service install` requires a named space; `aflt dashboard --serve` auto-picks the alphabetically first named space when none is set (refuses only when there are zero spaces); `dashboard --snapshot` stays read-only. Hermetic suites: explicit `AGENTFLEET_HOME` under `AGENTFLEET_TEST_HERMETIC=1` or a named space. `aflt doctor` warns on a mixed fleet root; `--strict` fails (`lib/fleet-home-policy.js`, `test/always-use-spaces.test.js`).
-- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads or writes another named space’s fleet home without changing the server’s `AGENTFLEET_HOME`. SSE and the loop scheduler stay on the launched space; cross-space writes land in the viewed home (API returns `viewWrite.schedulerHere`). Same-server links prefer `?space=`; blocked/non-listening ports are not advertised. `loop pause` / `stop` auto-apply project space. Tests: `test/dashboard-space-switcher.test.js`, `test/loop-project-space.test.js`.
+- **Dashboard space switcher** — live UI **Space** dropdown + `?space=` reads or writes another named space’s fleet home without changing the server’s `AGENTFLEET_HOME`. SSE stays on the launched space; cross-space writes land in the viewed home. Loop start/resume/approve in a viewed space attach a scheduler for that space, which runs its loops as child `aflt loop resume` processes (log `<space home>/logs/loop-<name>.log`; `viewWrite.schedulerHere` true only after attach). Same-server links prefer `?space=`; blocked/non-listening ports are not advertised. `loop pause` / `stop` auto-apply project space. Tests: `test/dashboard-space-switcher.test.js`, `test/loop-project-space.test.js`.
 - **`aflt space rehome`** — `aflt space rehome --from default --group project|cwd|loop --to NAME [--dry-run]` (with `--project` / `--cwd` / `--loop`) copies matching registry rows, `runs/<id>/`, `loops/<name>/`, and related `messages/` logs into a named space (creates it when missing), verifies copies, then deletes from the source; session `cwd` values are unchanged. Skips missing or test-temp cwds; refuses destination id collisions; warns on live Herdr/runner.lock. Manifest under `<from>/rehome/` + `aflt space rehome --undo MANIFEST`. Tests: `test/space-rehome.test.js`.
 - **Loop fleet home in tests + scheduler stale cwd** — loop APIs resolve `$AGENTFLEET_HOME` from `opts.env` (and `runLoop` async context) so gate/approve helpers do not write into a live fleet root. The test bootstrap sets a throwaway `AGENTFLEET_HOME` when unset. The dashboard scheduler marks loops with missing/refused cwd as `failed` (`loop.scheduler.blocked`, `active: false`) instead of retrying every poll. Loops list shows runner lock, cwd missing, and `lastError`; stale `pending` without a live lock is not styled as running. Tests: `test/loop-hermetic-home.test.js`.
 - **Messaging fixes** — master direct sends to non-team sessions use DM logs; `inbox --mark-read` / MCP `read_inbox` keep `completed` in returned rows; `aflt msg --dry-run` does not create `messages/` or team locks. Tests: `test/messages.test.js`, `test/mcp.test.js`.
@@ -232,6 +242,7 @@ Rules:
 - **Do not switch to / prompt for plan mode** unless the user asked for a plan. For Cursor headless read-only work use `--mode ask`. Omit `--mode` (and pass `--force` only when edits are intended) for implementation work. Never add “enter plan mode” to a worker prompt.
 - **Parse `--json`**, not table text. Confirm flags with `aflt help` or `--dry-run`.
 - **`--force` is an explicit tool/write grant**, not “skip the prompt.” Cursor: `--force` auto-approves tools/shell. Copilot: `--force` maps to `--allow-all-tools`. Interactive Cursor `new`/`resume` does **not** change Cursor `--force` behavior. Omit `--force` for text-only / read-only prompts.
+- **`--allow-all` (alias `--yolo`) is a stored, persistent grant.** Unlike `--force` (one launch only), it sets `allowAll: true` on the session so every later resume / Herdr-panel launch / loop phase runs Copilot `--allow-all` (tools + paths + URLs) or Cursor `--force` without prompts. Space default: `config.json` `"allowAll": true` or `AFLT_ALLOW_ALL=1`; clear per session with `--no-allow-all`. Use only in spaces where the user wants unattended agents.
 - **`--trust` is not `--force`.** `aflt run` / `aflt resume` pass Cursor `--trust` by default (skips the workspace-trust dialog). Use `--no-trust` to keep the dialog.
 - **Do not commit, push, stash, reset, switch branches, or delete files** unless the user explicitly authorized that exact action. `aflt rm` removes registry rows and af-owned files under `$AGENTFLEET_HOME` (results/, plans/) only — never `runs/<id>/` logs, the project, `~/.cursor`, or `~/.copilot`. Prefer `aflt rm --dry-run` first. **`aflt purge`** (or `aflt rm --purge`) is the full-delete path: registry + `runs/<id>/` + engine chat when mapping is certain; **dry-run by default**, pass `--apply` to mutate; never touches Herdr. Prefer `aflt purge` dry-run before `--apply --yes`. `aflt orphans` scans for orphan/stale artifacts (non-destructive); selective purge requires `--purge --ids … [--apply]`. `aflt archive` / `aflt unarchive` soft-hide sessions without deleting logs. If a session is running/waiting (live `runPid` or Herdr working/blocked), `aflt stop` first; `--force` on `rm`/`archive`/`purge` does **not** stop the process. **`aflt rm` / `aflt purge` / `aflt stop` prefer an exact id or title.** On a human TTY, a fuzzy-only query may prompt to confirm/pick; **agents and scripts never get prompts** (non-TTY / `--json` stay exact-only with a did-you-mean hint) — always pass exact ids/titles. Pass multiple `rm`/`purge` targets as separate args.
 - **Never print secrets** (tokens, `CURSOR_API_KEY`, MCP auth, `.env`).
@@ -298,8 +309,10 @@ aflt projects [<id>] [--json]
 aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
 # Live local activity dashboard (read-only by default). Default bind 127.0.0.1:8787.
 # Space switcher: UI dropdown + ?space= read/write another fleet home (request-scoped;
-# does not change AGENTFLEET_HOME). SSE and in-process scheduler stay on the
-# launched space; mutations target the viewed home (GET /api/spaces lists homes).
+# does not change AGENTFLEET_HOME). SSE stays on the launched space; mutations
+# target the viewed home (GET /api/spaces lists homes). Loop start/resume/approve
+# in a viewed space also schedule that space's loops (child `aflt loop resume`,
+# log <space home>/logs/loop-<name>.log).
 # History-first UI (tree + activity-only Gantt markers with zoom/pan/presets);
 # Graph toggle keeps the star view (zoom/pan/fit + Spread slider). Shared states:
 # Working/Waiting/Idle/Completed/Failed. Click a row for prompt/reply history
@@ -531,6 +544,8 @@ aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --
 Default hello-aflt is from-scratch (docs-only seed; agent writes M0 from `SPEC.md`): `examples/loops/hello-aflt/install.sh` or copy `examples/loops/hello-aflt/seed/.` into an empty folder, `git init`, commit, `aflt space create hello-aflt`, `export AFLT_SPACE=hello-aflt` (or `aflt init` records `space`), then `aflt loop run .agentfleet/loop.json`. Seeded M0 (non-default): `aflt loop run …/hello-aflt-seeded/hello-aflt.json`. Review any run with `aflt making-of <loop>` (same space). CLI walkthrough: [`docs/cli-quickstart-loops.md`](docs/cli-quickstart-loops.md). Hermetic smoke: `scripts/hello-aflt-smoke.sh` (do not run in CI unless requested).
 
 Details: [`examples/loops/hello-aflt/README.md`](examples/loops/hello-aflt/README.md). Work-Mac Copilot live-test guide (validate → dry-run → `--fresh` live run, dashboard success signals, results template): [`docs/copilot-live-test.md`](docs/copilot-live-test.md).
+
+**Loop root session:** `loop-<name>` (`kind: "loop"`, role `master`) only groups the phase sessions for History / Graph / usage. It has no engine chat — `aflt resume` / `run` / `send` refuse it; use `aflt loop status <name>` / `aflt making-of <name>`. Each phase session is a fresh headless engine run started by the runner.
 
 **Plan-next (M4):** a phase with `type: "plan-next"` builds a planner prompt (goal, acceptance, recent history, status notes) and requires the engine to write JSON to `$AGENTFLEET_HOME/loops/<name>/plan-next.json`. `{ "done": true }` completes planning (loop finishes after remaining phases / optional `acceptanceEval`); `{ "phases": [ … ] }` validates and inserts phases **before** the plan-next sentinel (then continues, returning to plan-next later). Newly planned phases get `gate: "approve"` unless they set `gate` or the loop sets `plannedPhaseGate: "none"`. Cap growth with `budget.maxPhases`. When `goal` / `acceptance` are set, completion writes an acceptance-summary status note to memory.
 
@@ -838,6 +853,7 @@ aflt herdr-app status
 | Workspace | `--workspace` / `--trust` (default on; `--no-trust` keeps the dialog) | `-C <cwd>` | spawn `cwd` (OpenCode project directory) |
 | Headless | `-p`, `--output-format`, `--mode ask\|plan`, `--force` | `-p`, `--output-format`; `--force` → `--allow-all-tools` | `opencode run [--format json] [--session]`; `--force` currently a no-op (no stable permission-grant flag) |
 | Interactive `--force` | Unchanged for Cursor on `new`/`resume` | `--allow-all-tools` | Currently a no-op (same as Cursor interactive) |
+| Pre-approved (`allowAll`) | `--force` on every launch | `--allow-all` on every launch | Ignored (no stable flag) |
 | Import / turns | Scan `~/.cursor/chats/` + agent transcripts | `~/.copilot/session-state/` events.jsonl | Read-only `~/.local/share/opencode/opencode.db` (`AGENTFLEET_OPENCODE_HOME`) |
 | Completion signal (interactive) | No OSC 7501 — `aflt wait` cannot detect turn-complete while the engine is live | OSC 7501 via Herdr (`idle` / `working` / `done` / `blocked` / `error`) | Same as Cursor interactive (no OSC assumed); Herdr template still available |
 
@@ -932,6 +948,7 @@ Portable mappings (many-to-many projects↔repos). Template: `templates/project-
 ```json
 {
   "defaultEngine": "cursor",
+  "allowAll": false,
   "project": "ops",
   "memoryRepo": "/path/to/aflt-memory",
   "memoryActiveDays": 14,
@@ -983,6 +1000,7 @@ Set by the caller or the environment:
 | `AGENTFLEET_REGISTRY` | Override `sessions.json` path |
 | `AGENTFLEET_ENGINE` | Default engine for **new** sessions |
 | `AFLT_PROJECT` | Default project name for **new** sessions (after `--project` / parent; before `.agentfleet.json` / config.json / basename). Projects need no git. Also set on launch when `agentDocs` is enabled. |
+| `AFLT_ALLOW_ALL` | `1`/`0`: default pre-approval for sessions without a stored `allowAll` (beats `config.json` `allowAll`; session `--allow-all` / `--no-allow-all` wins) |
 | `AFLT_MEMORY_REPO` | Override project-memory repo path (else `config.json` `memoryRepo` from `aflt memory init`). Also injected on launch when `agentDocs` is enabled. |
 | `AFLT_DOCS_PROCESS` / `AFLT_AGENT_DOCS` / `AFLT_AGENTS_MD` / `AFLT_MEMORY_PROJECT` | Set on launch/resume when `agentDocs` is enabled (paths to process doc, project AGENT-DOCS.md, AGENTS.md, memory project folder). |
 | `AFLT_MEMORY_MISSING` | `1` when `agentDocs` is enabled but no memory repo is configured |

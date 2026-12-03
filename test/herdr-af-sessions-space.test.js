@@ -106,6 +106,10 @@ function makeHost(state) {
         }));
         return { code: 0, stdout: JSON.stringify({ sessions, queryOk: true }), stderr: '' };
       }
+      if (args.includes('loop') && args.includes('status')) {
+        const out = state.loopStatusStdout || '';
+        return { code: 0, stdout: out, stderr: '' };
+      }
       return { code: 0, stdout: '', stderr: '' };
     },
   };
@@ -320,6 +324,45 @@ describe('aflt sessions panel: aflt space picker', () => {
     await view.adoptAndFocus(row, cx);
     await settle(pending);
     assert.ok(state.calls.some((a) => a.join(' ') === `--space lab adopt ${row.title}`));
+  });
+
+  it('loop container rows show loop status instead of resuming', async () => {
+    const { view, cx, pending } = await start(memoryStorage({ afltSpace: 'lab' }));
+    const row = { ...view.sessions[0], title: 'loop-demo', kind: 'loop', loopName: 'demo' };
+    view.onRowClick(row, cx);
+    await settle(pending);
+    const joined = state.calls.map((a) => a.join(' '));
+    assert.ok(joined.includes('--space lab loop status demo'), JSON.stringify(state.calls));
+    assert.ok(!joined.some((c) => c.includes('resume loop-demo')));
+    assert.equal(state.notes.at(-1).title, 'aflt loop demo');
+  });
+
+  it('loop container notification includes approval gate banner and approve command', async () => {
+    state.loopStatusStdout = [
+      '================================================================',
+      'WAITING FOR APPROVAL: loop gated',
+      '  Next phase: m1 (gate: approve)',
+      '  Passed: 1/3 phases',
+      '  Approve and continue:  aflt loop approve gated && aflt loop resume gated',
+      '================================================================',
+    ].join('\n');
+    const { view, cx, pending } = await start(memoryStorage({ afltSpace: 'lab' }));
+    const row = { ...view.sessions[0], title: 'loop-gated', kind: 'loop', loopName: 'gated' };
+    view.onRowClick(row, cx);
+    await settle(pending);
+    const body = state.notes.at(-1).body;
+    assert.match(body, /WAITING FOR APPROVAL/);
+    assert.match(body, /Next phase: m1/);
+    assert.match(body, /aflt loop approve gated/);
+  });
+
+  it('live headless rows are not resumed', async () => {
+    const { view, cx, pending } = await start(memoryStorage({ afltSpace: 'lab' }));
+    const row = { ...view.sessions[0], headlessRunning: true, herdr: { runtime: 'exited' } };
+    view.onRowClick(row, cx);
+    await settle(pending);
+    assert.ok(!state.calls.some((a) => a.includes('resume')), JSON.stringify(state.calls));
+    assert.match(state.notes.at(-1).title, /running headless/);
   });
 
   it('falls to the first remaining space with a toast when the saved space disappears', async () => {

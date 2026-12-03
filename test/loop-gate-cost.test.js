@@ -136,8 +136,10 @@ describe('approval gate reports cost so far', () => {
           encoding: 'utf8',
         });
         assert.equal(cli.status, 0, cli.stderr);
-        assert.match(cli.stdout, /gate: waiting for approval before phase m1 \(aflt loop approve gated\)/);
-        assert.match(cli.stdout, /cost so far: cost unknown/);
+        assert.match(cli.stdout, /WAITING FOR APPROVAL: loop gated/);
+        assert.match(cli.stdout, /Next phase: m1/);
+        assert.match(cli.stdout, /aflt loop approve gated/);
+        assert.match(cli.stdout, /Cost so far: cost unknown/);
         const list = spawnSync(process.execPath, [afJs, 'loop', 'status'], { cwd, env: { ...process.env }, encoding: 'utf8' });
         assert.match(list.stdout, /gated\s+waiting .* cost=cost unknown/);
       } finally {

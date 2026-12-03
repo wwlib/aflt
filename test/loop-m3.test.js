@@ -242,6 +242,7 @@ describe('aflt loop milestone 3', () => {
       assert.equal(first.state.gate.waiting, true);
       assert.equal(first.state.phases.gated.gateApproved, false);
       assert.equal(loop.isSchedulerCandidate(first.state), false);
+      assert.equal(loop.buildPhasePipeline(first.state)[0].status, 'waiting');
 
       await new Promise((r) => setTimeout(r, 40));
       const events = capture.hits.map((h) => h.body && h.body.event).filter(Boolean);
@@ -254,6 +255,7 @@ describe('aflt loop milestone 3', () => {
       assert.equal(approved.status, 'pending');
       assert.equal(approved.state.phases.gated.gateApproved, true);
       assert.equal(approved.state.gate.waiting, false);
+      assert.notEqual(loop.buildPhasePipeline(approved.state)[0].status, 'waiting');
       if (approved.notify) await approved.notify;
 
       const second = await loop.resumeLoop(

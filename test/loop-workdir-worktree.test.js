@@ -79,6 +79,16 @@ describe('loop workdir.mode worktree', () => {
     assert.match(inner.problems.join('\n'), /running aflt checkout/);
   });
 
+  it('does not re-check the workdir when resuming an approved gate (status pending)', () => {
+    const { workdirPolicy } = loop._test;
+    const opts = { checkWorkdir: true };
+    const fresh = { status: 'pending', phaseIndex: 0, runsUsed: 0, phases: { m0: { status: 'pending' } } };
+    assert.equal(workdirPolicy(opts, fresh), 'enforce');
+    const approved = { status: 'pending', phaseIndex: 2, runsUsed: 3, phases: { m0: { status: 'passed' }, m1: { gateApproved: true } } };
+    assert.equal(workdirPolicy(opts, approved), 'skip');
+    assert.equal(workdirPolicy({ ...opts, fresh: true }, approved), 'enforce');
+  });
+
   it('keeps strict behavior for a non-empty repo without workdir', () => {
     const r = loop._test.inspectLoopWorkdir(main);
     assert.equal(r.ok, false);

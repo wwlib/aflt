@@ -2529,6 +2529,20 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (openingHerdr) return;
       const session = (state.sessions || []).find(function (s) { return s.id === id; });
       if (!session) return;
+      if (session.loopName) {
+        setActionMessage(
+          session.title + ' is a loop container (no chat). See the Loops tab or Making of for loop ' + session.loopName + '.',
+          false
+        );
+        return;
+      }
+      if (session.headlessRunning && !(session.herdr && session.herdr.runtime === 'running')) {
+        setActionMessage(
+          session.title + ' is running headless (no Herdr pane). Opening it would start a second engine on the same chat; follow it in History or with aflt tail.',
+          false
+        );
+        return;
+      }
       setActionMessage('Opening ' + session.title + ' in Herdr...', false);
       if (snapshotData || !actionToken()) {
         setActionMessage('Open the live local dashboard to select this agent in Herdr.', false);
@@ -2666,6 +2680,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function sessionMakingOfLinkHtml(session) {
       if (!session || !session.id) return '';
+      if (session.loopName) {
+        return (
+          '<a class="session-making-of" href="' +
+          esc(makingOfHref(session.loopName)) +
+          '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this loop">Making of</a>'
+        );
+      }
       return (
         '<a class="session-making-of" href="' +
         esc(makingOfSessionHref(session.id)) +
