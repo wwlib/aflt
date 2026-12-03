@@ -333,6 +333,15 @@ describe('aflt sessions panel: aflt space picker', () => {
     assert.equal(state.notes.at(-1).title, 'aflt loop demo');
   });
 
+  it('live headless rows are not resumed', async () => {
+    const { view, cx, pending } = await start(memoryStorage({ afltSpace: 'lab' }));
+    const row = { ...view.sessions[0], headlessRunning: true, herdr: { runtime: 'exited' } };
+    view.onRowClick(row, cx);
+    await settle(pending);
+    assert.ok(!state.calls.some((a) => a.includes('resume')), JSON.stringify(state.calls));
+    assert.match(state.notes.at(-1).title, /running headless/);
+  });
+
   it('falls to the first remaining space with a toast when the saved space disappears', async () => {
     state.spaceNames = ['scratch-composer'];
     const storage = memoryStorage({ afltSpace: 'lab' });

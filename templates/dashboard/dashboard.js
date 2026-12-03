@@ -2536,6 +2536,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         );
         return;
       }
+      if (session.headlessRunning && !(session.herdr && session.herdr.runtime === 'running')) {
+        setActionMessage(
+          session.title + ' is running headless (no Herdr pane). Opening it would start a second engine on the same chat; follow it in History or with aflt tail.',
+          false
+        );
+        return;
+      }
       setActionMessage('Opening ' + session.title + ' in Herdr...', false);
       if (snapshotData || !actionToken()) {
         setActionMessage('Open the live local dashboard to select this agent in Herdr.', false);

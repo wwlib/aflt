@@ -345,6 +345,15 @@ export default class AfSessions extends View {
     }
 
     const runtime = row?.herdr?.runtime;
+    // Live headless run (aflt run / spawn / loop phase): resuming would start a
+    // second engine on the same chat.
+    if (row.headlessRunning && runtime !== "running") {
+      notify({
+        title: `${row.title} is running headless`,
+        body: `Not opening it: a second engine on the same chat would conflict. Follow it with aflt tail ${row.id} or the dashboard.`,
+      });
+      return;
+    }
     const space = row.herdrApp?.space;
     const tab = row.herdrApp?.tab;
 

@@ -1882,6 +1882,7 @@ function cmdLs(argv) {
         engine: e.session.engine || 'cursor',
         kind: loopContainer.isLoopContainer(e.session) ? 'loop' : 'session',
         loopName: loopContainer.isLoopContainer(e.session) ? loopContainer.loopNameOf(e.session) : null,
+        headlessRunning: orchestrate.isHeadlessRunLive(e.session),
         cwd: e.session.cwd,
         branch: e.session.branch || null,
         project: projectLib.resolveProjectName(e.session, { cache: projectCache }),
@@ -1951,6 +1952,14 @@ function cmdLs(argv) {
 /**
  * Read-only project↔repo mappings + validation. Never writes registry/memory/Herdr.
  */
+function headlessRunningMessage(session) {
+  return (
+    `"${session.title}" is running headless (pid ${session.runPid}); resuming would start a second ` +
+    `engine on the same chat. Watch it with aflt tail ${session.id} / aflt wait ${session.id}, ` +
+    `or aflt stop ${session.id} first.`
+  );
+}
+
 function cmdGuide(argv) {
   const { args: rawArgs, flags } = parseArgs(argv);
   const args = rawArgs.slice();
@@ -3065,6 +3074,7 @@ async function cmdResume(argv) {
   let session = registry.find(query);
   if (!session) fail(`session not found: ${query}`);
   if (loopContainer.isLoopContainer(session)) fail(loopContainer.containerMessage(session));
+  if (orchestrate.isHeadlessRunLive(session)) fail(headlessRunningMessage(session));
   try {
     session = persistAllowAllFlag(session, flags, { dryRun: Boolean(flags['dry-run']) });
   } catch (err) {
@@ -3217,7 +3227,9 @@ async function cmdResumeAll(flags) {
   const via = flags.via || undefined;
   const tag = flags.tag || undefined;
   const dryRun = Boolean(flags['dry-run']);
-  let sessions = registry.list({ status: 'active', tag }).filter((s) => !loopContainer.isLoopContainer(s));
+  let sessions = registry
+    .list({ status: 'active', tag })
+    .filter((s) => !loopContainer.isLoopContainer(s) && !orchestrate.isHeadlessRunLive(s));
   if (sessions.length === 0) {
     process.stdout.write('No active sessions to resume.\n');
     return;
@@ -3426,7 +3438,7 @@ async function cmdResumePick(flags) {
   }
 
   const sessions = registry.list({ status: 'active', tag: flags.tag }).filter(
-    (s) => !loopContainer.isLoopContainer(s)
+    (s) => !loopContainer.isLoopContainer(s) && !orchestrate.isHeadlessRunLive(s)
   );
   if (sessions.length === 0) {
     process.stdout.write('No active sessions to resume.\n');

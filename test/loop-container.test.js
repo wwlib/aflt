@@ -77,3 +77,23 @@ describe('loop container sessions', () => {
     assert.equal(row.loopName, 'demo');
   });
 });
+
+describe('live headless runs', () => {
+  it('resume refuses and ls reports running despite a stale exited Herdr pane', () => {
+    const s = registry.add({
+      title: 'busy-kickoff',
+      chatId: '11111111-2222-4333-8444-555555555555',
+      cwd: tmp,
+      engine: 'copilot',
+      runPid: process.pid,
+      runHost: os.hostname(),
+      herdr: { runtime: 'exited', exitCode: 0, checkedAt: new Date().toISOString() },
+    });
+    const r = runAf(['resume', s.id, '--here', '--dry-run']);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /running headless \(pid \d+\).*second engine/s);
+    const row = JSON.parse(runAf(['ls', '--json']).stdout).sessions.find((x) => x.id === s.id);
+    assert.equal(row.headlessRunning, true);
+    assert.equal(row.workerStatus, 'running');
+  });
+});
