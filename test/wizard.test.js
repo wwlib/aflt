@@ -200,10 +200,10 @@ describe('wizard machine and state', () => {
       ],
     };
     const m = initialMachine(recipe, { x: 1 }, env);
-    actionRun(m, recipe);
-    actionComplete(m, 'a', { exitCode: 0 });
+    actionRun(m, 'a', recipe);
+    actionComplete(m, 'a', recipe, { exitCode: 0 });
     assert.equal(m.currentIndex, 1);
-    actionSkip(m, recipe);
+    actionSkip(m, 'b', recipe);
     assert.equal(m.steps.b.status, 'skipped');
     const path1 = m.statePath;
     writeStateAtomic(path1, { ...JSON.parse(fs.readFileSync(path1, 'utf8')), marker: true });

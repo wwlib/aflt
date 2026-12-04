@@ -72,6 +72,15 @@ Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}
 | `phaseCount` | `about` | pass/warn |
 | `specMentions` | `keywords[]` | pass/warn only |
 
+## Interactive TUI (Wizard view)
+
+See [interactive-tui.md](interactive-tui.md) for global keys (`Tab` cycles Fleet → Loops → Alerts → Wizard; `b`/`h`/`H` prefs flash). Wizard-specific highlights:
+
+- **Variables:** text fields use literal typing with `Enter`/`Esc`/`Backspace`; resolved preview fills the preview pane (no inner title).
+- **Steps:** `r`/`s` and failure `r`/`s`/`a` apply to the selected or failed step id; declining commit confirm does not mark a step running.
+- **Review gate:** tick all checklist items, `r` runs checks; if checks fail, `y` overrides after all items are ticked; `[`/`]` change step while the gate is pending; after the gate completes, `j`/`k` move steps again.
+- **Detail / output:** `PageUp`/`PageDown` or `{`/`}` scroll Detail; `f` toggles output follow (tail when on). Step explanations substitute `{variable}` placeholders from resolved values. The `(aflt steps run via node bin/af.js)` note appears only on `aflt` steps.
+
 ## State file
 
 Resume data: `$AGENTFLEET_HOME/wizard-state/<recipe>-<hash>.json` (atomic write). The wizard offers resume when a matching file exists.
