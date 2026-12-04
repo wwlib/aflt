@@ -16,6 +16,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 - **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP `task_add` / `task_list` / `task_show` / `task_update` / `task_claim` / `task_done`) fold an append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` log. Message types add `handoff`, `status`, `review_request`, and `done`. `aflt msg --type handoff --task <id> --to <agent>` moves ownership. Messages with no type stay notes. Tests: `test/tasks.test.js`.
 - **Loop coordination** — a `blocked` message to or from a loop phase agent sets `needs_human` (runner exit `3`) and notify `message.blocked`. Plan-next and revise prompts include unread messages and open tasks when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Tests: `test/loop-coordination.test.js`.
+- **Memory mirror** — `aflt memory sync` rewrites dated message and task summaries into `<project>/_aflt/messages/` and `tasks/` (markdown + JSONL). A second sync does not duplicate rows. Redaction matches other generated memory files. Off with `memory.mirrorCoordination: false` or `AFLT_MEMORY_MIRROR=0`. Tests: `test/memory-coordination.test.js`.
 
 ## What's new (2026-12-03)
 
@@ -355,6 +356,9 @@ aflt memory sync [<project>...] [--all] [--include-adhoc] [--dry-run] [--json] [
 # (open/idle/total): open=running only; Herdr-exited active → idle. Legacy af→aflt.
 # Default: cwd / AFLT_PROJECT. --all skips adhoc unless --include-adhoc or named.
 # Human README/dashboard.md/status-notes created only if missing; never overwritten.
+# Also rewrites <project>/_aflt/messages/ and tasks/ dated markdown + JSONL from
+# the fleet message and task logs (idempotent; redacted). Off with config.json
+# memory.mirrorCoordination false or AFLT_MEMORY_MIRROR=0.
 # Redaction ON for generated files. --active-days N (ET calendar days; default 14;
 # else config.json memoryActiveDays; flag > config > 14). Doc-bot summary block in
 # DASHBOARD.md is preserved verbatim when markers exist.

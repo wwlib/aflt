@@ -85,7 +85,7 @@ MCP exposes the same operations as `task_add`, `task_list`, `task_show`, `task_u
 
 ## Loops
 
-A `blocked` message **to or from** a loop's phase agents (not the chatless loop container) sets that loop to `needs_human`. The runner exits `3`, the same waiting code as an approval gate, and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, aflt also emits `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call.
+A `blocked` message **to or from** a loop's phase agents (not the chatless loop container) sets that loop to `needs_human`. The runner exits `3`, the same waiting code as an approval gate, and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, the webhook event is `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call.
 
 That wiring is always on for `blocked`. Putting the loop's unread messages and open tasks into **plan-next** and **revise** prompts is off unless you opt in. Those prompts then mark the included messages read.
 
@@ -94,6 +94,14 @@ That wiring is always on for `blocked`. Putting the loop's unread messages and o
 ```
 
 On the loop definition, or `"loop": { "coordination": true }` in the space `config.json`. `AFLT_LOOP_COORDINATION=1` turns it on for one run; `AFLT_LOOP_COORDINATION=0` forces it off even when the definition asks for it. A definition that sets `"coordination": false` wins over the config default.
+
+## Memory mirror
+
+`aflt memory sync` copies message logs and task logs into the memory repo as dated files under `<project>/_aflt/messages/` and `<project>/_aflt/tasks/` (markdown summary plus JSONL). A message is filed under the sender's project, or the recipient's project when the sender has none. A task is filed under the project whose name matches its scope. Read receipts and dispatch records are not copied.
+
+The copy is a rewrite of each day's file from the fleet logs. Running sync twice does not add duplicate lines. Text is redacted with the same rules as other generated memory files.
+
+The mirror is on by default. Turn it off with `"memory": { "mirrorCoordination": false }` in `config.json`, or `AFLT_MEMORY_MIRROR=0`. `AFLT_MEMORY_MIRROR=1` turns it back on for one sync.
 
 ## Delivery: held vs wake
 
