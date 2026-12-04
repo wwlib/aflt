@@ -22,6 +22,8 @@ const herdrapp = require('../lib/herdrapp');
 const orchestrate = require('../lib/orchestrate');
 const launch = require('../lib/launch');
 const messages = require('../lib/messages');
+const tasks = require('../lib/tasks');
+const dispatchLib = require('../lib/dispatch');
 const docs = require('../lib/docs');
 const mcp = require('../lib/mcp');
 const projectLib = require('../lib/project');
@@ -339,16 +341,56 @@ Usage:
                             message per batch), ack after Doc Bot reports notes
                             written, show queue status, or process checkpoint
                             retries with backoff.
-  aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
+  aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S]
                             [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
                             Opt-in message (team alias, channel, or cross-session DM).
                             <to> = exact id / unique exact title, master /
                             all-siblings (team only), or channel:<name> / #<name>
                             (sender must have joined). Both sides must opt in.
                             With --reply and no <to>, defaults to=reply sender.
-                            Default delivery is held (FYI). --delivery wake records
-                            a wake request only; it does not resume the recipient
-                            or change lifecycle/role/parent.
+                            Types: question | answer | note (default) | blocked |
+                            handoff | status | review_request | done. No type is a note.
+                            --task <id> records the message on that task. handoff moves
+                            ownership to <to>. blocked / review_request / done set
+                            task status. status only appends history.
+                            Default delivery is held (FYI; does not resume anyone).
+                            --delivery wake records a request for aflt msg dispatch.
+                            Sending does not resume the recipient or change
+                            lifecycle/role/parent. A loop container is rejected.
+  aflt task add <title> [--body TEXT] [--scope S] [--owner <session>]
+                            [--link URL] [--as <session>] [--json] [--dry-run]
+  aflt task list [--scope S] [--status S] [--owner <session>] [--json]
+  aflt task show <id> [--json]
+  aflt task update <id> [--title T] [--body TEXT] [--status S]
+                            [--owner <session>] [--link URL] [--as <session>]
+                            [--json] [--dry-run]
+  aflt task claim <id> [--as <session>] [--force] [--json] [--dry-run]
+  aflt task done <id> [--as <session>] [--json] [--dry-run]
+                            Shared task list. Append-only JSONL under
+                            $AGENTFLEET_HOME/tasks/<scope>.jsonl. Current state
+                            is folded from the events. Status: open, claimed,
+                            in_progress, blocked, review, done, canceled.
+                            Scope defaults to the actor's project, else fleet.
+                            claim and done need an acting session.
+  aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
+                            [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
+                            Resume sessions that have unread wake messages.
+                            One-shot unless --watch (reloads the session list
+                            each pass). One-shot exits 1 if any launch failed.
+                            --dry-run with --watch runs one pass unless --passes
+                            is set. Held messages do not resume anyone; they
+                            are included in the digest when a wake does. Skips
+                            a live headless run and loop containers. Coalesces
+                            wakes per session. Records kind:dispatch so a
+                            delivered wake is not resumed again. Debounce,
+                            backoff, per-pass cap, hourly cap, and max attempts
+                            bound usage. Stored allowAll is honored (Cursor
+                            --force / Copilot --allow-all); --no-allow-all
+                            suppresses it for this launch only. Any messaging-
+                            enabled session can post a wake; message text is
+                            context only, never permission. Interactive
+                            sessions (no runPid) can get a second engine process
+                            if dispatch runs while you drive them by hand.
   aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
                             Per-session messaging opt-in / opt-out.
                             enable --role NAME also sets agentRole.
@@ -566,15 +608,28 @@ Usage:
                             --fresh starts a new state (0 of N) when the loop
                             already completed (same fleethome; prefer over a
                             new space so the default Loops view still shows it).
+                            A completed loop whose file gained phases is not
+                            mutated; use \`aflt loop continue\` (hint printed).
                             Model: phase.model, else definition.model, else
                             COPILOT_MODEL when the phase engine is copilot,
                             else config.json defaultModel (alias model).
                             Improve rounds added by plan-next do not inherit the
                             planner's model: they use plan-next improveModel,
                             else definition improveModel, else the chain above.
-  aflt loop start <file> [--json]
+  aflt loop continue <name|file> [--dry-run] [--json]
+                            [--force] [--allow-existing]
+                            Continue a completed loop: reload the definition
+                            file (or stored definitionPath), keep passed phases,
+                            append new phase ids, re-run acceptanceEval at the
+                            end. maxRuns/maxHours/maxTokens reset per
+                            continuation; maxPhases counts total phases.
+                            Nothing-to-do (no pending phases and unchanged
+                            goal/acceptance) exits non-zero without mutating.
+  aflt loop start <file> [--json] [--fresh]
                             Register a loop as active for the dashboard
                             scheduler (does not run phases in this process).
+                            Refuses a completed loop unless --fresh (use
+                            \`aflt loop continue\` to append phases).
   aflt loop pause <name> [--json]
                             Pause an active/running loop (runner yields; stays
                             registered until stop).
@@ -587,7 +642,8 @@ Usage:
   aflt loop resume <name> [--json]
                             Resume a paused/stopped/running loop from saved state
                             (runs in this process). Dashboard API resume only
-                            re-activates for the scheduler.
+                            re-activates for the scheduler. Completed loops hint
+                            at \`aflt loop continue\`.
   aflt loop approve <name> [--json]
                             Release an approval gate (phase gate: "approve";
                             emits loop.gate.approved and re-activates for the
@@ -770,7 +826,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | start <file> | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -868,7 +924,9 @@ function earlyHelpUsage(argv) {
       if (sub === 'validate') return 'usage: aflt loop validate <file> [--json]';
       if (sub === 'run')
         return 'usage: aflt loop run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]';
-      if (sub === 'start') return 'usage: aflt loop start <file> [--json]';
+      if (sub === 'continue')
+        return 'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]';
+      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh]';
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
       if (sub === 'stop') return 'usage: aflt loop stop <name> [--json]';
@@ -908,13 +966,23 @@ function earlyHelpUsage(argv) {
       return 'usage: aflt docs [<project dir>] [--since <commit>] [--engine cursor|copilot|opencode] [--model X] [--force|--no-force] [--anyway] [--dry-run] [--json]\n       aflt docs --status [--json] [--all] [<dir>...]';
     case 'msg':
       return (
-        'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+        'usage: aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+        '       aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] [--timeout SEC] [--no-allow-all] [--dry-run] [--json]\n' +
         '       aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]\n' +
         '       aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]\n' +
         '       aflt msg channel join|leave <name> [--session S] [--json] [--dry-run]\n' +
         '       aflt msg channel ls [<name>] [--json]\n' +
         '       aflt msg team [<session>] [--json]\n' +
         '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>'
+      );
+    case 'task':
+      return (
+        'usage: aflt task add <title> [--body TEXT] [--scope S] [--owner <session>] [--link URL] [--as <session>] [--json] [--dry-run]\n' +
+        '       aflt task list [--scope S] [--status S] [--owner <session>] [--json]\n' +
+        '       aflt task show <id> [--json]\n' +
+        '       aflt task update <id> [--title T] [--body TEXT] [--status S] [--owner <session>] [--link URL] [--as <session>] [--json] [--dry-run]\n' +
+        '       aflt task claim <id> [--as <session>] [--force] [--json] [--dry-run]\n' +
+        '       aflt task done <id> [--as <session>] [--json] [--dry-run]'
       );
     case 'inbox':
       return 'usage: aflt inbox [<session>] [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]';
@@ -1027,7 +1095,10 @@ async function main() {
       await cmdDocs(rest);
       break;
     case 'msg':
-      cmdMsg(rest);
+      await cmdMsg(rest);
+      break;
+    case 'task':
+      cmdTask(rest);
       break;
     case 'inbox':
       cmdInbox(rest);
@@ -6522,7 +6593,348 @@ function reclaimBooleanFlag(flags, args, key) {
   }
 }
 
-function cmdMsg(argv) {
+const DISPATCH_USAGE =
+  'usage: aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] [--timeout SEC] [--no-allow-all] [--dry-run] [--json]';
+
+function flagNonNegInt(flags, key, asJson) {
+  if (flags[key] == null) return null;
+  if (flags[key] === true) fail(`--${key} requires a number`, { json: asJson });
+  const n = Number(flags[key]);
+  if (!Number.isInteger(n) || n < 0) fail(`--${key} must be a non-negative integer`, { json: asJson });
+  return n;
+}
+
+async function cmdMsgDispatch(args, flags) {
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const watch = Boolean(flags.watch);
+  if (args.length) fail(DISPATCH_USAGE, { json: asJson });
+  let limits;
+  try {
+    limits = dispatchLib.limitsFromEnv(process.env);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  const max = flagNonNegInt(flags, 'max', asJson);
+  const timeout = flagNonNegInt(flags, 'timeout', asJson);
+  const interval = flagNonNegInt(flags, 'interval', asJson);
+  const passes = flagNonNegInt(flags, 'passes', asJson);
+  if (max != null) limits.maxPerPass = max;
+  if (timeout != null) {
+    limits.timeoutMs = timeout * 1000;
+    limits.inflightMs = timeout > 0 ? limits.timeoutMs + 30_000 : 30 * 60 * 1000;
+  }
+  if (interval != null) {
+    if (interval < 1) fail('--interval must be at least 1 second', { json: asJson });
+    limits.intervalMs = interval * 1000;
+  }
+  if (passes != null && passes < 1) fail('--passes must be at least 1', { json: asJson });
+
+  let stop = false;
+  const onStop = () => {
+    stop = true;
+  };
+  if (watch) {
+    process.on('SIGINT', onStop);
+    process.on('SIGTERM', onStop);
+  }
+  let maxPasses = passes != null ? passes : undefined;
+  if (dryRun && watch && passes == null) maxPasses = 1;
+  let result;
+  try {
+    result = await dispatchLib.runDispatch({
+      loadSessions: () => registry.list({ includeDone: true, includeArchived: false }),
+      dryRun,
+      watch,
+      limits,
+      maxPasses,
+      suppressAllowAll: Boolean(flags['no-allow-all']),
+      shouldStop: () => stop,
+      onPass: (summary) => {
+        if (asJson && watch) process.stdout.write(JSON.stringify(summary) + '\n');
+      },
+    });
+  } catch (err) {
+    fail(err.message || String(err), { json: asJson });
+  } finally {
+    if (watch) {
+      process.off('SIGINT', onStop);
+      process.off('SIGTERM', onStop);
+    }
+  }
+  if (asJson && !watch) {
+    emitJson(result);
+    if (result.failed > 0) process.exitCode = 1;
+    return;
+  }
+  if (asJson && watch) {
+    process.stdout.write(
+      JSON.stringify({
+        ok: true,
+        stopped: result.stopped,
+        passes: result.passes,
+        resumed: result.resumed,
+        failed: result.failed,
+      }) + '\n'
+    );
+    return;
+  }
+  process.stdout.write(
+    `dispatch: resumed=${result.resumed} failed=${result.failed} skipped=${result.skipped} dry-run=${result.dryRunCount || 0} passes=${result.passes}` +
+      (result.stopped ? ` stopped=${result.stopped}` : '') +
+      '\n'
+  );
+  if (!watch && result.failed > 0) process.exitCode = 1;
+}
+
+function taskLinksFromFlags(flags, asJson) {
+  if (flags.link === true || flags.links === true) {
+    fail('--link requires a value (comma-separated for more than one)', { json: asJson });
+  }
+  const raw = [];
+  if (flags.link != null && flags.link !== true) raw.push(String(flags.link));
+  if (flags.links != null && flags.links !== true) raw.push(String(flags.links));
+  try {
+    return tasks.normalizeLinks(raw.join(','));
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  return [];
+}
+
+function taskActor(flags, asJson) {
+  if (flags.as === true || flags.from === true) {
+    fail('--as requires a session id or title', { json: asJson });
+  }
+  const explicit =
+    flags.as != null && flags.as !== true && String(flags.as).trim()
+      ? String(flags.as).trim()
+      : flags.from != null && flags.from !== true && String(flags.from).trim()
+        ? String(flags.from).trim()
+        : null;
+  const query = explicit || messages.resolveEnvSessionId(process.env);
+  if (!query) return null;
+  let session;
+  try {
+    session = registry.find(query);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  if (!session) fail(`session not found: ${query}`, { json: asJson });
+  return session;
+}
+
+function taskRequireMessaging(actor, asJson) {
+  if (!actor) return;
+  try {
+    messages.assertEnabled(actor);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+}
+
+function taskSessions() {
+  return registry.list({ includeDone: true, includeArchived: true });
+}
+
+function emitTaskResult(result, asJson, text) {
+  if (asJson) {
+    emitJson(result);
+    return;
+  }
+  process.stdout.write(text);
+}
+
+function cmdTask(argv) {
+  const { args, flags } = parseArgs(argv || []);
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const sub = args[0];
+  const usage =
+    'usage: aflt task add|list|show|update|claim|done …\n' +
+    '       aflt task --help';
+  if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
+    fail(usage, { json: asJson });
+  }
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
+  const actor = taskActor(flags, asJson);
+
+  try {
+    if (sub === 'add') {
+      taskRequireMessaging(actor, asJson);
+      const title = args.slice(1).join(' ').trim();
+      if (!title) fail('usage: aflt task add <title> [--body TEXT] [--scope S] [--json]', { json: asJson });
+      if (flags.body === true) fail('--body requires text', { json: asJson });
+      if (flags.scope === true) fail('--scope requires a name', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      let owner = null;
+      if (flags.owner != null && flags.owner !== true) {
+        const own = taskActor({ as: flags.owner }, asJson);
+        owner = own ? own.id : null;
+      }
+      const scope =
+        flags.scope != null && flags.scope !== true
+          ? tasks.normalizeScope(flags.scope)
+          : tasks.scopeFromProject(actor && actor.project);
+      const result = tasks.addTask(
+        {
+          title,
+          body: flags.body != null && flags.body !== true ? String(flags.body) : '',
+          scope,
+          owner,
+          createdBy: actor ? actor.id : null,
+          links: taskLinksFromFlags(flags, asJson),
+        },
+        { dryRun }
+      );
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  scope=${t.scope}  ${t.title}\n`
+      );
+      return;
+    }
+
+    if (sub === 'list') {
+      if (flags.scope === true) fail('--scope requires a name', { json: asJson });
+      if (flags.status === true) fail('--status requires a task status', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      let owner = null;
+      if (flags.owner != null && flags.owner !== true) {
+        const own = taskActor({ as: flags.owner }, asJson);
+        owner = own ? own.id : null;
+      }
+      const list = tasks.listTasks({
+        scope: flags.scope != null && flags.scope !== true ? flags.scope : null,
+        status: flags.status != null && flags.status !== true ? flags.status : null,
+        owner,
+      });
+      if (asJson) {
+        emitJson({ ok: true, tasks: list });
+        return;
+      }
+      if (!list.length) {
+        process.stdout.write('(no tasks)\n');
+        return;
+      }
+      for (const t of list) {
+        process.stdout.write(
+          `${pad(t.id, 12)} ${pad(t.status, 12)} ${pad(t.scope, 16)} ${pad(t.owner || '-', 14)} ${t.title}\n`
+        );
+      }
+      return;
+    }
+
+    if (sub === 'show') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task show <id> [--json]', { json: asJson });
+      const task = tasks.findTask(id);
+      if (asJson) {
+        emitJson({ ok: true, task });
+        return;
+      }
+      const lines = [
+        `id: ${task.id}`,
+        `title: ${task.title}`,
+        `status: ${task.status}`,
+        `scope: ${task.scope}`,
+        `owner: ${task.owner || '-'}`,
+        `createdBy: ${task.createdBy || '-'}`,
+        `createdAt: ${task.createdAt || '-'}`,
+        `updatedAt: ${task.updatedAt || '-'}`,
+        `body: ${task.body || '-'}`,
+        `links: ${(task.links || []).join(', ') || '-'}`,
+        'history:',
+      ];
+      for (const h of task.history || []) {
+        lines.push(
+          `  - ${h.ts || '-'} ${h.event}` +
+            (h.by ? ` by=${h.by}` : '') +
+            (h.status ? ` status=${h.status}` : '') +
+            (h.owner ? ` owner=${h.owner}` : '') +
+            (h.messageId ? ` msg=${h.messageId}` : '') +
+            (h.text ? ` ${h.text}` : '')
+        );
+      }
+      process.stdout.write(lines.join('\n') + '\n');
+      return;
+    }
+
+    if (sub === 'update') {
+      taskRequireMessaging(actor, asJson);
+      const id = args[1];
+      if (!id) fail('usage: aflt task update <id> [--title T] [--body TEXT] [--status S] [--json]', { json: asJson });
+      if (flags.title === true) fail('--title requires text', { json: asJson });
+      if (flags.body === true) fail('--body requires text', { json: asJson });
+      if (flags.status === true) fail('--status requires a task status', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      const patch = { by: actor ? actor.id : null, dryRun };
+      if (flags.title != null && flags.title !== true) patch.title = String(flags.title);
+      if (flags.body != null && flags.body !== true) patch.body = String(flags.body);
+      if (flags.status != null && flags.status !== true) patch.status = String(flags.status);
+      if (flags.owner != null && flags.owner !== true) {
+        if (String(flags.owner).trim() === '-' || String(flags.owner).trim() === 'none') patch.owner = null;
+        else {
+          const own = taskActor({ as: flags.owner }, asJson);
+          patch.owner = own ? own.id : null;
+        }
+      }
+      const linkValues = taskLinksFromFlags(flags, asJson);
+      if (linkValues.length) patch.links = linkValues;
+      const result = tasks.updateTask(id, patch, {
+        dryRun,
+        sessions: actor ? taskSessions() : [],
+      });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  ${t.title}\n`
+      );
+      return;
+    }
+
+    if (sub === 'claim') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task claim <id> [--as <session>] [--force] [--json]', { json: asJson });
+      if (!actor) {
+        fail('claim needs an acting session (--as or AGENTFLEET_SESSION)', { json: asJson });
+      }
+      taskRequireMessaging(actor, asJson);
+      const result = tasks.claimTask(id, actor.id, { dryRun, force: Boolean(flags.force) });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  owner=${t.owner || '-'}${result.unchanged ? ' (unchanged)' : ''}\n`
+      );
+      return;
+    }
+
+    if (sub === 'done') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task done <id> [--as <session>] [--json]', { json: asJson });
+      if (actor) taskRequireMessaging(actor, asJson);
+      const result = actor
+        ? tasks.doneTask(id, actor.id, { dryRun, sessions: taskSessions() })
+        : tasks.doneTask(id, null, { dryRun, allowHuman: true });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}${result.unchanged ? ' (unchanged)' : ''}\n`
+      );
+      return;
+    }
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+
+  fail(`unknown task subcommand: ${sub}\n${usage}`, { json: asJson });
+}
+
+async function cmdMsg(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
   const dryRun = Boolean(flags['dry-run']);
@@ -6545,6 +6957,10 @@ function cmdMsg(argv) {
   }
   if (args[0] === 'team') {
     cmdMsgTeam(args.slice(1), flags);
+    return;
+  }
+  if (args[0] === 'dispatch') {
+    await cmdMsgDispatch(args.slice(1), flags);
     return;
   }
 
@@ -6610,7 +7026,7 @@ function cmdMsg(argv) {
   const text = textParts.join(' ');
   if (!replyTo && !to) {
     fail(
-      'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+      'usage: aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
         '       aflt msg --reply <msgId> <text...>  (defaults to=reply sender)\n' +
         '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>',
       { json: asJson }
@@ -6627,24 +7043,52 @@ function cmdMsg(argv) {
     fail(err.message, { json: asJson });
   }
 
+  if (flags.task === true) fail('--task requires a task id', { json: asJson });
+  const taskId = flags.task != null && flags.task !== true ? String(flags.task) : null;
+
   try {
     const result = messages.postMessage({
       fromSession,
       to,
       text,
       type: flags.type,
+      taskId,
       delivery,
       replyTo,
       sessions: registry.list({ includeDone: true, includeArchived: true }),
       dryRun,
     });
+    let loopsNeeded = null;
+    if (result.needsHuman && typeof result.needsHuman.then === 'function') {
+      try {
+        loopsNeeded = await result.needsHuman;
+      } catch (err) {
+        loopsNeeded = { error: err && err.message ? err.message : String(err) };
+      }
+    }
     if (asJson) {
       emitJson({
         ok: true,
         dryRun: Boolean(result.dryRun),
         message: result.message,
+        task: result.task || null,
+        needsHuman: loopsNeeded,
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
+        skippedContainers: (result.skippedContainers || []).map((s) => ({
+          id: s.id,
+          title: s.title,
+        })),
       });
+      if (result.skipped && result.skipped.length) {
+        process.stderr.write(
+          `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
+        );
+      }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
     } else if (dryRun) {
       process.stderr.write(
         `[dry-run] validated; would assign ${result.message.id}; wrote nothing\n`
@@ -6654,11 +7098,29 @@ function cmdMsg(argv) {
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
         );
       }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
     } else {
       process.stdout.write(`${result.message.id}\n`);
       if (result.skipped && result.skipped.length) {
         process.stderr.write(
           `skipped (messaging off): ${result.skipped.map((s) => s.title).join(', ')}\n`
+        );
+      }
+      if (result.skippedContainers && result.skippedContainers.length) {
+        process.stderr.write(
+          `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
+    }
+    if (loopsNeeded && Array.isArray(loopsNeeded.loops)) {
+      for (const row of loopsNeeded.loops) {
+        if (!row || (!row.pending && row.status !== 'needs_human')) continue;
+        process.stderr.write(
+          `loop ${row.loop} needs human${row.pending ? ' (runner will stop)' : ''}: aflt loop resume ${row.loop}\n`
         );
       }
     }
@@ -8248,6 +8710,31 @@ function loopGateBannerLines(state, name) {
   return lines;
 }
 
+function loopNeedsHumanBannerLines(state, name) {
+  if (!state || state.status !== 'needs_human') return null;
+  const loopName = name || state.name;
+  return [
+    `NEEDS HUMAN: loop ${loopName}`,
+    `  ${state.lastError || 'a blocked message stopped this loop'}`,
+    '',
+    '  The runner has exited. Nothing runs until a person resumes it.',
+    '',
+    `  Resume when you have weighed in:  aflt loop resume ${loopName}`,
+    `  Stop instead:                      aflt loop stop ${loopName}`,
+  ];
+}
+
+function printLoopNeedsHumanBanner(state, name, stream = process.stdout) {
+  const lines = loopNeedsHumanBannerLines(state, name);
+  if (!lines) return false;
+  const width = Math.max(...lines.map((l) => l.length)) + 2;
+  const rule = '='.repeat(Math.min(width, 100));
+  const color = stream.isTTY && !process.env.NO_COLOR;
+  const head = color ? `\x1b[1;33m${lines[0]}\x1b[0m` : lines[0];
+  stream.write(['', rule, head, ...lines.slice(1), rule, ''].join('\n') + '\n');
+  return true;
+}
+
 function printLoopGateBanner(state, name, stream = process.stdout) {
   const lines = loopGateBannerLines(state, name);
   if (!lines) return false;
@@ -8271,9 +8758,23 @@ async function cmdLoop(argv) {
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
   }
-  if (['run', 'start', 'status', 'resume', 'approve', 'pause', 'stop', 'init'].includes(sub)) {
+  if (
+    ['run', 'continue', 'start', 'status', 'resume', 'approve', 'pause', 'stop', 'init'].includes(
+      sub
+    )
+  ) {
     let spaceCwd = process.cwd();
     if ((sub === 'run' || sub === 'start') && args[1]) {
+      try {
+        const loaded = loopLib.loadDefinitionFile(args[1]);
+        const defDir = path.dirname(loaded.path);
+        const root = loopLib.projectRootFromDefinitionDir(defDir);
+        if (root) spaceCwd = root;
+      } catch (_) {
+        /* keep cwd */
+      }
+    }
+    if (sub === 'continue' && args[1] && loopLib.looksLikeLoopFileArg(args[1])) {
       try {
         const loaded = loopLib.loadDefinitionFile(args[1]);
         const defDir = path.dirname(loaded.path);
@@ -8289,7 +8790,7 @@ async function cmdLoop(argv) {
         spaceCwd = path.resolve(loopInitFlags.cwd);
       }
     }
-    if ((sub === 'run' || sub === 'init') && !hasHelpFlag(argv)) {
+    if ((sub === 'run' || sub === 'continue' || sub === 'init') && !hasHelpFlag(argv)) {
       enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
     } else if (['start', 'status', 'resume', 'approve', 'pause', 'stop'].includes(sub)) {
       const loopInit = require('../lib/loop-init');
@@ -8304,7 +8805,7 @@ async function cmdLoop(argv) {
     }
   }
   if (
-    (sub === 'run' || sub === 'resume') &&
+    (sub === 'run' || sub === 'resume' || sub === 'continue') &&
     !flags['dry-run'] &&
     process.env.AFLT_LOOP_RUNNER_CHILD !== '1'
   ) {
@@ -8370,6 +8871,7 @@ async function cmdLoop(argv) {
         forceTools: Boolean(flags.force),
         allowExisting: Boolean(flags['allow-existing']),
         createWorktree: Boolean(flags['create-worktree']),
+        json: asJson,
       });
     } catch (err) {
       fail(err.message, { json: asJson });
@@ -8382,6 +8884,7 @@ async function cmdLoop(argv) {
         path: result.path || null,
         name: result.state ? result.state.name : result.name || null,
         message: result.message || null,
+        hint: result.hint || null,
         error: result.error || (result.errors && result.errors.join('; ')) || null,
         errors: result.errors || null,
         warnings: result.warnings || null,
@@ -8413,7 +8916,11 @@ async function cmdLoop(argv) {
       );
       for (const p of result.phases) {
         process.stdout.write(
-          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}\n`
+          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}` +
+            (p.acceptance
+              ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
+              : '') +
+            '\n'
         );
       }
       if (!result.ok) {
@@ -8427,23 +8934,115 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      if (result.hint) process.stderr.write(`${result.hint}\n`);
       printLoopGateBanner(result.state, result.state.name);
+    } else if (result.state && result.state.status === 'needs_human') {
+      printLoopNeedsHumanBanner(result.state, result.state.name);
     } else {
       process.stderr.write(
         `loop failed: ${result.error || result.status || 'unknown'}\n`
       );
     }
     await notify.flushPendingNotifies();
-    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
+    process.exitCode = loopLib.loopCommandExitCode(result);
+    return;
+  }
+
+  if (sub === 'continue') {
+    const target = args[1];
+    if (!target) {
+      fail(
+        'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]'
+      );
+    }
+    const dryRun = Boolean(flags['dry-run']);
+    let result;
+    try {
+      result = await loopLib.continueLoop(target, {
+        dryRun,
+        forceTools: Boolean(flags.force),
+        allowExisting: Boolean(flags['allow-existing']),
+        json: asJson,
+      });
+    } catch (err) {
+      if (err && err.code === 'LOOP_BUSY') fail(err.message, { json: asJson });
+      fail(err.message, { json: asJson });
+    }
+    if (asJson) {
+      emitJson({
+        ok: Boolean(result.ok),
+        dryRun: Boolean(result.dryRun),
+        continue: true,
+        status: result.status || null,
+        path: result.path || null,
+        name: result.state ? result.state.name : result.name || null,
+        message: result.message || null,
+        hint: result.hint || null,
+        nothingToDo: Boolean(result.nothingToDo),
+        error: result.error || (result.errors && result.errors.join('; ')) || null,
+        errors: result.errors || null,
+        warnings: result.warnings || null,
+        cwd: result.cwd || (result.workdir && result.workdir.cwd) || null,
+        permissions: result.permissions || null,
+        model: result.model || null,
+        workdir: result.workdir || null,
+        plan: result.plan || (result.dryRun ? result : null),
+        state: result.state
+          ? {
+              name: result.state.name,
+              status: result.state.status,
+              phaseId: result.state.phaseId,
+              phaseIndex: result.state.phaseIndex,
+              attempt: result.state.attempt,
+              step: result.state.step,
+              runsUsed: result.state.runsUsed,
+              continuationCount: result.state.continuationCount || 0,
+              continuedAt: result.state.continuedAt || null,
+            }
+          : null,
+      });
+    } else if (result.dryRun) {
+      const plan = result.plan || {};
+      process.stdout.write(
+        `dry-run continue: loop "${result.name}" — reason=${plan.reason || result.reason || '-'}` +
+          (result.nothingToDo ? ' (nothing to do)' : '') +
+          '\n' +
+          `  cwd: ${result.cwd || '-'}\n` +
+          formatWorkdirLine(result) +
+          `  passed: ${(plan.passedPhaseIds || []).join(', ') || '(none)'}\n` +
+          `  pending: ${(plan.pendingPhaseIds || []).join(', ') || '(none)'}\n` +
+          `  added: ${(plan.addedPhaseIds || []).join(', ') || '(none)'}\n` +
+          (result.message ? `  ${result.message}\n` : '')
+      );
+      if (!result.ok) {
+        for (const e of result.errors || []) process.stderr.write(`error: ${e}\n`);
+        if (result.error && !(result.errors || []).includes(result.error)) {
+          process.stderr.write(`error: ${result.error}\n`);
+        }
+      }
+    } else if (result.ok) {
+      process.stdout.write(
+        `loop "${result.state ? result.state.name : target}" ${result.status}` +
+          (result.message ? ` (${result.message})` : '') +
+          '\n'
+      );
+      printLoopGateBanner(result.state, result.state ? result.state.name : target);
+    } else {
+      process.stderr.write(
+        `loop continue failed: ${result.error || result.status || 'unknown'}\n`
+      );
+    }
+    await notify.flushPendingNotifies();
+    process.exitCode = loopLib.loopCommandExitCode(result);
     return;
   }
 
   if (sub === 'start') {
     const file = args[1];
-    if (!file) fail('usage: aflt loop start <file> [--json]');
+    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh]');
     let result;
     try {
-      result = loopLib.startFromFile(file);
+      result = loopLib.startFromFile(file, { fresh: Boolean(flags.fresh) });
     } catch (err) {
       fail(err.message, { json: asJson });
     }
@@ -8526,12 +9125,27 @@ async function cmdLoop(argv) {
             `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${row.phaseId || '-'} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
               (row.gate && row.gate.waiting ? `  << WAITING FOR APPROVAL: aflt loop approve ${row.name}` : '') +
+              (row.status === 'needs_human' ? `  << NEEDS HUMAN: aflt loop resume ${row.name}` : '') +
               (row.status === 'failed' ? `  << FAILED: aflt loop status ${row.name} (retry: aflt loop resume ${row.name} --force)` : '') +
               '\n'
           );
         }
       }
     } else {
+      const phaseLines = [];
+      const pipe = Array.isArray(result.pipeline) ? result.pipeline : [];
+      if (pipe.length) {
+        phaseLines.push('phases:');
+        for (const p of pipe) {
+          phaseLines.push(`  - ${p.id}: ${p.status || 'pending'}`);
+          if (p.acceptance) {
+            const acc = String(p.acceptance);
+            phaseLines.push(
+              `    acceptance: ${acc.length > 160 ? `${acc.slice(0, 157)}...` : acc}`
+            );
+          }
+        }
+      }
       process.stdout.write(
         [
           `name: ${result.name}`,
@@ -8541,6 +9155,18 @@ async function cmdLoop(argv) {
           `runsUsed: ${result.runsUsed}`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,
+          result.goal ? `goal: ${result.goal}` : null,
+          result.acceptance ? `acceptance: ${result.acceptance}` : null,
+          result.continuationCount
+            ? `continued: ${result.continuationCount}×` +
+              (result.continuedAt ? ` (last ${result.continuedAt})` : '') +
+              (Array.isArray(result.continuations) &&
+              result.continuations.length &&
+              result.continuations[result.continuations.length - 1].addedPhaseIds &&
+              result.continuations[result.continuations.length - 1].addedPhaseIds.length
+                ? ` +${result.continuations[result.continuations.length - 1].addedPhaseIds.join(',')}`
+                : '')
+            : null,
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
           result.lastError ? `lastError: ${result.lastError}` : null,
@@ -8550,6 +9176,7 @@ async function cmdLoop(argv) {
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
+          ...phaseLines,
         ]
           .filter(Boolean)
           .join('\n') + '\n'
@@ -8558,6 +9185,14 @@ async function cmdLoop(argv) {
         try {
           const saved = loopLib.loadState(result.name) || { name: result.name };
           printLoopGateBanner({ ...saved, gate: result.gate }, result.name);
+        } catch (_) {
+          /* ignore */
+        }
+      }
+      if (result.status === 'needs_human') {
+        try {
+          const saved = loopLib.loadState(result.name) || { name: result.name, status: 'needs_human' };
+          printLoopNeedsHumanBanner(saved, result.name);
         } catch (_) {
           /* ignore */
         }
@@ -8599,7 +9234,10 @@ async function cmdLoop(argv) {
     if (!name) fail('usage: aflt loop resume <name> [--json]');
     let result;
     try {
-      result = await loopLib.resumeLoop(name, { force: Boolean(flags.force) });
+      result = await loopLib.resumeLoop(name, {
+        force: Boolean(flags.force),
+        json: asJson,
+      });
     } catch (err) {
       if (err && err.code === 'LOOP_BUSY') fail(err.message, { json: asJson });
       fail(err.message, { json: asJson });
@@ -8610,6 +9248,7 @@ async function cmdLoop(argv) {
         status: result.status || null,
         error: result.error || null,
         message: result.message || null,
+        hint: result.hint || null,
         state: result.state
           ? {
               name: result.state.name,
@@ -8628,12 +9267,15 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      if (result.hint) process.stderr.write(`${result.hint}\n`);
       printLoopGateBanner(result.state, name);
+    } else if (result.state && result.state.status === 'needs_human') {
+      printLoopNeedsHumanBanner(result.state, name);
     } else {
       process.stderr.write(`loop resume failed: ${result.error || result.status}\n`);
     }
     await notify.flushPendingNotifies();
-    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
+    process.exitCode = loopLib.loopCommandExitCode(result);
     return;
   }
 

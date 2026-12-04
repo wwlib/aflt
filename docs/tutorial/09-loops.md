@@ -15,7 +15,8 @@ aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing
 aflt --space tutorial loop init [--engine E] [--build-model M --plan-model M] [--dry-run] [--force] [--isolated]
 aflt --space tutorial loop validate <file.json> [--json]
 aflt --space tutorial loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
-aflt --space tutorial loop start <file.json> [--json]    # register active for dashboard scheduler
+aflt --space tutorial loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
+aflt --space tutorial loop start <file.json> [--json] [--fresh]    # register active for dashboard scheduler
 aflt --space tutorial loop pause <name> [--json]
 aflt --space tutorial loop status [name] [--json]
 aflt --space tutorial loop stop <name> [--json]
@@ -114,9 +115,10 @@ Before an unattended run, `aflt doctor --strict --loop <def.json>` checks that t
 
 Phase `gate: "approve"` pauses the runner **before** that phase's work: `status=waiting`, notify `loop.gate.waiting`. Review fixtures, live baseline, and **cost so far**, then release with `aflt loop approve <name>`, the Loops tab, or `POST /api/loops/:name/approve` (loopback only). Until you approve, `aflt loop resume` does not advance past the gate. `aflt loop status` shows `gate: waiting for approval before phase …` plus `cost so far: …` (Copilot credits/$ when recorded; Cursor: `cost unknown (cursor recorded no cost)`).
 
-Draft policy (`aflt loop init` / `templates/loop-guide.md` §9): when the eval milestone sets `eval.coverage`, put **`live-eval`** (script) immediately after that milestone, then the approval gate on the **next** phase (so humans see a live baseline at the gate). With no `live-eval`, gate after the eval milestone when `eval.coverage` is present; otherwise gate after M0.
+Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): when the eval milestone sets `eval.coverage`, put **`live-eval`** (script) immediately after that milestone, then the approval gate on the **next** phase (so humans see a live baseline at the gate). With no `live-eval`, gate after the eval milestone when `eval.coverage` is present; otherwise gate after M0.
 
-- Optional `escalation: { "afterFailedRounds": 3, "event": "loop.needs_human" }` — after a non-retryable phase failure (exhausted fix attempts, protected-path violation, commit-gate refusal, or non-retryable engine error), the runner sets `status=needs_human` instead of `failed`, writes `$AGENTFLEET_HOME/loops/<name>/needs-human.json`, and emits `loop.needs_human` plus `loop.gate.waiting` with a diagnostic bundle. Resume with `aflt loop resume <name>` (fresh attempt on the failed phase) or `aflt loop stop <name>`. Plan-next improve loops also count consecutive failed rounds toward `afterFailedRounds`. Without `escalation`, behavior is unchanged (`failed`).
+- Optional `escalation: { "afterFailedRounds": 3, "event": "loop.needs_human" }` — after a non-retryable phase failure (exhausted fix attempts, protected-path violation, commit-gate refusal, failed `onPass` commit/merge/push, or non-retryable engine error), the runner sets `status=needs_human` instead of `failed`, writes `$AGENTFLEET_HOME/loops/<name>/needs-human.json`, and emits `loop.needs_human` plus `loop.gate.waiting` with a diagnostic bundle. Resume with `aflt loop resume <name>` (fresh attempt on the failed phase) or `aflt loop stop <name>`. Plan-next improve loops also count consecutive failed rounds toward `afterFailedRounds`. Without `escalation`, behavior is unchanged (`failed`).
+- Failed `onPass` (`commit` / `merge` / `push`) after a green eval marks the phase **failed** (history `loop.phase.onpass_failed`); `nothing to commit` is still success. A finished loop’s `statusReport` / `/api/loops` clears live `phaseId` / `step` / `attempt` (keeps `lastPhaseId`) and shows Model from recorded `usage.models` when the definition has none. Loops **Resume** is enabled only for paused / stopped / failed / `needs_human`. `aflt loop run` prints one stderr progress line per phase (`[loop name] m1 passed …`); `--json` suppresses it.
 - The gate records **cost so far** (`state.gate.costSoFar`): history, dashboard banner, and notify carry `costSoFar`, `costKnown`, `credits`, `usd`, `activeHours`, `totalTokens`, `runsUsed`.
 - `improveModel` (definition, or on the plan-next phase) sets the model of planner-inserted improve rounds that set none. Without it they use the loop's model chain (phase → definition `model` → `COPILOT_MODEL` → config default); they do **not** inherit the plan-next phase's `model`.
 - Planned improve rounds whose `eval.command` climbs out of the project (`../x.js`, or a missing absolute path elsewhere) are rejected and sent back to the planner.
@@ -134,7 +136,11 @@ Project evaluators may print JSON like `{ "overall": 87, "mode": "live", "tiers"
 
 The **eval milestone** can set **`eval.coverage`**: `tiers`, **`minCasesPerTier`** (default **3** probes per tier in `eval/fixtures/transcript.json`, or override), optional **`command`**, **`fixture`**, and **`minUpdateChains`** (default **2** when the `updates` tier is listed — counts explicit `chain` ids with 2+ update probes, or ordered fact→correction pairs in the same session; distinct sessions alone do not count). Coverage fails with fix attempts **before** `protected.fromPhase` locks paths.
 
-Freeze harness paths with loop-level **`protected: { "paths": ["eval/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`** so only phases strictly after that id (and plan-next improve rounds) are guarded. Script **`live-eval`** runs immediately after the eval milestone; set **`eval.infraRetries`** (≥1 recommended) so one backend timeout retries. The approval gate sits on the phase **after** `live-eval` (or after the eval milestone when there is no `live-eval`). Example briefs: [`examples/guidance/`](../../examples/guidance/) (`chat-agent-eval.md`, `game-eval.md`, `web-app-eval.md`). See [`templates/loop-guide.md`](../../templates/loop-guide.md) §8–9.
+Freeze harness paths with loop-level **`protected: { "paths": ["eval/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`** so only phases strictly after that id (and plan-next improve rounds) are guarded. Script **`live-eval`** runs immediately after the eval milestone; set **`eval.infraRetries`** (≥1 recommended) so one backend timeout retries. The approval gate sits on the phase **after** `live-eval` (or after the eval milestone when there is no `live-eval`). Example briefs: [`examples/guidance/`](../../examples/guidance/) (`chat-agent-eval.md`, `game-eval.md`, `web-app-eval.md`). See [`templates/loop-guide.md`](../../templates/loop-guide.md) §9–10.
+
+## Definition of done
+
+A phase is done when (1) its agent run exits cleanly (script phases: the eval command is the step), (2) its `eval` passes (`exitCode` / `passRegex` / `minOverall` / …), (3) any `gate: "approve"` is approved, and (4) its `onPass` commit/merge/push succeeds — a failed commit or merge fails the phase (or escalates to `needs_human` when `escalation` is configured). Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase; it is appended to run/fix prompts and shown in `loop status`, validate, dry-run, and the Loops phase cards. Loop-level `acceptance` + optional `acceptanceEval` define done for the whole loop. See [`templates/loop-guide.md`](../../templates/loop-guide.md) §2.
 
 ## Stalled engines (idle timeout)
 
@@ -144,7 +150,7 @@ During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `
 
 ## Dashboard scheduler / Loops UI
 
-`aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard --serve` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button.
+`aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard --serve` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
 
 When a loop's `cwd` is missing or refused, the scheduler marks it `failed`,
 emits `loop.scheduler.blocked`, and sets `active: false` instead of retrying
@@ -154,6 +160,45 @@ a stale `pending` row without a live lock is not styled as running.
 ![Loops view: a completed hello-aflt run with eval scores per phase](../images/dashboard-loops.png)
 
 `budget.hoursUsed`, `elapsedMs` and the Loops “Elapsed” / “budget” hours are **active run time**: the sum of run segments from each start or resume until the loop completes, fails, stops, pauses or waits at a gate. A loop that finishes and is resumed hours later does not count the idle gap, and `budget.maxHours` is enforced on the same number. `wallElapsedMs` (in `aflt loop status --json`) keeps the wall time since `startedAt`. Loop state written before this change has no `activeMs`; its active time is rebuilt from the loop's history at read time (the state file is not rewritten until the loop runs again).
+
+## Continuing a finished loop
+
+When a loop is **completed** and you want more work under the **same loop name**
+(same History / Making of / usage rollup), edit the loop file and run
+`aflt loop continue` — you do **not** need a new name.
+
+```bash
+# After tile-dungeon / hello-aflt finished, add m6 to the SAME loop.json:
+#   { "id": "m6", "prompt": "…", "eval": { "command": ["…"], "exitCode": 0 }, "gate": "approve" }
+aflt --space tutorial loop continue .agentfleet/loop.json --dry-run --json
+aflt --space tutorial loop continue .agentfleet/loop.json
+# If the new phase has gate: "approve":
+aflt --space tutorial loop approve <name>
+aflt --space tutorial loop resume <name>
+```
+
+**Merge rule:** top-level fields (goal, acceptance, budget, …) come from the
+file. Passed phases keep their stored definition and are never re-run. Planned
+improve-round phases that are only in state stay. Still-pending file phases take
+the file version. New file phase ids are appended. `acceptanceEval` re-runs at
+the end of a continuation.
+
+**Budget:** `maxPhases` counts **total** phases (old + new). `maxRuns` /
+`maxHours` / `maxTokens` are **per continuation** (a baseline is snapshotted on
+each continue). Fresh runs without a baseline behave as before.
+
+**Nothing to do:** if every phase is already passed and goal/acceptance/
+acceptanceEval are unchanged, continue refuses without mutating state. If only
+goal/acceptance/acceptanceEval changed, it is an **acceptance-only**
+continuation (no phase work; re-run acceptanceEval).
+
+**When to use a new loop name instead:** a separate product track, a throwaway
+experiment, or a continue-only definition that should not share history with the
+first run (e.g. `hello-aflt-improve.json` with `--allow-existing`). Use
+`--fresh` only when you intentionally want 0 of N in the same fleethome.
+
+`loop run` on a completed loop no longer writes new file phases into state; it
+prints a continue hint. `loop start` on completed refuses unless `--fresh`.
 
 ## Review a run: making of
 

@@ -42,7 +42,7 @@ _af() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread mcp help turns archive unarchive loop notify service space eval guide wizard"
+  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread task mcp help turns archive unarchive loop notify service space eval guide wizard"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${cmds} --interactive --space --version -h --help" -- "${cur}") )
@@ -80,9 +80,9 @@ _af() {
       COMPREPLY=( $(compgen -W "--status --all --since --engine --model --force --no-force --anyway --dry-run --json --cwd --timeout cursor copilot opencode" -- "${cur}") )
       ;;
     msg)
-      if [[ "$prev" == "--from" || "$prev" == "--reply" || "$prev" == "--type" || "$prev" == "--delivery" || "$prev" == "--role" || "$prev" == "--session" ]]; then
+      if [[ "$prev" == "--from" || "$prev" == "--reply" || "$prev" == "--type" || "$prev" == "--task" || "$prev" == "--delivery" || "$prev" == "--role" || "$prev" == "--session" ]]; then
         if [[ "$prev" == "--type" ]]; then
-          COMPREPLY=( $(compgen -W "question answer note blocked" -- "${cur}") )
+          COMPREPLY=( $(compgen -W "question answer note blocked handoff status review_request done" -- "${cur}") )
         elif [[ "$prev" == "--delivery" ]]; then
           COMPREPLY=( $(compgen -W "held wake" -- "${cur}") )
         else
@@ -91,10 +91,22 @@ _af() {
         fi
       elif [[ ${COMP_CWORD} -eq 2 ]]; then
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "enable disable role channel team master all-siblings --type --reply --from --delivery --wake --held --role --json --dry-run ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "enable disable role channel team dispatch master all-siblings --type --task --reply --from --delivery --wake --held --role --json --dry-run ${titles}" -- "${cur}") )
       else
         titles="$(_af_session_titles)"
-        COMPREPLY=( $(compgen -W "--type --reply --from --delivery --wake --held --role --session --clear --json --dry-run master all-siblings join leave ls ${titles}" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--type --task --reply --from --delivery --wake --held --watch --passes --interval --max --timeout --no-allow-all --role --session --clear --json --dry-run master all-siblings join leave ls ${titles}" -- "${cur}") )
+      fi
+      ;;
+    task)
+      if [[ "$prev" == "--status" ]]; then
+        COMPREPLY=( $(compgen -W "open claimed in_progress blocked review done canceled" -- "${cur}") )
+      elif [[ "$prev" == "--owner" || "$prev" == "--as" || "$prev" == "--from" ]]; then
+        titles="$(_af_session_titles)"
+        COMPREPLY=( $(compgen -W "${titles}" -- "${cur}") )
+      elif [[ ${COMP_CWORD} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "add list show update claim done --json --dry-run" -- "${cur}") )
+      else
+        COMPREPLY=( $(compgen -W "--body --scope --owner --link --status --title --as --from --force --json --dry-run" -- "${cur}") )
       fi
       ;;
     inbox)
@@ -280,17 +292,19 @@ _af() {
       ;;
     loop)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "init validate run start pause status stop resume approve" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "init" ]]; then
         COMPREPLY=( $(compgen -W "--engine --model --build-model --plan-model --out --dry-run --force --no-gate --no-dashboard --no-agents-pointer --budget-credits --budget-hours --isolated --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "validate" || "${COMP_WORDS[2]}" == "start" ]]; then
-        COMPREPLY=( $(compgen -W "--json" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--json --fresh" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "run" ]]; then
-        COMPREPLY=( $(compgen -W "--dry-run --json --fresh" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--dry-run --json --fresh --force --allow-existing --create-worktree" -- "${cur}") )
+      elif [[ "${COMP_WORDS[2]}" == "continue" ]]; then
+        COMPREPLY=( $(compgen -W "--dry-run --json --force --allow-existing" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "status" || "${COMP_WORDS[2]}" == "stop" || "${COMP_WORDS[2]}" == "resume" || "${COMP_WORDS[2]}" == "pause" || "${COMP_WORDS[2]}" == "approve" ]]; then
         COMPREPLY=( $(compgen -W "--json --force" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "init validate run start pause status stop resume approve --json --dry-run" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve --json --dry-run" -- "${cur}") )
       fi
       ;;
     service)

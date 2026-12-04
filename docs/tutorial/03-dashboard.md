@@ -53,9 +53,14 @@ mutate another space from one tab. You still run `aflt --space tutorial dashboar
 --serve` (or a LaunchAgent per space) when you want **that** space's scheduler to
 pick up active loops unattended.
 
+`GET /api/spaces` lists each named space with its **live** bind when a dashboard
+is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and keeps the
+config.json port as `configuredPort`. A serve on an ephemeral port (even in the
+8800–8820 band reserved for game verify) still reports live.
+
 ## History, Graph, Gantt, Loops
 
-**History** is the default tab: a collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Turn markers show when a run finished — not live “working” spans. **Graph** is the optional star view (zoom/pan, Fit, Spread) with the same state colors.
+**History** is the default tab: a collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Turn markers show when a run finished — not live “working” spans. Headless loop phases appear once (Cursor transcript twins are dropped); prompt teasers strip Cursor wrappers and the plan-mode/pkill preamble. Status-note markers use the real time from the filename (America/New_York), not noon UTC. **Graph** is the optional star view (zoom/pan, Fit, Spread) with the same state colors.
 
 **Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (scheduler, pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, and starting, resuming or approving a loop there makes this server schedule that space’s loops too. Extra ports (8788+ recorded per space) are optional — pick a free port (`aflt space list --json`); never reuse a port another app already binds.
 
