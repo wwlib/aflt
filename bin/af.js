@@ -22,6 +22,7 @@ const herdrapp = require('../lib/herdrapp');
 const orchestrate = require('../lib/orchestrate');
 const launch = require('../lib/launch');
 const messages = require('../lib/messages');
+const tasks = require('../lib/tasks');
 const dispatchLib = require('../lib/dispatch');
 const docs = require('../lib/docs');
 const mcp = require('../lib/mcp');
@@ -340,17 +341,37 @@ Usage:
                             message per batch), ack after Doc Bot reports notes
                             written, show queue status, or process checkpoint
                             retries with backoff.
-  aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
+  aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S]
                             [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
                             Opt-in message (team alias, channel, or cross-session DM).
                             <to> = exact id / unique exact title, master /
                             all-siblings (team only), or channel:<name> / #<name>
                             (sender must have joined). Both sides must opt in.
                             With --reply and no <to>, defaults to=reply sender.
+                            Types: question | answer | note (default) | blocked |
+                            handoff | status | review_request | done. No type is a note.
+                            --task <id> records the message on that task. handoff moves
+                            ownership to <to>. blocked / review_request / done set
+                            task status. status only appends history.
                             Default delivery is held (FYI; does not resume anyone).
                             --delivery wake records a request for aflt msg dispatch.
                             Sending does not resume the recipient or change
                             lifecycle/role/parent. A loop container is rejected.
+  aflt task add <title> [--body TEXT] [--scope S] [--owner <session>]
+                            [--link URL] [--as <session>] [--json] [--dry-run]
+  aflt task list [--scope S] [--status S] [--owner <session>] [--json]
+  aflt task show <id> [--json]
+  aflt task update <id> [--title T] [--body TEXT] [--status S]
+                            [--owner <session>] [--link URL] [--as <session>]
+                            [--json] [--dry-run]
+  aflt task claim <id> [--as <session>] [--force] [--json] [--dry-run]
+  aflt task done <id> [--as <session>] [--json] [--dry-run]
+                            Shared task list. Append-only JSONL under
+                            $AGENTFLEET_HOME/tasks/<scope>.jsonl. Current state
+                            is folded from the events. Status: open, claimed,
+                            in_progress, blocked, review, done, canceled.
+                            Scope defaults to the actor's project, else fleet.
+                            claim and done need an acting session.
   aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
                             [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
                             Resume sessions that have unread wake messages.
@@ -909,7 +930,7 @@ function earlyHelpUsage(argv) {
       return 'usage: aflt docs [<project dir>] [--since <commit>] [--engine cursor|copilot|opencode] [--model X] [--force|--no-force] [--anyway] [--dry-run] [--json]\n       aflt docs --status [--json] [--all] [<dir>...]';
     case 'msg':
       return (
-        'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+        'usage: aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
         '       aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] [--timeout SEC] [--no-allow-all] [--dry-run] [--json]\n' +
         '       aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]\n' +
         '       aflt msg role <session> [<name>] [--clear] [--json] [--dry-run]\n' +
@@ -917,6 +938,15 @@ function earlyHelpUsage(argv) {
         '       aflt msg channel ls [<name>] [--json]\n' +
         '       aflt msg team [<session>] [--json]\n' +
         '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>'
+      );
+    case 'task':
+      return (
+        'usage: aflt task add <title> [--body TEXT] [--scope S] [--owner <session>] [--link URL] [--as <session>] [--json] [--dry-run]\n' +
+        '       aflt task list [--scope S] [--status S] [--owner <session>] [--json]\n' +
+        '       aflt task show <id> [--json]\n' +
+        '       aflt task update <id> [--title T] [--body TEXT] [--status S] [--owner <session>] [--link URL] [--as <session>] [--json] [--dry-run]\n' +
+        '       aflt task claim <id> [--as <session>] [--force] [--json] [--dry-run]\n' +
+        '       aflt task done <id> [--as <session>] [--json] [--dry-run]'
       );
     case 'inbox':
       return 'usage: aflt inbox [<session>] [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]';
@@ -1024,6 +1054,9 @@ async function main() {
       break;
     case 'msg':
       await cmdMsg(rest);
+      break;
+    case 'task':
+      cmdTask(rest);
       break;
     case 'inbox':
       cmdInbox(rest);
@@ -7144,6 +7177,234 @@ async function cmdMsgDispatch(args, flags) {
   );
 }
 
+function taskLinksFromFlags(flags, asJson) {
+  if (flags.link === true || flags.links === true) {
+    fail('--link requires a value (comma-separated for more than one)', { json: asJson });
+  }
+  const raw = [];
+  if (flags.link != null && flags.link !== true) raw.push(String(flags.link));
+  if (flags.links != null && flags.links !== true) raw.push(String(flags.links));
+  try {
+    return tasks.normalizeLinks(raw.join(','));
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  return [];
+}
+
+function taskActor(flags, asJson) {
+  if (flags.as === true || flags.from === true) {
+    fail('--as requires a session id or title', { json: asJson });
+  }
+  const explicit =
+    flags.as != null && flags.as !== true && String(flags.as).trim()
+      ? String(flags.as).trim()
+      : flags.from != null && flags.from !== true && String(flags.from).trim()
+        ? String(flags.from).trim()
+        : null;
+  const query = explicit || messages.resolveEnvSessionId(process.env);
+  if (!query) return null;
+  let session;
+  try {
+    session = registry.find(query);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  if (!session) fail(`session not found: ${query}`, { json: asJson });
+  return session;
+}
+
+function emitTaskResult(result, asJson, text) {
+  if (asJson) {
+    emitJson(result);
+    return;
+  }
+  process.stdout.write(text);
+}
+
+function cmdTask(argv) {
+  const { args, flags } = parseArgs(argv || []);
+  const asJson = Boolean(flags.json);
+  const dryRun = Boolean(flags['dry-run']);
+  const sub = args[0];
+  const usage =
+    'usage: aflt task add|list|show|update|claim|done …\n' +
+    '       aflt task --help';
+  if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
+    fail(usage, { json: asJson });
+  }
+  enforceFleetSpaceForRead(process.cwd(), { json: asJson });
+  const actor = taskActor(flags, asJson);
+
+  try {
+    if (sub === 'add') {
+      const title = args.slice(1).join(' ').trim();
+      if (!title) fail('usage: aflt task add <title> [--body TEXT] [--scope S] [--json]', { json: asJson });
+      if (flags.body === true) fail('--body requires text', { json: asJson });
+      if (flags.scope === true) fail('--scope requires a name', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      let owner = null;
+      if (flags.owner != null && flags.owner !== true) {
+        const own = taskActor({ as: flags.owner }, asJson);
+        owner = own ? own.id : null;
+      }
+      const scope =
+        flags.scope != null && flags.scope !== true
+          ? tasks.normalizeScope(flags.scope)
+          : tasks.scopeFromProject(actor && actor.project);
+      const result = tasks.addTask(
+        {
+          title,
+          body: flags.body != null && flags.body !== true ? String(flags.body) : '',
+          scope,
+          owner,
+          createdBy: actor ? actor.id : null,
+          links: taskLinksFromFlags(flags, asJson),
+        },
+        { dryRun }
+      );
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  scope=${t.scope}  ${t.title}\n`
+      );
+      return;
+    }
+
+    if (sub === 'list') {
+      if (flags.scope === true) fail('--scope requires a name', { json: asJson });
+      if (flags.status === true) fail('--status requires a task status', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      let owner = null;
+      if (flags.owner != null && flags.owner !== true) {
+        const own = taskActor({ as: flags.owner }, asJson);
+        owner = own ? own.id : null;
+      }
+      const list = tasks.listTasks({
+        scope: flags.scope != null && flags.scope !== true ? flags.scope : null,
+        status: flags.status != null && flags.status !== true ? flags.status : null,
+        owner,
+      });
+      if (asJson) {
+        emitJson({ ok: true, tasks: list });
+        return;
+      }
+      if (!list.length) {
+        process.stdout.write('(no tasks)\n');
+        return;
+      }
+      for (const t of list) {
+        process.stdout.write(
+          `${pad(t.id, 12)} ${pad(t.status, 12)} ${pad(t.scope, 16)} ${pad(t.owner || '-', 14)} ${t.title}\n`
+        );
+      }
+      return;
+    }
+
+    if (sub === 'show') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task show <id> [--json]', { json: asJson });
+      const task = tasks.findTask(id);
+      if (asJson) {
+        emitJson({ ok: true, task });
+        return;
+      }
+      const lines = [
+        `id: ${task.id}`,
+        `title: ${task.title}`,
+        `status: ${task.status}`,
+        `scope: ${task.scope}`,
+        `owner: ${task.owner || '-'}`,
+        `createdBy: ${task.createdBy || '-'}`,
+        `createdAt: ${task.createdAt || '-'}`,
+        `updatedAt: ${task.updatedAt || '-'}`,
+        `body: ${task.body || '-'}`,
+        `links: ${(task.links || []).join(', ') || '-'}`,
+        'history:',
+      ];
+      for (const h of task.history || []) {
+        lines.push(
+          `  - ${h.ts || '-'} ${h.event}` +
+            (h.by ? ` by=${h.by}` : '') +
+            (h.status ? ` status=${h.status}` : '') +
+            (h.owner ? ` owner=${h.owner}` : '') +
+            (h.messageId ? ` msg=${h.messageId}` : '') +
+            (h.text ? ` ${h.text}` : '')
+        );
+      }
+      process.stdout.write(lines.join('\n') + '\n');
+      return;
+    }
+
+    if (sub === 'update') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task update <id> [--title T] [--body TEXT] [--status S] [--json]', { json: asJson });
+      if (flags.title === true) fail('--title requires text', { json: asJson });
+      if (flags.body === true) fail('--body requires text', { json: asJson });
+      if (flags.status === true) fail('--status requires a task status', { json: asJson });
+      if (flags.owner === true) fail('--owner requires a session id or title', { json: asJson });
+      const patch = { by: actor ? actor.id : null, dryRun };
+      if (flags.title != null && flags.title !== true) patch.title = String(flags.title);
+      if (flags.body != null && flags.body !== true) patch.body = String(flags.body);
+      if (flags.status != null && flags.status !== true) patch.status = String(flags.status);
+      if (flags.owner != null && flags.owner !== true) {
+        if (String(flags.owner).trim() === '-' || String(flags.owner).trim() === 'none') patch.owner = null;
+        else {
+          const own = taskActor({ as: flags.owner }, asJson);
+          patch.owner = own ? own.id : null;
+        }
+      }
+      const linkValues = taskLinksFromFlags(flags, asJson);
+      if (linkValues.length) patch.links = linkValues;
+      const result = tasks.updateTask(id, patch, { dryRun });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  ${t.title}\n`
+      );
+      return;
+    }
+
+    if (sub === 'claim') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task claim <id> [--as <session>] [--force] [--json]', { json: asJson });
+      if (!actor) {
+        fail('claim needs an acting session (--as or AGENTFLEET_SESSION)', { json: asJson });
+      }
+      const result = tasks.claimTask(id, actor.id, { dryRun, force: Boolean(flags.force) });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}  owner=${t.owner || '-'}${result.unchanged ? ' (unchanged)' : ''}\n`
+      );
+      return;
+    }
+
+    if (sub === 'done') {
+      const id = args[1];
+      if (!id) fail('usage: aflt task done <id> [--as <session>] [--json]', { json: asJson });
+      if (!actor) {
+        fail('done needs an acting session (--as or AGENTFLEET_SESSION)', { json: asJson });
+      }
+      const result = tasks.doneTask(id, actor.id, { dryRun });
+      const t = result.task;
+      emitTaskResult(
+        result,
+        asJson,
+        `${dryRun ? '[dry-run] ' : ''}${t.id}  ${t.status}${result.unchanged ? ' (unchanged)' : ''}\n`
+      );
+      return;
+    }
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+
+  fail(`unknown task subcommand: ${sub}\n${usage}`, { json: asJson });
+}
+
 async function cmdMsg(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
@@ -7236,7 +7497,7 @@ async function cmdMsg(argv) {
   const text = textParts.join(' ');
   if (!replyTo && !to) {
     fail(
-      'usage: aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
+      'usage: aflt msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] [--delivery held|wake] [--wake|--held] [--json] [--dry-run]\n' +
         '       aflt msg --reply <msgId> <text...>  (defaults to=reply sender)\n' +
         '       <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>',
       { json: asJson }
@@ -7253,12 +7514,16 @@ async function cmdMsg(argv) {
     fail(err.message, { json: asJson });
   }
 
+  if (flags.task === true) fail('--task requires a task id', { json: asJson });
+  const taskId = flags.task != null && flags.task !== true ? String(flags.task) : null;
+
   try {
     const result = messages.postMessage({
       fromSession,
       to,
       text,
       type: flags.type,
+      taskId,
       delivery,
       replyTo,
       sessions: registry.list({ includeDone: true, includeArchived: true }),
@@ -7269,6 +7534,7 @@ async function cmdMsg(argv) {
         ok: true,
         dryRun: Boolean(result.dryRun),
         message: result.message,
+        task: result.task || null,
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
         skippedContainers: (result.skippedContainers || []).map((s) => ({
           id: s.id,

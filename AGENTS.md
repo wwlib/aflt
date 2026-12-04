@@ -12,6 +12,10 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
+## What's new (2026-12-04)
+
+- **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP `task_add` / `task_list` / `task_show` / `task_update` / `task_claim` / `task_done`) fold an append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` log. Message types add `handoff`, `status`, `review_request`, and `done`. `aflt msg --type handoff --task <id> --to <agent>` moves ownership. Messages with no type stay notes. Tests: `test/tasks.test.js`.
+
 ## What's new (2026-12-03)
 
 - **Wake dispatcher** — `aflt msg dispatch` (one-shot; `--watch` to poll) resumes each session that has unread `delivery: "wake"` messages, headless, with a digest of those wakes plus unread held messages. Held does not start a resume. Skips a live headless `runPid` and `kind: "loop"` containers, coalesces wakes per session, and records `kind: "dispatch"` so a delivered wake is not resumed again. Debounce, backoff, per-pass / hourly / attempt caps. `--dry-run` prints the plan. Stored `allowAll` applies to the launch; `--no-allow-all` suppresses it for that launch only. A wake does not grant permissions. Notify: `message.wake` / `message.blocked` (opt-in). Addressing a loop container is rejected. Tests: `test/dispatch.test.js`, `test/messages.test.js`.

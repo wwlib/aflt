@@ -35,10 +35,20 @@ aflt --space tutorial msg channel join <name> [--session S] [--json] [--dry-run]
 aflt --space tutorial msg channel leave <name> [--session S]
 aflt --space tutorial msg channel ls [<name>] [--json]
 
-# Send (types: question | answer | note | blocked; default note)
+# Send (types: question | answer | note | blocked | handoff | status |
+# review_request | done; default note). No --type is a note.
 # delivery: held (default) | wake. --wake and --held are shorthands.
-aflt --space tutorial msg <to> <text...> [--type T] [--reply <msgId>] [--from S] \
+aflt --space tutorial msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] \
   [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
+
+# Shared task list (append-only tasks/<scope>.jsonl; state is folded)
+aflt --space tutorial task add "Write the parser" --body "Cover empty input" --as <session> --json
+aflt --space tutorial task list [--scope S] [--status open|claimed|in_progress|blocked|review|done|canceled] --json
+aflt --space tutorial task show <id> --json
+aflt --space tutorial task update <id> --status in_progress --as <session>
+aflt --space tutorial task claim <id> --as <session> [--force]
+aflt --space tutorial task done <id> --as <session>
+aflt --space tutorial msg <agent> "yours" --type handoff --task <id> --from <session>
 
 # Resume sessions that have unread wakes. One-shot unless --watch.
 aflt --space tutorial msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] \
@@ -57,7 +67,21 @@ Direct sends from a master to a **non-team** session (exact id/title, not
 master team log under `messages/<masterId>.jsonl`.
 
 `aflt msg --dry-run` validates the target and body only; it does not create
-`messages/` directories or lock files. Channel join/leave `--dry-run` does not write membership.
+`messages/` directories or lock files. Channel join/leave `--dry-run` does not write membership. A dry-run that names `--task` also leaves `tasks/` untouched.
+
+## Tasks and handoffs
+
+Tasks are a shared list for the sessions in a space. The log is append-only JSONL at `$AGENTFLEET_HOME/tasks/<scope>.jsonl`. `aflt task list` and `task show` fold that log into the current task: id, title, body, status (`open`, `claimed`, `in_progress`, `blocked`, `review`, `done`, `canceled`), owner, createdBy, links, and history. Scope defaults to the acting session's project, otherwise `fleet`. `claim` and `done` need `--as <session>` or `AGENTFLEET_SESSION`.
+
+Message types are `question`, `answer`, `note` (the default when `--type` is omitted), `blocked`, `handoff`, `status`, `review_request`, and `done`. A message with no type stays a note and does not change a task.
+
+```bash
+aflt --space tutorial msg <agent> "yours" --type handoff --task <id> --from <session>
+```
+
+That handoff is a normal message plus a task event: owner becomes `<agent>` and status becomes `claimed`. `blocked` sets `blocked`, `review_request` sets `review`, and `done` sets `done`. `--type status --task <id>` appends history and leaves the status as it is. Handoff needs one session (`--to` an id, a unique title, or `master`), not a channel or `all-siblings`.
+
+MCP exposes the same operations as `task_add`, `task_list`, `task_show`, `task_update`, `task_claim`, and `task_done` when messaging is enabled. `post_message` accepts `task_id`.
 
 ## Delivery: held vs wake
 
