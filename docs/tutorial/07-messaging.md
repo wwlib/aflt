@@ -5,7 +5,7 @@
 - Enable messaging only when both sides opt in
 - Use the real `msg` / `inbox` / `thread` / `mcp` commands from USAGE
 - Treat messages as durable context — never as permissions
-- Record whether a message is held (FYI) or a wake request, without resuming anyone yet
+- Record whether a message is held (FYI) or a wake, and resume wakes only with `aflt msg dispatch`
 
 ## Opt-in
 
@@ -40,6 +40,10 @@ aflt --space tutorial msg channel ls [<name>] [--json]
 aflt --space tutorial msg <to> <text...> [--type T] [--reply <msgId>] [--from S] \
   [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
 
+# Resume sessions that have unread wakes. One-shot unless --watch.
+aflt --space tutorial msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] \
+  [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
+
 # Inbox / thread
 aflt --space tutorial inbox [<session>] [--unread] [--status queued|read|completed] \
   [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
@@ -59,12 +63,12 @@ master team log under `messages/<masterId>.jsonl`.
 
 Every new message stores `delivery`:
 
-- `held` (default) — FYI. The recipient reads it at the next turn. This is the previous behavior.
-- `wake` — a request that the recipient should be resumed. **This milestone only records the intent.** Nothing resumes a cursor-agent chat, injects a prompt, or changes lifecycle.
+- `held` (default) — FYI. The recipient reads it at the next turn. It does not resume anyone.
+- `wake` — a request that `aflt msg dispatch` resume the recipient. **Sending the message does not resume anyone.** Lifecycle, role, parent, and project stay unchanged.
 
 Records written before this field existed still read. Missing `delivery` is `held`.
 
-Find unread wake messages (what a future dispatcher will poll):
+Find unread wake messages:
 
 ```bash
 aflt --space tutorial inbox --unread --delivery wake --json
@@ -72,7 +76,47 @@ aflt --space tutorial inbox --unread --delivery wake --json
 aflt --space tutorial inbox <session> --unread --delivery wake --json
 ```
 
-MCP `read_inbox` accepts `delivery: "wake"` plus `unread_only: true`. Each row includes `delivery`. `messages.listPendingWakes(sessions)` returns `{ sessionId, sessionTitle, message }` for queued wakes and does not resume anyone.
+MCP `read_inbox` accepts `delivery: "wake"` plus `unread_only: true`. Each row includes `delivery`. `messages.listPendingWakes(sessions)` returns `{ sessionId, sessionTitle, message }` for queued wakes and does not resume anyone — `aflt msg dispatch` does.
+
+## Dispatcher
+
+```bash
+aflt --space tutorial msg dispatch --dry-run
+aflt --space tutorial msg dispatch --json
+aflt --space tutorial msg dispatch --watch --interval 15
+```
+
+One-shot scans once and exits. `--watch` scans until SIGINT/SIGTERM, `--passes N`, or the resume cap. For each session that has at least one unread wake it starts **one** headless resume using that session's engine, `chatId`, and `cwd`, and hands the agent a short digest: the unread wakes, plus any unread held messages that were waiting. Held messages alone do not start a resume.
+
+The agent is told to read the digest and mark its inbox (`aflt inbox --unread --mark-read --as <id>`). Dispatch does not mark the messages read. After a successful launch it appends a `kind: "dispatch"` receipt with `status: "delivered"` on that message's log, so the same wake is not resumed again even if it stays unread.
+
+It will not resume:
+
+- a session whose headless `runPid` is still alive (same guard as `aflt resume`)
+- a loop container (`kind: "loop"` or a `loop-root` tag) — nothing there has a chat
+- a session with no `chatId` or no `cwd`
+- a session already resumed moments ago (debounce, default 90s) or still inside the hourly cap (default 6)
+
+A failed launch is recorded `failed` and retried with exponential backoff (default 60s, doubling, cap 15 minutes) up to 3 attempts, then `abandoned`. One pass resumes at most 5 sessions (`--max`, or `AFLT_DISPATCH_MAX`). `--watch` stops after 30 resumes (`AFLT_DISPATCH_MAX_TOTAL`) so a forgotten daemon cannot run forever. Launch timeout defaults to 180s (`--timeout`, exit 124 counts as a failure).
+
+`--dry-run` prints the session, permission mode, and argv. It does not spawn an engine or write a receipt.
+
+### Permissions
+
+A wake is not approval to edit, commit, or turn tools on. Dispatch uses the session's stored `allowAll` the same way any other launch does: Cursor `--force`, Copilot `--allow-all`, OpenCode unchanged (no stable grant flag). A session that was not pre-approved is resumed without those flags, and may stop at a tool prompt until it times out. `--no-allow-all` on `msg dispatch` omits the grant for that launch only and does not clear `session.allowAll`. There is no flag that turns `allowAll` on from the dispatcher.
+
+### Notify
+
+When a webhook is configured, a delivered resume emits `message.wake` and an abandoned wake or a loop-container wake emits `message.blocked`. Nothing is sent when notify is off. Dispatch does not wait on the webhook except that a one-shot process flushes pending posts before exit, same as other commands.
+
+### Loop containers
+
+```bash
+aflt --space tutorial msg <loop-session> "hello" --from <session>
+# exit 1: "<title>" is a loop container, not a chat
+```
+
+Direct address, a title match, and `msg master` when the master is the loop root all fail the same way. `msg channel join` refuses a loop container. If one is already a channel member, the send still reaches the other members and prints `skipped (loop container): …`.
 
 `--mark-read` / `--mark-complete` apply to the rows you just filtered, so `--delivery wake --mark-read` marks only those wakes.
 
@@ -120,7 +164,7 @@ aflt --space tutorial inbox --as <session> --mark-read --json
 
 The actor has to be that inbox's session. Marking someone else's inbox is refused. Inside an af-launched session the env identity is the actor, same as before, and you can only mark your own inbox.
 
-Messages do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery: wake` does not resume an agent.
+Messages do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery: wake` does not resume an agent until something runs `aflt msg dispatch`.
 
 ## MCP
 

@@ -660,7 +660,7 @@ aflt doctor --json          # agent_docs check (boundaries / pending / acks)
 
 ## Messaging
 
-**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Channels (`channel:<name>` or `#<name>`) need an explicit `aflt msg channel join`. Cross-session DMs are durable inbox context — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn) or `wake` (recorded only; nothing resumes a chat yet). Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`; pass `meta.delivery` to record wake).
+**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Channels (`channel:<name>` or `#<name>`) need an explicit `aflt msg channel join`. Cross-session DMs are durable inbox context — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn; does not resume anyone) or `wake` (a request for `aflt msg dispatch` to resume that session). Sending a message does not resume anyone. A loop container cannot be addressed. Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`; pass `meta.delivery` to record wake).
 
 ```bash
 aflt msg enable auth-master --role lead
@@ -671,12 +671,13 @@ aflt msg all-siblings "FYI" --from auth-w1
 aflt msg '#design' "gate is red" --delivery wake --from auth-w1
 aflt msg doc-bot "turn summary…" --from auth-w1   # cross-session DM (exact title)
 aflt msg --reply <msgId> "ack" --from auth-master
+aflt msg dispatch [--watch] [--dry-run] [--json]   # resume unread wakes; held does not trigger
 aflt inbox [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
 aflt thread <msgId|master> [--json]
 ```
 
 - **Types:** `question` \| `answer` \| `note` (default) \| `blocked`
-- **Delivery:** `held` (default) \| `wake` (`--delivery` or `--wake` / `--held`). Unread wakes: `aflt inbox --unread --delivery wake`. Old log lines without `delivery` read as `held`.
+- **Delivery:** `held` (default) \| `wake` (`--delivery` or `--wake` / `--held`). Unread wakes: `aflt inbox --unread --delivery wake`. `aflt msg dispatch` resumes them (reloads sessions each watch pass; one headless launch per session, digest includes queued held messages in an untrusted-text block, skips a live `runPid` and loop containers, writes a `dispatch` receipt so the same wake is not repeated). One-shot exits `1` on launch failure; `--dry-run` prints the plan (`--dry-run --watch` is one pass unless `--passes`). Stored `allowAll` applies; `--no-allow-all` suppresses it for that launch. **Trust:** any messaging-enabled session can send a wake; dispatch then headless-resumes the recipient with stored `allowAll` unless `--no-allow-all` — message text is context only. **Interactive:** recipients open in Herdr/IDE have no `runPid`, so dispatch can start a second engine on the same chat; disable messaging or do not run dispatch for sessions you drive by hand. Old log lines without `delivery` read as `held`.
 - **Roles:** `aflt msg role <session> <name>` sets `agentRole` (shown by `aflt msg team` and MCP `list_team`). Orchestration `role` stays `master` / `worker` / `docs`.
 - **Channels:** `aflt msg channel join|leave <name> [--session S]`; log `messages/ch__<name>.jsonl`. Sender must be a member. Same rate limit and lock as other logs.
 - **Marking:** plain-shell `--mark-read` / `--mark-complete` errors unless `--as <session>` or `AGENTFLEET_SESSION` names the actor, and only that inbox is marked.
