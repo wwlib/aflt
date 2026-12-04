@@ -127,7 +127,17 @@ describe('af mcp', () => {
 
       const listed = await rpc(proc, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
       const names = (listed.result.tools || []).map((t) => t.name).sort();
-      assert.deepEqual(names, ['list_team', 'post_message', 'read_inbox']);
+      assert.deepEqual(names, [
+        'list_team',
+        'post_message',
+        'read_inbox',
+        'task_add',
+        'task_claim',
+        'task_done',
+        'task_list',
+        'task_show',
+        'task_update',
+      ]);
 
       const posted = await rpc(proc, {
         jsonrpc: '2.0',

@@ -70,6 +70,7 @@ exit 99
       ['master'],
       ['docs'],
       ['msg'],
+      ['msg', 'dispatch'],
       ['inbox'],
       ['thread'],
       ['mcp'],

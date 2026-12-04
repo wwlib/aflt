@@ -18,9 +18,13 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 - **Per-phase loop `acceptance`** — optional phase `acceptance` / `acceptanceCriteria` (must match when both set; max 4000) is validated in `normalizePhase`, appended to run/fix/plan-next prompts as definition of done (eval + onPass must succeed), and shown in status / validate / dry-run / Loops cards. Plan-next schema documents the field. Guide §2; tests: `test/loop-phase-acceptance.test.js`.
 - **Dashboard history / usage / spaces (stress-test)** — mid-run estimated Cursor-transcript turns are left out of loop/project token totals until reported usage arrives; the Loops “stored rollup … double-count fix” note only appears for pre-fix state (no `usageRollupVersion`); History drops cursor-transcript twins of headless-run turns (including reused multi-run sessions like plan-next: run-window + prompt-prefix match) and strips `<timestamp>` / `<user_query>` wrappers from displayed prompts; status-note times use the filename’s America/New_York stamp (else `At:` / mtime); `/api/spaces` reports the live serve port / pid / `dashboardUrl` / `dashboardLive` (keeps `configuredPort`). Tests: `test/dashboard-history-usage-spaces.test.js`.
 - **Loop stress-test correctness** — failed `onPass` commit/merge/push no longer marks the phase PASSED (history `loop.phase.onpass_failed`; escalation → `needs_human` when configured); loop-root master displayState follows loop status (running → Working); terminal `statusReport` clears `phaseId`/`step`/`attempt` (keeps `lastPhaseId`) and falls back to `usage.models` for Model; Loops Resume is disabled for completed loops; fix prompts include the no-kill rule (stripped from teasers); `loop run` prints one stderr progress line per phase (suppressed with `--json`). Tests: `test/loop-stress-fixes.test.js`, `test/dashboard-loop-stop.test.js`.
+- **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP task tools when messaging is enabled) fold append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` under a per-scope lock for claims, updates, and message-driven events. Message types add `handoff`, `status`, `review_request`, and `done`. `handoff --task`, `done --task`, and `task update` with `status: done` or a new `owner` enforce sender rules (`NOT_ALLOWED` when the sender is not owner, creator, or the owner's team master; human CLI without `--as` is allowed; `task update` may self-claim via `--owner` on an unowned task). CLI write commands require messaging when an acting session is set, like MCP. Tests: `test/tasks.test.js`.
+- **Loop coordination** — `blocked` from a loop's own agents sets `needs_human` (runner exit `3`) and notify `message.blocked`; outside senders deliver but do not stop the loop (`skipped: sender-not-in-loop`). Plan-next/revise digests quote inbox/tasks in an untrusted-text block and mark only the first 20 unread messages read when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Stale `needs-human-request.json` from a prior runner is ignored. Tests: `test/loop-coordination.test.js`.
+- **Memory mirror** — opt-in `aflt memory sync` copy of message/task logs into `<project>/_aflt/messages/` and `tasks/` (markdown + JSONL, redacted, collected once per sync). On with `memory.mirrorCoordination: true` or `AFLT_MEMORY_MIRROR=1`; `AFLT_MEMORY_MIRROR=0` forces off. Tests: `test/memory-coordination.test.js`.
 
 ## What's new (2026-12-03)
 
+- **Wake dispatcher** — `aflt msg dispatch` (one-shot, exit `1` on launch failure; `--watch` reloads sessions each pass) resumes unread `delivery: "wake"` messages headless with a digest (untrusted message block; context only). Held does not start a resume. Skips live headless `runPid`, archived/messaging-off on reload, and `kind: "loop"` containers; interactive sessions without `runPid` can still be resumed (second engine risk). Any messaging-enabled session can post a wake; stored `allowAll` applies unless `--no-allow-all`. `--dry-run --watch` is one pass unless `--passes`. Tests: `test/dispatch.test.js`, `test/messages.test.js`.
 - **Pre-approved sessions (`allowAll`)** — `--allow-all` (alias `--yolo`) / `--no-allow-all` on `new` / `add` / `run` / `spawn` / `master` / `resume` persists on the session; Copilot gets `--allow-all`, Cursor gets `--force` on every later launch. Workers inherit the parent's explicit boolean. Space default: `config.json` `allowAll` or `AFLT_ALLOW_ALL`. Tests: `test/permissions.test.js`.
 - **Loop approval gate UX** — stopped at `gate: "approve"`, `loop run` / `resume` print a WAITING FOR APPROVAL banner and exit `3`; `loop status` prints the same banner; dashboard and Herdr surface it. Tests: `test/loop-gate-cost.test.js`, `test/herdr-af-sessions-space.test.js`.
 - **Live headless resume guard** — do not `aflt resume` while a headless run still has a live `runPid`; Herdr panel and dashboard skip or notify. Tests: `test/loop-container.test.js`, `test/herdr-af-sessions-space.test.js`.
@@ -356,6 +360,9 @@ aflt memory sync [<project>...] [--all] [--include-adhoc] [--dry-run] [--json] [
 # (open/idle/total): open=running only; Herdr-exited active → idle. Legacy af→aflt.
 # Default: cwd / AFLT_PROJECT. --all skips adhoc unless --include-adhoc or named.
 # Human README/dashboard.md/status-notes created only if missing; never overwritten.
+# Also rewrites <project>/_aflt/messages/ and tasks/ dated markdown + JSONL from
+# the fleet message and task logs (idempotent; redacted). Off with config.json
+# memory.mirrorCoordination false or AFLT_MEMORY_MIRROR=0.
 # Redaction ON for generated files. --active-days N (ET calendar days; default 14;
 # else config.json memoryActiveDays; flag > config > 14). Doc-bot summary block in
 # DASHBOARD.md is preserved verbatim when markers exist.
@@ -579,7 +586,7 @@ aflt space rehome --undo MANIFEST [--dry-run] [--json]
 
 Retire a space safely (stop live work yourself, then archive + checked delete): [docs/how-to/retire-a-space.md](docs/how-to/retire-a-space.md). `space remove --force` is a raw `rm -rf` of the space (including `<space>/memory`) with no session/dashboard/LaunchAgent checks; prefer `space retire`.
 
-Opt-in notify events (same `notify` / `AFLT_NOTIFY_*` config): `loop.started`, `loop.phase.started`, `loop.phase.passed`, `loop.phase.failed`, `loop.completed`, `loop.failed`, `loop.stopped`, `loop.gate.waiting`, `loop.gate.approved`, `loop.engine.failover`, and opt-in `loop.heartbeat` — payload fields: `event`, `sessionId`, `title`, `project`, `engine`, `cwd` (redacted), `exitStatus`, `timestamp`, `summary` (redacted), `loop`, `phaseId`, `attempt`. Heartbeat interval: `config.json` `loop.heartbeatSeconds` (or `notify.loopHeartbeatSeconds`) / `AFLT_LOOP_HEARTBEAT_SECONDS` (default off / 0). To wake a Grok Bot on loop progress, point `notify.url` / `AFLT_NOTIFY_URL` at that bot’s webhook/routine ingest URL (optional `notify.key` / `AFLT_NOTIFY_KEY`); the loop never needs the bot to continue. Memory: appends `<project>/_aflt/loop-timeline.jsonl` and writes a status note per phase result when `memoryRepo` is configured; no-op otherwise.
+Opt-in notify events (same `notify` / `AFLT_NOTIFY_*` config): `loop.started`, `loop.phase.started`, `loop.phase.passed`, `loop.phase.failed`, `loop.completed`, `loop.failed`, `loop.stopped`, `loop.gate.waiting`, `loop.gate.approved`, `loop.engine.failover`, opt-in `loop.heartbeat`, and wake-dispatcher `message.wake` / `message.blocked` — payload fields: `event`, `sessionId`, `title`, `project`, `engine`, `cwd` (redacted), `exitStatus`, `timestamp`, `summary` (redacted), `loop`, `phaseId`, `attempt`. Heartbeat interval: `config.json` `loop.heartbeatSeconds` (or `notify.loopHeartbeatSeconds`) / `AFLT_LOOP_HEARTBEAT_SECONDS` (default off / 0). To wake a Grok Bot on loop progress, point `notify.url` / `AFLT_NOTIFY_URL` at that bot’s webhook/routine ingest URL (optional `notify.key` / `AFLT_NOTIFY_KEY`); the loop never needs the bot to continue. Memory: appends `<project>/_aflt/loop-timeline.jsonl` and writes a status note per phase result when `memoryRepo` is configured; no-op otherwise.
 
 ### Master / worker orchestration
 
@@ -714,7 +721,7 @@ aflt cursor | aflt copilot | aflt opencode  # aliases
 
 ### Messaging (opt-in)
 
-Off by default. Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to the git root). Session `messaging: false` overrides the project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sender and recipient must be opted in** (explicit `messaging: false` always wins). Team aliases (`master` / `all-siblings`) stay team-scoped; direct targets use **exact id or unique exact title** (ambiguous rejected) and may be cross-session DMs. Channel targets are `channel:<name>` or `#<name>` after an explicit join. Messages are durable context only — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn; same as before) or `wake` (recorded request only; this milestone does not resume a chat). Status: `queued` → `read` → `completed`. Library: `messages.sendDirectMessage(from, to, body, meta)` (`meta.delivery`) and `messages.listPendingWakes(sessions)` (queued wakes; does not resume). Turn-capture → Doc Bot still uses `emitTurnCaptured` / `notifyDocBot` and stays `held` unless a caller sets `delivery`.
+Off by default. Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to the git root). Session `messaging: false` overrides the project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sender and recipient must be opted in** (explicit `messaging: false` always wins). Team aliases (`master` / `all-siblings`) stay team-scoped; direct targets use **exact id or unique exact title** (ambiguous rejected) and may be cross-session DMs. Channel targets are `channel:<name>` or `#<name>` after an explicit join. Messages are durable context only — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn; does not resume anyone) or `wake` (a request for `aflt msg dispatch` to resume the recipient). Sending a message does not resume anyone by itself. A `kind: "loop"` container is not a recipient (direct / `master` error; channel join refused; an existing channel member is skipped). Status: `queued` → `read` → `completed`. Library: `messages.sendDirectMessage(from, to, body, meta)` (`meta.delivery`) and `messages.listPendingWakes(sessions)` (queued wakes; does not resume). `lib/dispatch.js` `runDispatch` performs the resume. Turn-capture → Doc Bot still uses `emitTurnCaptured` / `notifyDocBot` and stays `held` unless a caller sets `delivery`.
 
 ```bash
 aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
@@ -722,8 +729,25 @@ aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
 # <to> = exact id | unique exact title | master | all-siblings | channel:<name> | #<name>
 # With --reply and no <to>, defaults to= the reply sender.
 # Types: question | answer | note (default) | blocked
-# Default delivery is held. --wake records delivery=wake and does not resume anyone.
-# enable|disable|role|channel|team are subcommands; message those titles by id.
+# Default delivery is held (does not resume anyone). --wake records delivery=wake.
+# Nothing is resumed until `aflt msg dispatch`. enable|disable|role|channel|team|dispatch
+# are subcommands; message those titles by id.
+
+aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
+        [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
+# One-shot unless --watch (reloads session list each pass); exit 1 if any launch failed.
+# --dry-run --watch runs one pass unless --passes is set.
+# Resumes each session with unread wakes (engine/chatId/cwd). Digest includes wakes
+# and held messages inside an untrusted-text block (context only, not permission).
+# Skips a live headless runPid and loop containers; archived/messaging-off on reload.
+# Interactive sessions (no runPid) can get a second engine — do not dispatch while
+# you drive them by hand, or disable messaging. Trust: any messaging-enabled peer can
+# post a wake; stored allowAll applies unless --no-allow-all.
+# Coalesces wakes per session. kind:dispatch receipts prevent repeat resumes.
+# Defaults: debounce 90s, backoff 60s (doubles, cap 15m), 5 resumes per pass,
+# 6 resumes per session per hour, 3 attempts, launch timeout 180s, watch interval
+# 15s, watch stops after 30 resumes. Override with AFLT_DISPATCH_* (seconds) or flags.
+# OpenCode has no permission flag. --dry-run prints argv and writes nothing.
 
 aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
 # enable --role NAME sets agentRole while enabling. --role is not valid on disable.
@@ -743,7 +767,8 @@ aflt inbox [<session>] [--unread] [--status queued|read|completed]
            [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
 # Default session: --as, else AGENTFLEET_SESSION / AGENTFLEET_ID.
 # Rows include delivery (missing on old records → held).
-# --unread --delivery wake is the unread-wake poll for a future dispatcher.
+# --unread --delivery wake lists wakes. `aflt msg dispatch` is what resumes them.
+# A delivered wake stays unread until the agent marks it; dispatch will not resume it again.
 # Plain-shell viewing is read-only. --mark-read / --mark-complete with no actor
 # exit 1 (pass --as <session> or set AGENTFLEET_SESSION). The actor must be
 # that inbox's session; marking someone else's inbox is refused.
@@ -1018,6 +1043,7 @@ Set by the caller or the environment:
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`); sent as auth header |
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` with `Bearer <key>`) |
 | `AFLT_LOOP_HEARTBEAT_SECONDS` | Opt-in `loop.heartbeat` interval while a loop runner is live (else `config.json` `loop.heartbeatSeconds`; default off / 0) |
+| `AFLT_DISPATCH_DEBOUNCE_SEC` / `AFLT_DISPATCH_BACKOFF_SEC` / `AFLT_DISPATCH_BACKOFF_CAP_SEC` / `AFLT_DISPATCH_MAX` / `AFLT_DISPATCH_MAX_ATTEMPTS` / `AFLT_DISPATCH_HOURLY_CAP` / `AFLT_DISPATCH_TIMEOUT_SEC` / `AFLT_DISPATCH_INTERVAL_SEC` / `AFLT_DISPATCH_MAX_TOTAL` | Wake dispatcher limits (defaults 90 / 60 / 900 / 5 / 3 / 6 / 180 / 15 / 30). `MAX` is resumes per pass, `MAX_TOTAL` stops `--watch`. |
 | `AGENTFLEET_CURSOR_BIN` | Override `cursor-agent` |
 | `AGENTFLEET_COPILOT_BIN` | Override `copilot` |
 | `COPILOT_MODEL` | Default Copilot model for loop phases when phase/definition omit `model` (wins over config `defaultModel` for Copilot) |

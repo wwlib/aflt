@@ -142,6 +142,9 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 - **OpenCode engine** — `--engine opencode` for `aflt new` / `run` / `resume` / `spawn` / `memory doc` (and related); headless `opencode run`; resume via `--session`; turn capture from `~/.local/share/opencode/opencode.db` (read-only; `node:sqlite` when available); soft check in `aflt doctor`.
 - **Direct messaging** — opt-in `aflt msg` / `aflt inbox` / `aflt thread` + MCP `read_inbox` / `post_message` (`aflt msg enable`, `--messaging`, or `.agentfleet.json` `{"messaging": true}`).
+- **Shared tasks and handoffs** — `aflt task` + task message types (`handoff`, `status`, `review_request`, `done`) on an append-only task log; sender rules and atomic claims under a scope lock.
+- **Loop coordination (opt-in)** — unread inbox + open tasks in plan-next/revise prompts; `blocked` from loop agents can set `needs_human`.
+- **Memory coordination mirror (opt-in)** — dated message/task copies under `<project>/_aflt/` during `aflt memory sync` when enabled.
 - **Project↔repo metadata** — portable mappings in `<memoryRepo>/<project>/.agentfleet.json`; inspect with `aflt projects [--json]`.
 - **Interactive turn capture** — redacted turns in `runs/<id>/turns.jsonl`; backfill with `aflt turns backfill [--apply]` (Copilot, Cursor, OpenCode).
 - **`aflt purge` / `aflt orphans`** — full delete (dry-run unless `--apply`) and orphan/stale scan (`orphans --purge --ids … [--apply]`).
@@ -667,7 +670,7 @@ aflt doctor --json          # agent_docs check (boundaries / pending / acks)
 
 ## Messaging
 
-**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Channels (`channel:<name>` or `#<name>`) need an explicit `aflt msg channel join`. Cross-session DMs are durable inbox context — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn) or `wake` (recorded only; nothing resumes a chat yet). Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`; pass `meta.delivery` to record wake).
+**Off by default.** Enable with `aflt msg enable <session>`, `--messaging` on `new`/`run`/`master`/`spawn`, or project `.agentfleet.json` `{"messaging": true}` (ancestor walk to git root). Session `messaging: false` overrides project. Messaging-enabled masters pass `messaging: true` to workers unless `--no-messaging`. **Both sides must opt in.** Direct targets are **exact id or unique exact title** only; `master` / `all-siblings` stay team-scoped. Channels (`channel:<name>` or `#<name>`) need an explicit `aflt msg channel join`. Cross-session DMs are durable inbox context — they do not inject prompts, change lifecycle/role/parent/project, or grant permissions. `delivery` is `held` (default; read at the next turn; does not resume anyone) or `wake` (a request for `aflt msg dispatch` to resume that session). Sending a message does not resume anyone. A loop container cannot be addressed. Status: `queued` → `read` → `completed`. Library: `require('…/lib/messages').sendDirectMessage(from, to, body, meta)` (used by turn-capture → Doc Bot and `notifyDocBot`; pass `meta.delivery` to record wake).
 
 ```bash
 aflt msg enable auth-master --role lead
@@ -678,12 +681,16 @@ aflt msg all-siblings "FYI" --from auth-w1
 aflt msg '#design' "gate is red" --delivery wake --from auth-w1
 aflt msg doc-bot "turn summary…" --from auth-w1   # cross-session DM (exact title)
 aflt msg --reply <msgId> "ack" --from auth-master
+aflt msg dispatch [--watch] [--dry-run] [--json]   # resume unread wakes; held does not trigger
 aflt inbox [--unread] [--status queued|read|completed] [--delivery held|wake] [--mark-read|--mark-complete] [--as <session>] [--json]
 aflt thread <msgId|master> [--json]
 ```
 
-- **Types:** `question` \| `answer` \| `note` (default) \| `blocked`
-- **Delivery:** `held` (default) \| `wake` (`--delivery` or `--wake` / `--held`). Unread wakes: `aflt inbox --unread --delivery wake`. Old log lines without `delivery` read as `held`.
+- **Types:** `question` \| `answer` \| `note` (default) \| `blocked` \| `handoff` \| `status` \| `review_request` \| `done` — a plain note does not change a task
+- **Shared tasks (`aflt task`)** — append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` folded into list/show. `add` / `update` / `claim` / `done` need messaging when `--as` or `AGENTFLEET_SESSION` is set (humans may `task done` without an actor). MCP `task_*` tools match when messaging is enabled; `owner` is a registered session id. `handoff --task` only from the owner, creator of an unowned task, or the owner's team master; `done --task` / `task done` / `task update` with `status: done` for owner, creator, or team master (or human CLI without an actor); `task update` changing `owner` follows the handoff rules (self-claim on an unowned task is allowed). Claims are serialized under the scope lock.
+- **Loop coordination (opt-in)** — `"coordination": true` on a loop (or `loop.coordination` / `AFLT_LOOP_COORDINATION=1`) adds unread messages + open tasks to plan-next/revise prompts in an **untrusted-text** block and marks only the first 20 unread messages read. A `blocked` message stops the loop (`needs_human`, exit `3`) only when the sender is that loop's own agent; outside `blocked` messages still deliver but do not change loop state.
+- **Memory mirror (opt-in)** — `aflt memory sync` can rewrite dated message/task files under `<project>/_aflt/` when `memory.mirrorCoordination: true` or `AFLT_MEMORY_MIRROR=1` (default off; redacted)
+- **Delivery:** `held` (default) \| `wake` (`--delivery` or `--wake` / `--held`). Unread wakes: `aflt inbox --unread --delivery wake`. `aflt msg dispatch` resumes them (reloads sessions each watch pass; one headless launch per session, digest includes queued held messages in an untrusted-text block, skips a live `runPid` and loop containers, writes a `dispatch` receipt so the same wake is not repeated). One-shot exits `1` on launch failure; `--dry-run` prints the plan (`--dry-run --watch` is one pass unless `--passes`). Stored `allowAll` applies; `--no-allow-all` suppresses it for that launch. **Trust:** any messaging-enabled session can send a wake; dispatch then headless-resumes the recipient with stored `allowAll` unless `--no-allow-all` — message text is context only. **Interactive:** recipients open in Herdr/IDE have no `runPid`, so dispatch can start a second engine on the same chat; disable messaging or do not run dispatch for sessions you drive by hand. Old log lines without `delivery` read as `held`.
 - **Roles:** `aflt msg role <session> <name>` sets `agentRole` (shown by `aflt msg team` and MCP `list_team`). Orchestration `role` stays `master` / `worker` / `docs`.
 - **Channels:** `aflt msg channel join|leave <name> [--session S]`; log `messages/ch__<name>.jsonl`. Sender must be a member. Same rate limit and lock as other logs.
 - **Marking:** plain-shell `--mark-read` / `--mark-complete` errors unless `--as <session>` or `AGENTFLEET_SESSION` names the actor, and only that inbox is marked.
