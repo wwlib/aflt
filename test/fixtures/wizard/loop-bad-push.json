@@ -1,0 +1,6 @@
+{
+  "plannedPhaseGate": "approve",
+  "allow": { "push": true },
+  "protected": { "paths": [".agentfleet/**"] },
+  "phases": [{ "id": "m0", "eval": { "command": "npm test" } }]
+}

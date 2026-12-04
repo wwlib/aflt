@@ -1,0 +1,87 @@
+# Wizard recipes
+
+Multi-step project wizards for `aflt --interactive` (Wizard view: `4` or `w`) and the headless preview CLI.
+
+## Locations
+
+| Source | Path |
+|--------|------|
+| Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
+| User | `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/` |
+
+A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not crash the TUI).
+
+## Recipe shape
+
+```json
+{
+  "name": "hello-example",
+  "title": "Hello example",
+  "description": "What this wizard does",
+  "variables": [
+    { "name": "dir", "label": "Output dir", "type": "path", "default": "~/tmp/hello" },
+    { "name": "engine", "label": "Engine", "type": "engine", "default": "cursor" },
+    { "name": "model", "label": "Loop model", "type": "model", "default": "composer-2.5" },
+    { "name": "yes", "label": "Confirm", "type": "bool", "default": true }
+  ],
+  "derived": [
+    { "name": "outFile", "template": "{dir}/SPEC.md" }
+  ],
+  "steps": [
+    {
+      "id": "write",
+      "title": "Write spec",
+      "kind": "command",
+      "cwd": "{dir}",
+      "command": "mkdir -p {dir} && echo '# Hello' > {dir}/SPEC.md"
+    }
+  ]
+}
+```
+
+### Variable types
+
+`path`, `string`, `port`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
+
+`model` variables use per-engine pick lists (from `lib/loop-init` defaults plus fallbacks) with free-text override in the TUI (`/` or `e` on the model field). Changing `engine` keeps a custom model or list selection when it still applies; otherwise the default for that engine is used (typically `claude-opus-5.5` in the built-in recipe).
+
+Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}` is filled from the project/space name).
+
+### Step kinds
+
+| Kind | Purpose |
+|------|---------|
+| `edit-file` | Optional `seedFrom` (copy if missing only), then `$EDITOR` |
+| `command` | Shell command(s); `commits: true` needs `y` before `git commit` |
+| `aflt` | Same as `command` but `aflt …` is rewritten to `node <installed-package>/bin/af.js …` at resolve time (TUI and dry-run preview) |
+| `config-edit` | JSON patch (`patchTypes` for booleans); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
+| `review-gate` | Checklist + `checks` (see below) + optional file paths |
+| `choice` | User picks one of several `options[].command` |
+
+`git push` is refused unless the step sets `allowPush: true` and is confirmed.
+
+## Review-gate check names
+
+| Name | Params | Levels |
+|------|--------|--------|
+| `loopJsonPlannedPhaseGate` | `equals` (default `approve`) | pass/fail |
+| `allowPushFalse` | | pass/fail |
+| `protectedPathsInclude` | `paths[]` (checks `protected.paths`) | pass/fail |
+| `budgetAtLeast` | `maxPhases`, `maxRuns`, `maxHours` | pass/warn |
+| `everyPhaseEvalCommandNonEmpty` | | pass/fail/warn |
+| `phaseCount` | `about` | pass/warn |
+| `specMentions` | `keywords[]` | pass/warn only |
+
+## State file
+
+Resume data: `$AGENTFLEET_HOME/wizard-state/<recipe>-<hash>.json` (atomic write). The wizard offers resume when a matching file exists.
+
+## CLI preview
+
+```bash
+aflt wizard --list
+aflt wizard retro-rpg-example --dry-run --print
+aflt wizard retro-rpg-example --set project=my-game --print --json
+```
+
+`--print` / `--dry-run` never execute steps or create project directories.

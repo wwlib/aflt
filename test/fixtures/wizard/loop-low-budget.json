@@ -1,0 +1,7 @@
+{
+  "plannedPhaseGate": "approve",
+  "allow": { "push": false },
+  "protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"] },
+  "budget": { "maxPhases": 11, "maxRuns": 36, "maxHours": 4 },
+  "phases": [{ "id": "m0", "eval": { "command": "npm test" } }]
+}

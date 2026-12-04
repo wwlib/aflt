@@ -42,10 +42,10 @@ _af() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread mcp help turns archive unarchive loop notify service space eval guide"
+  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread mcp help turns archive unarchive loop notify service space eval guide wizard"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
-    COMPREPLY=( $(compgen -W "${cmds}" -- "${cur}") )
+    COMPREPLY=( $(compgen -W "${cmds} --interactive --space --version -h --help" -- "${cur}") )
     return 0
   fi
 
@@ -317,6 +317,9 @@ _af() {
       ;;
     notify)
       COMPREPLY=( $(compgen -W "test --json" -- "${cur}") )
+      ;;
+    wizard)
+      COMPREPLY=( $(compgen -W "--list --set --dry-run --print --json retro-rpg-example" -- "${cur}") )
       ;;
     eval)
       if [[ ${COMP_CWORD} -eq 2 ]]; then

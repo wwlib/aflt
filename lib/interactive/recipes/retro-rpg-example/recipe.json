@@ -1,0 +1,197 @@
+{
+  "name": "retro-rpg-example",
+  "title": "Tile Quest: NPCs, story, Apple II Ultima-style art",
+  "description": "Example wizard: build a fresh top-down tile RPG (village + dungeon, original story/art). Assumes the classic Ultima-era look stays top-down tiles (not first-person wireframe dungeons); all story and art are original (nothing copied from Ultima); this is a new project—not an edit of dungeon-opus-2—because loop agents are told not to read other folders, so the bundled brief must stand alone. Dev server port defaults to 8812 to avoid clashing with dungeon-opus-2 on 8811.",
+  "variables": [
+    {
+      "name": "projectsDir",
+      "label": "Projects folder",
+      "type": "path",
+      "default": "~/aflt-projects"
+    },
+    {
+      "name": "project",
+      "label": "Project / space name",
+      "type": "string",
+      "default": "retro-rpg",
+      "validation": { "regex": "^[A-Za-z0-9][A-Za-z0-9._-]*$" }
+    },
+    {
+      "name": "brief",
+      "label": "Guidance brief filename",
+      "type": "string",
+      "default": "ultima-dungeon-brief.md"
+    },
+    {
+      "name": "engine",
+      "label": "Default engine",
+      "type": "engine",
+      "default": "copilot"
+    },
+    {
+      "name": "model",
+      "label": "Loop model",
+      "type": "model",
+      "default": "claude-opus-5.5"
+    },
+    {
+      "name": "allowAll",
+      "label": "Pre-approve tools (allowAll)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "port",
+      "label": "Dev server port",
+      "type": "port",
+      "default": 8812
+    }
+  ],
+  "derived": [
+    { "name": "projectDir", "template": "{projectsDir}/{project}" }
+  ],
+  "steps": [
+    {
+      "id": "review-brief",
+      "title": "Review the brief",
+      "kind": "edit-file",
+      "explanation": "Review the brief: edit-file {projectsDir}/{brief} with seedFrom the bundled brief (copy only if absent, never overwrite), then open in $EDITOR. Tweak story, NPCs, eval weights if desired.",
+      "path": "{projectsDir}/{brief}",
+      "seedFrom": "ultima-dungeon-brief.md",
+      "cwd": "{projectsDir}"
+    },
+    {
+      "id": "init-project",
+      "title": "Create project and space",
+      "kind": "aflt",
+      "explanation": "Create the project and its space: aflt init {project} --engine {engine} --guidance {brief} --yes with cwd {projectsDir}; then ls -al in {projectDir}.",
+      "cwd": "{projectsDir}",
+      "commands": [
+        "aflt init {project} --engine {engine} --guidance {brief} --yes",
+        "cd {projectDir} && ls -al"
+      ]
+    },
+    {
+      "id": "pin-engine",
+      "title": "Pin engine/model/allowAll",
+      "kind": "config-edit",
+      "explanation": "Pin engine/model and allow-all for the space: config-edit space config setting defaultEngine, defaultModel, allowAll; then show the file.",
+      "path": "{spaceConfig}",
+      "patch": {
+        "defaultEngine": "{engine}",
+        "defaultModel": "{model}",
+        "allowAll": "{allowAll}"
+      },
+      "patchTypes": { "allowAll": "bool" },
+      "cwd": "{projectDir}"
+    },
+    {
+      "id": "commit-seed",
+      "title": "Commit seed docs",
+      "kind": "command",
+      "commits": true,
+      "explanation": "Commit the seed docs (confirm y): git add -A && git commit -m \"Seed project docs\" in {projectDir}; then git log --oneline.",
+      "cwd": "{projectDir}",
+      "commands": [
+        "git add -A && git commit -m \"Seed project docs\"",
+        "git --no-pager log --oneline"
+      ]
+    },
+    {
+      "id": "loop-init",
+      "title": "Generate loop (loop init)",
+      "kind": "aflt",
+      "explanation": "Generate the loop: aflt loop init --model {model} --dry-run preview (truncated in TUI), then aflt loop init --model {model}, then ls -al .agentfleet.",
+      "cwd": "{projectDir}",
+      "commands": [
+        "aflt loop init --model {model} --dry-run",
+        "aflt loop init --model {model}",
+        "ls -al .agentfleet .agentfleet/prompts"
+      ]
+    },
+    {
+      "id": "review-gate",
+      "title": "Review before running",
+      "kind": "review-gate",
+      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Expect ~8 build phases (m0-m7) plus eval and plan-next; plannedPhaseGate approve; protected paths; allow.push false; budget ~14 phases / 48 runs; real eval commands; SPEC keywords (warnings only). Dev server will use port {port} when you run the game locally.",
+      "cwd": "{projectDir}",
+      "files": ["{projectDir}/.agentfleet/loop.json", "{projectDir}/SPEC.md"],
+      "checklist": [
+        "loop.json has ~8 build phases (m0-m7) plus eval and plan-next; plannedPhaseGate approve",
+        "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/**; allow.push is false",
+        "budget maxPhases/maxRuns raised if still at old 11/36/4 values",
+        "every phase eval.command runs npm test && node scripts/eval/eval.js --json",
+        "SPEC.md covers NPCs, dialog, quest state, palette/atlas tests, eval tiers"
+      ],
+      "checks": [
+        { "name": "loopJsonPlannedPhaseGate", "params": { "equals": "approve" } },
+        { "name": "allowPushFalse" },
+        {
+          "name": "protectedPathsInclude",
+          "params": {
+            "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"]
+          }
+        },
+        {
+          "name": "budgetAtLeast",
+          "params": { "maxPhases": 14, "maxRuns": 48, "maxHours": 4 }
+        },
+        { "name": "everyPhaseEvalCommandNonEmpty" },
+        { "name": "phaseCount", "params": { "about": 8 } },
+        {
+          "name": "specMentions",
+          "params": {
+            "keywords": [
+              "NPC",
+              "dialog",
+              "quest",
+              "palette",
+              "atlas",
+              "story progress",
+              "integrity"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "commit-loop",
+      "title": "Commit the loop",
+      "kind": "command",
+      "commits": true,
+      "explanation": "Commit the loop (confirm y): git status --short && git add -A && git commit -m \"Add aflt loop\".",
+      "cwd": "{projectDir}",
+      "commands": [
+        "git status --short && git add -A && git commit -m \"Add aflt loop\""
+      ]
+    },
+    {
+      "id": "validate-dry-run",
+      "title": "Validate and dry-run loop",
+      "kind": "aflt",
+      "explanation": "Validate and dry-run: aflt loop validate .agentfleet/loop.json then aflt loop run .agentfleet/loop.json --dry-run.",
+      "cwd": "{projectDir}",
+      "commands": [
+        "aflt loop validate .agentfleet/loop.json",
+        "aflt loop run .agentfleet/loop.json --dry-run"
+      ]
+    },
+    {
+      "id": "run-loop",
+      "title": "Run build phases",
+      "kind": "choice",
+      "explanation": "Run the build phases: choose foreground loop run vs dashboard scheduler (loop start). Long-running — output streams; press x to cancel the child only. Dev server port for the game: {port}.",
+      "cwd": "{projectDir}",
+      "options": [
+        {
+          "label": "Foreground: aflt loop run",
+          "command": "aflt loop run .agentfleet/loop.json"
+        },
+        {
+          "label": "Dashboard scheduler: aflt loop start",
+          "command": "aflt loop start .agentfleet/loop.json"
+        }
+      ]
+    }
+  ]
+}

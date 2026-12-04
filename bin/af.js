@@ -692,6 +692,14 @@ Usage:
                             75 critical registry write failed after a run
 
 Global flags:
+  --interactive           Terminal UI for fleet status, sessions, loops, wizard,
+                            and actions (requires a TTY and optional neo-blessed).
+                            --view wizard opens the Wizard tab. Does not use -i
+                            (reserved for resume/import picker).
+  aflt wizard [--list] [<recipe>] [--set name=value ...] [--dry-run] [--print]
+                            [--json]   List or preview multi-step project recipes
+                            (no execution). TTY aflt wizard alone opens --interactive
+                            on the Wizard view.
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
                             AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
@@ -875,6 +883,11 @@ function earlyHelpUsage(argv) {
       return EVAL_USAGE;
     case 'notify':
       return 'usage: aflt notify test [--json]';
+    case 'wizard':
+      return (
+        'usage: aflt wizard --list [--json]\n' +
+        '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--json]'
+      );
     case 'guide':
     case 'guides':
       return 'usage: aflt guide [<name>] [--path | --url] [--json]';
@@ -955,6 +968,12 @@ async function main() {
   }
 
   const argv = stripped.argv;
+  const interactiveArgs = require('../lib/interactive/args');
+  const ia = interactiveArgs.parseInteractiveArgv(argv);
+  if (ia.interactive && ia.argv.length === 0) {
+    await require('../lib/interactive').run({ initialView: ia.view || 'fleet' });
+    return;
+  }
   if (hasHelpFlag(argv)) {
     const usage = earlyHelpUsage(argv);
     if (usage) {
@@ -1064,6 +1083,9 @@ async function main() {
       break;
     case 'making-of':
       await cmdMakingOf(rest);
+      break;
+    case 'wizard':
+      await cmdWizard(rest);
       break;
     case 'guide':
     case 'guides':
@@ -1979,6 +2001,21 @@ function headlessRunningMessage(session) {
     `engine on the same chat. Watch it with aflt tail ${session.id} / aflt wait ${session.id}, ` +
     `or aflt stop ${session.id} first.`
   );
+}
+
+async function cmdWizard(argv) {
+  const { cmdWizard: runWizard } = require('../lib/interactive/wizard/cli');
+  if (!argv.length && process.stdin.isTTY && process.stdout.isTTY) {
+    await require('../lib/interactive').run({ initialView: 'wizard' });
+    return;
+  }
+  const result = runWizard(argv);
+  if (!result.ok) {
+    fail(result.error || 'wizard failed');
+    return;
+  }
+  if (result.json) emitJson(result.json);
+  else if (result.text) process.stdout.write(result.text);
 }
 
 function cmdGuide(argv) {
@@ -4444,537 +4481,32 @@ function printSession(s, verb, { stream } = {}) {
   );
 }
 
-/**
- * Mint / create an engine-native session id for a new aflt registry row.
- * Cursor: create-chat UUID. Copilot: local UUID. OpenCode: ses_* via serve API.
- */
-async function createEngineChatId(engineName, { cwd, title, quiet = false } = {}) {
-  if (engineName === 'copilot') {
-    return copilot.newSessionId();
-  }
-  if (engineName === 'opencode') {
-    if (!quiet) {
-      process.stderr.write(`Creating OpenCode session via ${opencode.resolveOpencodeBin()} serve…\n`);
-    }
-    const id = await opencode.createSession({ cwd, title });
-    if (!quiet) process.stderr.write(`Created OpenCode session ${id}\n`);
-    return id;
-  }
-  if (!quiet) {
-    process.stderr.write(`Creating chat via ${cursor.resolveCursorBin()} create-chat…\n`);
-  }
-  return cursor.createChat();
-}
-
-/**
- * Headless print-mode run for an already-registered session.
- * Shared by `aflt run`, `aflt spawn`, and headless `aflt send` continuations.
- * Spawns the engine detached in its own process group (still awaited; not
- * unref'd) and records runPid/runPgid/runHost so `aflt stop` can kill the group.
- * Streams stdout into the run log as data arrives.
- * @returns {{ code, timedOut, outPath, result, stopped }}
- */
-/**
- * Resolve engine vs user-facing output format for headless runs.
- * Cursor: when the user did not explicitly pass --output-format, request
- * `json` from cursor-agent so result.usage is available, then present the
- * extracted result text as user-facing stdout (unless they asked for json).
- */
-function resolveHeadlessOutputFormats(engineName, outputFormat, opts = {}) {
-  const userFormat = outputFormat || 'text';
-  const explicit = Boolean(opts.outputFormatExplicit);
-  let engineFormat = userFormat;
-  let presentAsText = false;
-  if (engineName === 'cursor' && !explicit && (userFormat === 'text' || !userFormat)) {
-    engineFormat = 'json';
-    presentAsText = true;
-  } else if (engineName === 'opencode' && !explicit && (userFormat === 'text' || !userFormat)) {
-    // Prefer json stream so step_finish tokens are available; present text.
-    engineFormat = 'json';
-    presentAsText = true;
-  } else if (engineName === 'copilot' && !explicit && (userFormat === 'text' || !userFormat)) {
-    // Copilot tokens live in events.jsonl; keep text for user-facing stdout.
-    engineFormat = 'text';
-    presentAsText = false;
-  }
-  if (userFormat === 'json' || userFormat === 'stream-json') {
-    presentAsText = false;
-    engineFormat = userFormat;
-  }
-  return { userFormat, engineFormat, presentAsText, explicit };
-}
+const headlessRun = require('../lib/headless-run');
+const sessionControl = require('../lib/session-control');
+const herdrLaunch = require('../lib/herdr-launch');
+const { createEngineChatId } = require('../lib/engine-chat');
 
 async function executeHeadlessRun(session, opts = {}) {
-  const {
-    prompt,
-    mode = null,
-    force = false,
-    outputFormat = 'text',
-    trust = true,
-    timeoutSec = 0,
-    silent = true,
-    env = null,
-    quietCopilotHints = false,
-    trackRun = true,
-  } = opts;
-
-  if (loopContainer.isLoopContainer(session)) fail(loopContainer.containerMessage(session));
-  const engineName = session.engine || 'cursor';
-  if (mode && engineName === 'copilot') {
-    fail('--mode ask|plan is a Cursor flag; Copilot has no equivalent here');
-  }
-  if (mode && engineName === 'opencode') {
-    fail('--mode ask|plan is a Cursor flag; OpenCode has no equivalent here');
-  }
-
-  const formats = resolveHeadlessOutputFormats(engineName, outputFormat, {
-    outputFormatExplicit: Boolean(opts.outputFormatExplicit),
-  });
-  const engineOutputFormat = formats.engineFormat;
-
-  const prepared = agentDocs.prepareLaunch(session, {
-    prompt,
-    extraEnv: {},
-    requestReason: 'aflt-run',
-  });
-  for (const w of prepared.warnings) {
-    try {
-      process.stderr.write(`WARNING: ${w}\n`);
-    } catch (_) {
-      /* ignore */
-    }
-  }
-  const effectivePrompt = prepared.prompt != null ? prepared.prompt : prompt;
-
-  let bin;
-  let argvRun;
-  if (engineName === 'cursor') {
-    bin = cursor.resolveCursorBin();
-    argvRun = cursor.buildPrintArgs(session, {
-      prompt: effectivePrompt,
-      mode,
-      force,
-      outputFormat: engineOutputFormat,
-      trust,
-    });
-  } else if (engineName === 'copilot') {
-    bin = copilot.resolveCopilotBin();
-    argvRun = copilot.buildPrintArgs(session, {
-      prompt: effectivePrompt,
-      force,
-      outputFormat: engineOutputFormat,
-      silent,
-    });
-  } else if (engineName === 'opencode') {
-    bin = opencode.resolveOpencodeBin();
-    argvRun = opencode.buildPrintArgs(session, {
-      prompt: effectivePrompt,
-      force,
-      outputFormat: engineOutputFormat,
-    });
-  } else {
-    fail(`unsupported engine: ${engineName}`);
-  }
-
-  if (!quietCopilotHints) {
-    if (engineName === 'copilot' && permissions.sessionAllowAll(session)) {
-      process.stderr.write(
-        'warning: pre-approved session (allowAll): Copilot --allow-all (tools, paths and URLs run without confirmation).\n'
-      );
-    } else if (engineName === 'copilot' && force) {
-      process.stderr.write(
-        'warning: --force adds Copilot --allow-all-tools (tools run without confirmation; not --allow-all/--yolo).\n'
-      );
-    } else if (engineName === 'copilot') {
-      if (session.result || session.plan) {
-        process.stderr.write(
-          'Copilot run without --force: no --allow-all-tools. Handoff/plan write path(s) are pre-approved via --allow-tool=write(…); other tools need confirmation or --force.\n'
-        );
-      } else {
-        process.stderr.write(
-          'Copilot run without --force: no --allow-all-tools. Tool calls will not auto-approve.\n'
-        );
-      }
-    } else if (engineName === 'opencode' && force) {
-      process.stderr.write(
-        'warning: --force is currently a no-op for OpenCode (no stable CLI permission-grant flag mapped yet).\n'
-      );
-    }
-  }
-
-  process.stderr.write(
-    `Running "${session.title}" via ${bin} (${engineName}${mode ? `, mode=${mode}` : ''}${force ? ', force' : ''}) in ${session.cwd}\n`
-  );
-  const childEnv = env
-    ? { ...env, ...prepared.env }
-    : { ...process.env, ...prepared.env };
-  const outPath = runlib.newRunLogPath(session.id, engineName);
-  runlib.writeRunLogHeader(outPath, {
-    argv: [bin, ...argvRun],
-    cwd: session.cwd,
-    kind: 'headless',
-    prompt: effectivePrompt,
-  });
-
-  const asJson = Boolean(opts.json);
-  const runId = crypto.randomUUID();
-  const runStartedAt = nowIso();
-  let resultMtimeAtStart = null;
-  const resultPathHint = session.result || null;
-  if (resultPathHint) {
-    try {
-      if (fs.existsSync(resultPathHint)) resultMtimeAtStart = fs.statSync(resultPathHint).mtimeMs;
-    } catch (_) {
-      resultMtimeAtStart = null;
-    }
-  }
-
-  let registryWriteError = null;
-  if (trackRun) {
-    const before = registry.criticalUpdate(
-      session.id,
-      {
-        lastOutput: outPath,
-        lastPrompt: prompt,
-        runHost: os.hostname(),
-        runStartedAt,
-        runId,
-        resultMtimeAtStart,
-        resultRunId: null,
-        stopRequested: false,
-        runPid: null,
-        runPgid: null,
-      },
-      { phase: 'before-launch' }
-    );
-    if (!before.ok) {
-      fail(
-        `critical registry write failed before launch: ${before.error}`,
-        { json: asJson }
-      );
-    }
-  }
-
-  let spawnIdentityError = null;
-  // When we rewrite stdout (Cursor/OpenCode internal json → text), avoid
-  // streaming raw JSON into the run log; rewrite the file after parse.
-  const deferLogBody = Boolean(formats.presentAsText);
-  const result = await runlib.spawnCaptured(bin, argvRun, {
-    cwd: session.cwd,
-    timeoutMs: timeoutSec ? timeoutSec * 1000 : 0,
-    env: childEnv,
-    detached: true,
-    forwardSignals: true,
-    logPath: deferLogBody ? null : outPath,
-    onSpawn: ({ pid, pgid }) => {
-      if (!trackRun) return;
-      const idWrite = registry.criticalUpdate(
-        session.id,
-        {
-          runPid: pid,
-          runPgid: pgid,
-          runHost: os.hostname(),
-          runStartedAt,
-          runId,
-          lastOutput: outPath,
-        },
-        { phase: 'after-spawn' }
-      );
-      if (!idWrite.ok) spawnIdentityError = idWrite.error;
-    },
-  });
-
-  let stopped = false;
   try {
-    const fresh = registry.find(session.id);
-    if (fresh && fresh.stopRequested) stopped = true;
-  } catch (_) {
-    /* ignore */
+    return await headlessRun.executeHeadlessRun(session, opts);
+  } catch (e) {
+    if (e && e.code === 'AFLT_FAIL') fail(e.message, { json: opts.json });
+    throw e;
   }
-  if (result.interruptedBy) stopped = true;
-
-  const exitFromSignal = result.interruptedBy
-    ? runlib.signalExitCode(result.interruptedBy)
-    : null;
-  const lastExit = result.timedOut ? 124 : exitFromSignal != null ? exitFromSignal : result.code;
-
-  // Extract usage + user-facing text from engine stdout when applicable.
-  let displayStdout = result.stdout || '';
-  let capturedUsage = null;
-  let parsedModel = session.model || null;
-  try {
-    if (engineName === 'cursor' && (engineOutputFormat === 'json' || engineOutputFormat === 'stream-json')) {
-      const parsed = cursor.parseCursorPrintOutput(result.stdout || '', {
-        format: engineOutputFormat,
-        model: session.model || null,
-      });
-      if (formats.presentAsText || formats.userFormat === 'text') {
-        displayStdout = parsed.result != null ? parsed.result : displayStdout;
-      }
-      capturedUsage = parsed.usage;
-      if (parsed.model) parsedModel = parsed.model;
-    } else if (engineName === 'opencode' && engineOutputFormat === 'json') {
-      const parsed = opencode.parseOpenCodeJsonOutput(result.stdout || '', {
-        model: session.model || null,
-      });
-      if (formats.presentAsText || formats.userFormat === 'text') {
-        displayStdout = parsed.result != null ? parsed.result : displayStdout;
-      }
-      capturedUsage = parsed.usage;
-      if (parsed.model) parsedModel = parsed.model;
-    } else if (engineName === 'copilot') {
-      // Prefer events.jsonl / JSON stdout usage_record over a char estimate.
-      if (engineOutputFormat === 'json') {
-        const parsed = copilot.parseCopilotJsonOutput(result.stdout || '', {
-          model: session.model || null,
-        });
-        if (formats.userFormat === 'text' && parsed.assistantText) {
-          displayStdout = parsed.assistantText;
-        }
-        capturedUsage = parsed.usage;
-        if (parsed.model) parsedModel = parsed.model;
-      }
-      try {
-        const fromEvents = copilot.usageFromSessionEvents(session, {
-          since: runStartedAt,
-          env: childEnv,
-          model: parsedModel,
-        });
-        const usageLib = require('../lib/usage');
-        capturedUsage = usageLib.preferRicherUsage(capturedUsage, fromEvents);
-        if (fromEvents && fromEvents.model) parsedModel = fromEvents.model;
-      } catch (_) {
-        /* keep stdout usage */
-      }
-    }
-  } catch (_) {
-    /* keep raw stdout */
-  }
-
-  if (!capturedUsage && (effectivePrompt || displayStdout)) {
-    try {
-      const usageLib = require('../lib/usage');
-      capturedUsage = usageLib.estimateUsageFromText({
-        prompt: effectivePrompt,
-        reply: displayStdout,
-        cli: engineName,
-        model: parsedModel,
-      });
-    } catch (_) {
-      /* ignore */
-    }
-  }
-
-  // Rewrite / finalize run log with user-facing text + optional usage footer.
-  try {
-    if (deferLogBody) {
-      runlib.writeRunLog(outPath, {
-        argv: [bin, ...argvRun],
-        cwd: session.cwd,
-        stdout: displayStdout,
-        stderr: result.stderr || '',
-        code: lastExit,
-        signal: result.interruptedBy || result.signal || null,
-        timedOut: result.timedOut,
-        kind: 'headless',
-        prompt: effectivePrompt,
-        usage: capturedUsage,
-      });
-    } else if (capturedUsage) {
-      // Footer already written without usage — append a usage line for parsers.
-      try {
-        fs.appendFileSync(outPath, `# usage: ${JSON.stringify(capturedUsage)}\n`, {
-          encoding: 'utf8',
-        });
-      } catch (_) {
-        /* ignore */
-      }
-    }
-  } catch (_) {
-    /* ignore log rewrite errors */
-  }
-
-  // Record headless turn + usage-summary (deduped vs run-log markers later).
-  // skipEmit: run.completed / run.failed already cover the webhook; avoid a
-  // duplicate turn.captured that would break notify flush expectations.
-  try {
-    const turnsLib = require('../lib/turns');
-    const at = runStartedAt || nowIso();
-    turnsLib.appendTurn(
-      {
-        sessionId: session.id,
-        chatId: session.chatId || null,
-        engine: engineName,
-        source: 'headless-run',
-        at,
-        prompt: effectivePrompt,
-        reply: displayStdout,
-        promptSource: 'headless-prompt',
-        replySource: 'headless-stdout',
-        engineEventId: `headless:${session.id}:${runId || at}`,
-        usage: capturedUsage || undefined,
-      },
-      { meta: { project: session.project || null }, skipEmit: true }
-    );
-    if (engineName === 'copilot') {
-      // Enrich from events.jsonl when available (real token counts).
-      turnsLib.syncCopilotSession(session, {
-        apply: true,
-        fullScan: true,
-        source: 'copilot-events',
-        meta: { project: session.project || null },
-      });
-    } else if (engineName === 'opencode' && !capturedUsage) {
-      turnsLib.syncOpencodeSession(session, {
-        apply: true,
-        fullScan: true,
-        source: 'opencode-db',
-        meta: { project: session.project || null },
-      });
-    }
-  } catch (_) {
-    /* ignore turn capture errors */
-  }
-
-  // Making-of: archive the engine record and write calls.jsonl for every
-  // headless run (regular sessions, loop workers, and non-loop sessions).
-  // Loop *phases* already call recordPhase in lib/loop.js; this path is
-  // `aflt run` / spawn, which previously skipped anything that was not a
-  // loop worker — so History had no calls.jsonl for a normal session.
-  try {
-    require('../lib/making-of').recordPhase({
-      sessionId: session.id,
-      chatId: session.chatId || null,
-      engine: engineName,
-      stdout: result.stdout || '',
-      runStartedAt,
-      phase: (session.loopWorker && session.loopWorker.phase) || null,
-      env: process.env,
-    });
-  } catch (_) {
-    /* ignore making-of archive errors */
-  }
-
-  // Present extracted text to callers (preserve aflt --json / log semantics).
-  result.stdout = displayStdout;
-  result.usage = capturedUsage;
-
-  const patch = {
-    lastRunAt: nowIso(),
-    lastExit,
-    lastOutput: outPath,
-    lastPrompt: prompt,
-    runPid: null,
-    runPgid: null,
-    runId,
-    runStartedAt,
-    resultMtimeAtStart,
-  };
-  if (result.interruptedBy && (session.role === 'worker' || session.role === 'master')) {
-    patch.workerStatus = 'stopped';
-    patch.stopRequested = true;
-  }
-  registry.bestEffortUpdate(session.id, { lastUsed: nowIso() });
-  if (trackRun) {
-    const after = registry.criticalUpdate(session.id, patch, { phase: 'after-exit' });
-    if (!after.ok) {
-      registryWriteError = after.error;
-      process.stderr.write(
-        `ERROR: critical registry write failed after run (exit will be ${registry.REGISTRY_WRITE_EXIT}): ${after.error}\n`
-      );
-    }
-  }
-  if (spawnIdentityError && !registryWriteError) {
-    registryWriteError = spawnIdentityError;
-    process.stderr.write(
-      `ERROR: critical registry write failed recording runPid (exit will be ${registry.REGISTRY_WRITE_EXIT}): ${spawnIdentityError}\n`
-    );
-  }
-
-  if (!asJson) {
-    if (result.stdout) process.stdout.write(result.stdout.endsWith('\n') ? result.stdout : result.stdout + '\n');
-    if (result.stderr) process.stderr.write(result.stderr.endsWith('\n') ? result.stderr : result.stderr + '\n');
-  } else if (result.stderr) {
-    process.stderr.write(result.stderr.endsWith('\n') ? result.stderr : result.stderr + '\n');
-  }
-  process.stderr.write(`output: ${outPath}\n`);
-  if (result.interruptedBy) {
-    process.stderr.write(
-      `interrupted (${result.interruptedBy}): forwarded SIGTERM to engine process group\n`
-    );
-  }
-  let code = result.timedOut ? 124 : exitFromSignal != null ? exitFromSignal : result.code || 0;
-  if (result.timedOut) {
-    process.stderr.write(`timed out after ${timeoutSec}s (signal ${result.signal || 'SIGTERM'})\n`);
-  }
-  if (registryWriteError) {
-    code = registry.REGISTRY_WRITE_EXIT;
-  }
-
-  // Opt-in webhook: await briefly (notify timeout) so the POST can finish
-  // before the CLI exits. Never breaks the run or changes its exit code.
-  try {
-    const fresh = registry.find(session.id) || session;
-    const queued = notify.notifyRunFinished(fresh, {
-      exitStatus: code,
-      timedOut: result.timedOut,
-      stopped,
-      summary: runlib.outputExcerpt((result && result.stdout) || '', notify.SUMMARY_CAP),
-      unref: false,
-    });
-    await notify.settleNotify(queued);
-  } catch (_) {
-    /* ignore */
-  }
-
-  // Opt-in agentDocs: request a checkpoint at the run-exit safe boundary only
-  // when the agent is no longer busy. Never treats elapsed time as progress.
-  try {
-    const fresh = registry.find(session.id) || session;
-    if (!stopped) {
-      agentDocs.maybeRequestAtBoundary(fresh, 'run-exit', {
-        reason: 'run-exit',
-      });
-    }
-    agentDocs.processCheckpointRetries({});
-  } catch (_) {
-    /* ignore */
-  }
-
-  return {
-    code,
-    timedOut: result.timedOut,
-    outPath,
-    result,
-    stopped,
-    interruptedBy: result.interruptedBy || null,
-    registryWriteError,
-    runId,
-    runStartedAt,
-    resultMtimeAtStart,
-    usage: capturedUsage,
-  };
 }
 
-function headlessCommandPreview(session, { prompt, mode, force, outputFormat, trust, silent }) {
-  const engineName = session.engine || 'cursor';
-  let bin;
-  let argvRun;
-  if (engineName === 'cursor') {
-    bin = cursor.resolveCursorBin();
-    argvRun = cursor.buildPrintArgs(session, { prompt, mode, force, outputFormat, trust });
-  } else if (engineName === 'copilot') {
-    bin = copilot.resolveCopilotBin();
-    argvRun = copilot.buildPrintArgs(session, { prompt, force, outputFormat, silent });
-  } else if (engineName === 'opencode') {
-    bin = opencode.resolveOpencodeBin();
-    argvRun = opencode.buildPrintArgs(session, { prompt, force, outputFormat });
-  } else {
-    fail(`unsupported engine: ${engineName}`);
-  }
-  return runlib.commandString(bin, argvRun);
+function resolveHeadlessOutputFormats(engineName, outputFormat, opts = {}) {
+  return headlessRun.resolveHeadlessOutputFormats(engineName, outputFormat, opts);
 }
 
+function headlessCommandPreview(session, opts) {
+  try {
+    return headlessRun.headlessCommandPreview(session, opts);
+  } catch (e) {
+    if (e && e.code === 'AFLT_FAIL') fail(e.message);
+    throw e;
+  }
+}
 async function cmdRun(argv) {
   const { args, flags } = parseArgs(argv);
   const titleOrId = args[0];
@@ -5570,67 +5102,19 @@ async function cmdSuperviseHeadless(argv) {
     process.exitCode = 2;
     return;
   }
-  let session;
+  const { superviseHeadlessSession } = require('../lib/supervise-headless');
   try {
-    session = registry.find(id);
-  } catch (err) {
-    process.stderr.write(String(err.message) + '\n');
-    process.exitCode = 2;
-    return;
-  }
-  if (!session) {
-    process.stderr.write(`session not found: ${id}\n`);
-    process.exitCode = 2;
-    return;
-  }
-  const force = flags.force != null ? Boolean(flags.force) : Boolean(session.force);
-  const trust = !flags['no-trust'];
-  const timeoutSec = flags.timeout != null && flags.timeout !== true ? Number(flags.timeout) : 0;
-  const prompt = session.prompt || '';
-  const resultPath = session.result || orchestrate.defaultResultPath(session.id);
-  const envOverlay = agentDocs.sessionLaunchEnv(session, {
-    ...(session.parent ? { AGENTFLEET_PARENT: session.parent } : {}),
-    ...(resultPath ? { AGENTFLEET_RESULT: resultPath } : {}),
-  });
-  try {
-    registry.update(session.id, {
-      workerStatus: 'running',
-      stopRequested: false,
-      force,
-      lastUsed: nowIso(),
+    const { code } = await superviseHeadlessSession(id, {
+      force: flags.force,
+      trust: !flags['no-trust'],
+      timeoutSec: flags.timeout != null && flags.timeout !== true ? Number(flags.timeout) : 0,
     });
-  } catch (_) {
-    /* ignore */
+    process.exitCode = code || 0;
+  } catch (err) {
+    process.stderr.write(String(err.message || err) + '\n');
+    process.exitCode = 2;
   }
-  const { code, timedOut, stopped, result, runId } = await executeHeadlessRun(session, {
-    prompt,
-    force,
-    outputFormat: 'text',
-    trust,
-    timeoutSec: Number.isFinite(timeoutSec) && timeoutSec > 0 ? timeoutSec : 0,
-    silent: true,
-    env: { ...process.env, ...envOverlay },
-    quietCopilotHints: true,
-    json: false,
-  });
-  let workerStatus;
-  if (stopped) workerStatus = 'stopped';
-  else if (!timedOut && code === 0) workerStatus = 'done';
-  else workerStatus = 'failed';
-  // One atomic after-exit write: never publish done before resultSource/resultRunId.
-  applyResultHandoffFallback(session, {
-    code,
-    timedOut,
-    stopped,
-    stdout: result && result.stdout,
-    resultPath,
-    runId,
-    workerStatus,
-    clearRunPid: true,
-  });
-  process.exitCode = code;
 }
-
 async function cmdMaster(argv) {
   const { flags } = parseArgs(argv);
   const goal = flags.goal;
@@ -7682,23 +7166,8 @@ async function requireSessionExact(query, opts = {}) {
   }
 }
 
-function runHcCli(argv, { timeoutMs } = {}) {
-  return herdr.defaultRunHc(argv, { timeoutMs });
-}
-
-/**
- * Resolve the live Herdr terminal for a session by af_id (same as aflt ls/resume).
- * Never falls back to an unrelated terminal.
- * @returns {{ key: string, address: string|null, name: string|null, enriched: object }|null}
- */
-function resolveLiveHerdrForSession(session, fetchResult) {
-  if (!fetchResult || !fetchResult.ok) return null;
-  const enriched = herdr.enrichSessions([session], fetchResult)[0];
-  if (!enriched || enriched.runtime !== 'running') return null;
-  const key = enriched.address || enriched.name;
-  if (!key) return null;
-  return { key, address: enriched.address, name: enriched.name, enriched };
-}
+const runHcCli = sessionControl.runHcCli;
+const resolveLiveHerdrForSession = sessionControl.resolveLiveHerdrForSession;
 
 function snapshotWorkerRow(session, { herdrInfo = null, waitingHint = null, agentState = null } = {}) {
   const runtime = herdrInfo ? herdrInfo.runtime : null;
@@ -7851,36 +7320,7 @@ async function triggerDocsAfterWait(master, flags, { asJson } = {}) {
  * one critical update so pollers never observe `done` without resultSource /
  * resultRunId (detach supervisor race).
  */
-function applyResultHandoffFallback(
-  session,
-  { code, timedOut, stopped, stdout, resultPath, runId, workerStatus, clearRunPid } = {}
-) {
-  const patch = {};
-  if (workerStatus != null) patch.workerStatus = workerStatus;
-  if (clearRunPid) {
-    patch.runPid = null;
-    patch.runPgid = null;
-  }
-  if (!stopped && !timedOut && code === 0) {
-    const dest = resultPath || session.result;
-    const source = orchestrate.ensureResultHandoff(session, {
-      code,
-      timedOut,
-      stdout,
-      resultPath: dest,
-      runId: runId || session.runId,
-    });
-    if (source) {
-      patch.resultSource = source;
-      if (source === 'worker' || source === 'af-fallback') {
-        patch.resultRunId = runId || session.runId || null;
-      }
-    }
-  }
-  if (!Object.keys(patch).length) return session;
-  const wr = registry.criticalUpdate(session.id, patch, { phase: 'after-exit' });
-  return wr.ok && wr.session ? wr.session : session;
-}
+const applyResultHandoffFallback = sessionControl.applyResultHandoffFallback;
 
 async function cmdWait(argv) {
   const { args, flags } = parseArgs(argv);
@@ -8358,95 +7798,7 @@ function signalProcessGroup(pgid, signal) {
   }
 }
 
-async function stopOneSession(session, { asJson } = {}) {
-  const fresh = registry.find(session.id) || session;
-  const fetchResult = herdr.fetchHerdrTerminals();
-  const live = resolveLiveHerdrForSession(fresh, fetchResult);
-
-  const derived = orchestrate.deriveWorkerStatus(fresh, live ? { runtime: 'running' } : null, {
-    isAlive: orchestrate.defaultIsAlive,
-    hostname: os.hostname(),
-  });
-
-  if (
-    derived === 'done' ||
-    derived === 'failed' ||
-    derived === 'stopped' ||
-    (derived !== 'running' && derived !== 'queued' && derived !== 'waiting' && !live && !fresh.runPid)
-  ) {
-    const msg = `already terminal: ${fresh.title} (${derived || fresh.workerStatus || 'unknown'})`;
-    if (asJson) {
-      return { id: fresh.id, title: fresh.title, workerStatus: derived || fresh.workerStatus, noop: true, message: msg };
-    }
-    process.stderr.write(msg + '\n');
-    return { id: fresh.id, title: fresh.title, workerStatus: derived || fresh.workerStatus, noop: true };
-  }
-
-  if (live) {
-    runHcCli(['interrupt', live.key], { timeoutMs: 15000 });
-    const kill = runHcCli(['kill', live.key], { timeoutMs: 15000 });
-    if (kill.status !== 0) {
-      process.stderr.write(
-        `hc kill warning: ${(kill.stderr || kill.stdout || '').trim() || kill.status}\n`
-      );
-    }
-    const updated = registry.update(fresh.id, {
-      workerStatus: 'stopped',
-      stopRequested: true,
-      lastUsed: nowIso(),
-    });
-    return {
-      id: updated.id,
-      title: updated.title,
-      workerStatus: 'stopped',
-      mode: 'herdr',
-      terminal: live.key,
-      noop: false,
-    };
-  }
-
-  // Headless
-  if (fresh.runHost && fresh.runHost !== os.hostname()) {
-    fail(
-      `cannot stop "${fresh.title}": runHost ${fresh.runHost} ≠ this host ${os.hostname()}`
-    );
-  }
-
-  registry.update(fresh.id, { stopRequested: true });
-
-  const pgid = fresh.runPgid != null ? fresh.runPgid : fresh.runPid;
-  const pid = fresh.runPid;
-  if (pid != null && orchestrate.defaultIsAlive(pid)) {
-    signalProcessGroup(pgid, 'SIGTERM');
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline && orchestrate.defaultIsAlive(pid)) {
-      await sleep(100);
-    }
-    if (orchestrate.defaultIsAlive(pid)) {
-      signalProcessGroup(pgid, 'SIGKILL');
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch (_) {
-        /* ignore */
-      }
-    }
-  }
-
-  const updated = registry.update(fresh.id, {
-    workerStatus: 'stopped',
-    stopRequested: true,
-    runPid: null,
-    runPgid: null,
-    lastUsed: nowIso(),
-  });
-  return {
-    id: updated.id,
-    title: updated.title,
-    workerStatus: 'stopped',
-    mode: 'headless',
-    noop: false,
-  };
-}
+const stopOneSession = sessionControl.stopOneSession;
 
 async function cmdStop(argv) {
   const { args, flags } = parseArgs(argv);
@@ -10216,94 +9568,13 @@ function fail(msg, opts = {}) {
  * Launch sessions via Herdr with discovery refuse + per-id launch locks.
  * Dry-run never executes hc run / labels; discovery failure on dry-run plans as empty live.
  */
-function launchViaHerdr(sessions, { dryRun = false, resumeOpts, flags = {}, json = false } = {}) {
-  const discovery = herdr.fetchHerdrTerminals();
-  if (!discovery.ok) {
-    if (!dryRun) {
-      fail(launch.discoveryRefuseMessage(discovery.error), { json });
-    }
-    process.stderr.write(`herdr: ${discovery.error || 'query failed'} (dry-run assuming none live)\n`);
+function launchViaHerdr(sessions, opts = {}) {
+  try {
+    return herdrLaunch.launchViaHerdr(sessions, opts);
+  } catch (e) {
+    if (e && e.code === 'AFLT_FAIL') fail(e.message, { json: opts.json });
+    throw e;
   }
-  const live = discovery.ok
-    ? (discovery.terminals || [])
-        .filter((t) => herdr.isLiveTerminal(t))
-        .map((t) => ({
-          name: t.name || null,
-          labels: {
-            ...(t.labels || {}),
-            ...(t.afId ? { af_id: t.afId } : {}),
-          },
-          address: t.address || null,
-          afId: t.afId || null,
-          agent: t.agent != null ? t.agent : null,
-          argv: Array.isArray(t.argv) ? t.argv : null,
-          foreground: t.foreground || null,
-          state: t.state || null,
-          reason: t.reason || null,
-          exitCode: t.exitCode != null ? t.exitCode : null,
-        }))
-    : [];
-
-  if (dryRun) {
-    try {
-      return backends.executeResumeAll(sessions, {
-        via: 'herdr',
-        dryRun: true,
-        resumeOpts,
-        herdrLive: live,
-      });
-    } catch (err) {
-      fail(err && err.message ? err.message : String(err), { json });
-    }
-  }
-
-  const allResults = [];
-  const allCommands = [];
-  for (const s of sessions) {
-    let held = null;
-    try {
-      held = launch.tryAcquireLaunchLock(s.id);
-      if (!held) {
-        allResults.push({
-          title: s.title,
-          id: s.id,
-          skipped: true,
-          busy: true,
-          name: null,
-          error: 'already running/launching',
-        });
-        process.stderr.write(`skip "${s.title}": already running/launching\n`);
-        continue;
-      }
-      const again = backends.fetchHerdrLive();
-      if (!again.ok) {
-        fail(launch.discoveryRefuseMessage(again.error), { json });
-      }
-      let plan;
-      try {
-        plan = backends.executeResumeAll([s], {
-          via: 'herdr',
-          dryRun: false,
-          resumeOpts,
-          herdrLive: again.terminals,
-        });
-      } catch (err) {
-        fail(err && err.message ? err.message : String(err), { json });
-      }
-      if (plan.commands) allCommands.push(...plan.commands);
-      if (plan.results) allResults.push(...plan.results);
-    } finally {
-      if (held) launch.releaseLaunchLock(held);
-    }
-  }
-  return {
-    backend: 'herdr',
-    executed: true,
-    commands: allCommands,
-    results: allResults,
-    discoveryOk: true,
-    discoveryError: null,
-  };
 }
 
 function herdrLaunchFailed(plan) {

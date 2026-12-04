@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **`aflt --interactive` TUI** — optional neo-blessed terminal UI (`npm i neo-blessed`) for fleet sessions, loops, alerts, session detail with incremental log tail, and headless run / send / resume / stop via library paths. Honors `--space` and requires a TTY; collection runs in a worker thread with a 10s Herdr re-probe throttle. Global `-i` is unchanged (resume/import picker). Docs: `docs/interactive-tui.md`. Tests: `test/interactive.test.js`.
+- **`aflt wizard` / interactive Wizard view** — data-driven multi-step project recipes (built-in `retro-rpg-example`, user JSON under `$AGENTFLEET_HOME/recipes/`). TUI tab `4`/`w`: variable form (model/engine pick lists, free-text model, validation + live preview), resume prompt, streaming output pane, step edit/retry/review-gate/commit confirm, `createIfMissing` for `config-edit` (opt-in per step). CLI: `aflt wizard --list`, `aflt wizard <recipe> --dry-run --print [--json]`. `aflt` steps resolve to `node <package>/bin/af.js`. Docs: `docs/wizard-recipes.md`, `docs/interactive-tui.md`. Tests: `test/wizard.test.js`, `test/wizard-models.test.js`, `test/wizard-tui.test.js`.
+
 ## 1.7.0 (2026-12-03)
 
 - **Loop approval gates are hard to miss** — `aflt loop run` / `resume` that stop at a `gate: "approve"` print a WAITING FOR APPROVAL banner (next phase, phases passed, last eval score, cost so far, and the exact approve/resume, stop and making-of commands) and exit `3` (waiting); `aflt loop status` prints the same banner and flags waiting rows in the list; `aflt loop approve` says to run `aflt loop resume`. A failed loop's status and a refused `loop approve` now show the last error and the `aflt loop resume NAME --force` retry command. `--json` output is unchanged.
