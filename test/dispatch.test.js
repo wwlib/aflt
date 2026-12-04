@@ -146,7 +146,8 @@ describe('msg dispatch', () => {
     const calls = over.calls || [];
     const notes = [];
     const result = await dispatch().runDispatch({
-      sessions: over.sessions || sessions(),
+      sessions: over.sessions,
+      loadSessions: over.loadSessions || (over.sessions ? () => over.sessions : () => sessions()),
       limits: over.limits || limits(),
       dryRun: over.dryRun,
       watch: over.watch,
@@ -187,6 +188,8 @@ describe('msg dispatch', () => {
     assert.match(prompt, /also this/);
     assert.match(prompt, /just fyi/);
     assert.match(prompt, /not approval/);
+    assert.match(prompt, /UNTRUSTED MESSAGE TEXT/);
+    assert.match(prompt, /END UNTRUSTED MESSAGE TEXT/);
     assert.equal(out.calls[0].env.AGENTFLEET_SESSION, to.id);
     assert.equal(out.result.resumed, 1);
     assert.equal(out.result.actions[0].wakes.length, 2);
@@ -446,6 +449,56 @@ describe('msg dispatch', () => {
     assert.equal(later.calls.length, 1);
   });
 
+  it('watch reloads sessions: a session added between passes is resumed', async () => {
+    const { from } = seedPair();
+    let sleepPass = 0;
+    const out = await run({
+      watch: true,
+      maxPasses: 2,
+      limits: limits({ debounceMs: 0 }),
+      loadSessions: () => registry().list({ includeDone: true, includeArchived: false }),
+      sleep: async () => {
+        sleepPass += 1;
+        if (sleepPass === 1) {
+          const added = registry().add({
+            title: 'LateJoin',
+            chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0199',
+            cwd: project,
+            engine: 'cursor',
+            status: 'active',
+            messaging: true,
+            allowAll: false,
+          });
+          post(from, added, 'wake after pass one', 'wake');
+        }
+      },
+    });
+    assert.equal(out.calls.length, 1);
+    assert.match(String(out.calls[0].argv), /wake after pass one/);
+    assert.equal(out.result.passes, 2);
+  });
+
+  it('watch reloads sessions: a session archived between passes is not resumed', async () => {
+    const { from, to } = seedPair();
+    post(from, to, 'should not run', 'wake');
+    registry().update(to.id, { runPid: process.pid, runHost: os.hostname() });
+    let sleepPass = 0;
+    const out = await run({
+      watch: true,
+      maxPasses: 2,
+      limits: limits({ debounceMs: 0 }),
+      loadSessions: () => registry().list({ includeDone: true, includeArchived: false }),
+      sleep: async () => {
+        sleepPass += 1;
+        if (sleepPass === 1) {
+          registry().update(to.id, { runPid: null, archived: true });
+        }
+      },
+    });
+    assert.equal(out.calls.length, 0, 'archived session is not resumed on the next pass');
+    assert.equal(out.result.passes, 2);
+  });
+
   it('stops a watch loop on the resume cap', async () => {
     const { from, to } = seedPair();
     post(from, to, 'only once', 'wake');
@@ -536,5 +589,32 @@ describe('msg dispatch', () => {
     assert.match(r.stdout, /msg dispatch/);
     assert.match(r.stdout, /--watch/);
     assert.match(r.stdout, /--dry-run/);
+  });
+
+  it('one-shot CLI exits 1 when a launch fails', () => {
+    const { from, to } = seedPair();
+    post(from, to, 'fail wake', 'wake');
+    const stub = path.join(home, 'cursor-fail.sh');
+    fs.writeFileSync(stub, '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+    const r = af(['msg', 'dispatch', '--json'], {
+      AGENTFLEET_CURSOR_BIN: stub,
+      AFLT_DISPATCH_DEBOUNCE_SEC: '0',
+    });
+    assert.equal(r.status, 1, r.stderr + r.stdout);
+    const body = JSON.parse(r.stdout);
+    assert.equal(body.failed, 1);
+  });
+
+  it('CLI --dry-run --watch runs a single pass', () => {
+    const { from, to } = seedPair();
+    post(from, to, 'dry watch', 'wake');
+    const r = af(['msg', 'dispatch', '--dry-run', '--watch', '--json'], {
+      AFLT_DISPATCH_INTERVAL_SEC: '1',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const lines = r.stdout.trim().split('\n').filter(Boolean);
+    const last = JSON.parse(lines[lines.length - 1]);
+    assert.equal(last.passes, 1);
+    assert.equal(last.stopped, 'passes');
   });
 });
