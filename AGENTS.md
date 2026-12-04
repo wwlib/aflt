@@ -12,6 +12,12 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
+## What's new (unreleased)
+
+- **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP task tools when messaging is enabled) fold append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` under a per-scope lock for claims, updates, and message-driven events. Message types add `handoff`, `status`, `review_request`, and `done`. `handoff --task`, `done --task`, and `task update` with `status: done` or a new `owner` enforce sender rules (`NOT_ALLOWED` when the sender is not owner, creator, or the owner's team master; human CLI without `--as` is allowed; `task update` may self-claim via `--owner` on an unowned task). CLI write commands require messaging when an acting session is set, like MCP. Tests: `test/tasks.test.js`.
+- **Loop coordination** — `blocked` from a loop's own agents sets `needs_human` (runner exit `3`) and notify `message.blocked`; outside senders deliver but do not stop the loop (`skipped: sender-not-in-loop`). Plan-next/revise digests quote inbox/tasks in an untrusted-text block and mark only the first 20 unread messages read when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Stale `needs-human-request.json` from a prior runner is ignored. Tests: `test/loop-coordination.test.js`.
+- **Memory mirror** — opt-in `aflt memory sync` copy of message/task logs into `<project>/_aflt/messages/` and `tasks/` (markdown + JSONL, redacted, collected once per sync). On with `memory.mirrorCoordination: true` or `AFLT_MEMORY_MIRROR=1`; `AFLT_MEMORY_MIRROR=0` forces off. Tests: `test/memory-coordination.test.js`.
+
 ## What's new (2026-12-03)
 
 - **Wake dispatcher** — `aflt msg dispatch` (one-shot, exit `1` on launch failure; `--watch` reloads sessions each pass) resumes unread `delivery: "wake"` messages headless with a digest (untrusted message block; context only). Held does not start a resume. Skips live headless `runPid`, archived/messaging-off on reload, and `kind: "loop"` containers; interactive sessions without `runPid` can still be resumed (second engine risk). Any messaging-enabled session can post a wake; stored `allowAll` applies unless `--no-allow-all`. `--dry-run --watch` is one pass unless `--passes`. Tests: `test/dispatch.test.js`, `test/messages.test.js`.
@@ -350,6 +356,9 @@ aflt memory sync [<project>...] [--all] [--include-adhoc] [--dry-run] [--json] [
 # (open/idle/total): open=running only; Herdr-exited active → idle. Legacy af→aflt.
 # Default: cwd / AFLT_PROJECT. --all skips adhoc unless --include-adhoc or named.
 # Human README/dashboard.md/status-notes created only if missing; never overwritten.
+# Also rewrites <project>/_aflt/messages/ and tasks/ dated markdown + JSONL from
+# the fleet message and task logs (idempotent; redacted). Off with config.json
+# memory.mirrorCoordination false or AFLT_MEMORY_MIRROR=0.
 # Redaction ON for generated files. --active-days N (ET calendar days; default 14;
 # else config.json memoryActiveDays; flag > config > 14). Doc-bot summary block in
 # DASHBOARD.md is preserved verbatim when markers exist.

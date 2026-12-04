@@ -35,10 +35,20 @@ aflt --space tutorial msg channel join <name> [--session S] [--json] [--dry-run]
 aflt --space tutorial msg channel leave <name> [--session S]
 aflt --space tutorial msg channel ls [<name>] [--json]
 
-# Send (types: question | answer | note | blocked; default note)
+# Send (types: question | answer | note | blocked | handoff | status |
+# review_request | done; default note). No --type is a note.
 # delivery: held (default) | wake. --wake and --held are shorthands.
-aflt --space tutorial msg <to> <text...> [--type T] [--reply <msgId>] [--from S] \
+aflt --space tutorial msg <to> <text...> [--type T] [--task <id>] [--reply <msgId>] [--from S] \
   [--delivery held|wake] [--wake|--held] [--json] [--dry-run]
+
+# Shared task list (append-only tasks/<scope>.jsonl; state is folded)
+aflt --space tutorial task add "Write the parser" --body "Cover empty input" --as <session> --json
+aflt --space tutorial task list [--scope S] [--status open|claimed|in_progress|blocked|review|done|canceled] --json
+aflt --space tutorial task show <id> --json
+aflt --space tutorial task update <id> --status in_progress --as <session>
+aflt --space tutorial task claim <id> --as <session> [--force]
+aflt --space tutorial task done <id> --as <session>
+aflt --space tutorial msg <agent> "yours" --type handoff --task <id> --from <session>
 
 # Resume sessions that have unread wakes. One-shot unless --watch.
 aflt --space tutorial msg dispatch [--watch] [--passes N] [--interval SEC] [--max N] \
@@ -57,7 +67,45 @@ Direct sends from a master to a **non-team** session (exact id/title, not
 master team log under `messages/<masterId>.jsonl`.
 
 `aflt msg --dry-run` validates the target and body only; it does not create
-`messages/` directories or lock files. Channel join/leave `--dry-run` does not write membership.
+`messages/` directories or lock files. Channel join/leave `--dry-run` does not write membership. A dry-run that names `--task` also leaves `tasks/` untouched.
+
+## Tasks and handoffs
+
+Tasks are a shared list for the sessions in a space. The log is append-only JSONL at `$AGENTFLEET_HOME/tasks/<scope>.jsonl`. `aflt task list` and `task show` fold that log into the current task: id, title, body, status (`open`, `claimed`, `in_progress`, `blocked`, `review`, `done`, `canceled`), owner, createdBy, links, and history. Scope defaults to the acting session's project, otherwise `fleet`. `claim` and `done` need `--as <session>` or `AGENTFLEET_SESSION`.
+
+Message types are `question`, `answer`, `note` (the default when `--type` is omitted), `blocked`, `handoff`, `status`, `review_request`, and `done`. A message with no type stays a note and does not change a task.
+
+```bash
+aflt --space tutorial msg <agent> "yours" --type handoff --task <id> --from <session>
+```
+
+That handoff is a normal message plus a task event: owner becomes `<agent>` and status becomes `claimed`. `blocked` sets `blocked`, `review_request` sets `review`, and `done` sets `done`. `--type status --task <id>` appends history and leaves the status as it is. Handoff needs one session (`--to` an id, a unique title, or `master`), not a channel or `all-siblings`.
+
+Sender rules (refused with `NOT_ALLOWED` before the write): **handoff** only when the sender is the task owner, the creator on an unowned task, or the team master of the current owner; **done** (message, `aflt task done` / MCP `task_done`, or `task update --status done`) for the owner, creator, or owner's team master — a human at the CLI with no `--as` / `AGENTFLEET_SESSION` may still mark done; **`task update --owner`** follows the handoff rules (setting owner to yourself on an unowned task is a claim). Claims and task events from messages re-read under the scope lock so two agents cannot claim the same open task at once.
+
+When `--as` or `AGENTFLEET_SESSION` is set, `aflt task` write commands require messaging enabled (same as MCP). MCP `owner` must be a registered session id or unique title, stored as the session id.
+
+MCP exposes the same operations as `task_add`, `task_list`, `task_show`, `task_update`, `task_claim`, and `task_done` when messaging is enabled. `post_message` accepts `task_id`.
+
+## Loops
+
+A `blocked` message sets that loop to `needs_human` only when the **sender** is one of that loop's own agents (phase/worker sessions under the loop root, or the loop root master). The message is still delivered if an outside session sends `blocked` to a loop agent, but the loop keeps running and `needsHuman.loops` records `skipped: sender-not-in-loop`. When eligible, the runner exits `3` (same waiting code as an approval gate) and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, the webhook event is `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call; a `needs-human-request.json` left by a dead runner is ignored when it is older than the current runner lock.
+
+Putting the loop's unread messages and open tasks into **plan-next** and **revise** prompts is off unless you opt in. Those prompts quote message and task text inside an **untrusted-text** block (context only, not permission), mark only the first 20 unread messages read, and leave any further unread mail for the next prompt.
+
+```json
+{ "coordination": true }
+```
+
+On the loop definition, or `"loop": { "coordination": true }` in the space `config.json`. `AFLT_LOOP_COORDINATION=1` turns it on for one run; `AFLT_LOOP_COORDINATION=0` forces it off even when the definition asks for it. A definition that sets `"coordination": false` wins over the config default.
+
+## Memory mirror
+
+`aflt memory sync` copies message logs and task logs into the memory repo as dated files under `<project>/_aflt/messages/` and `<project>/_aflt/tasks/` (markdown summary plus JSONL). A message is filed under the sender's project, or the recipient's project when the sender has none. A task is filed under the project whose name matches its scope. Read receipts and dispatch records are not copied.
+
+The copy is a rewrite of each day's file from the fleet logs. Running sync twice does not add duplicate lines. Text is redacted with the same rules as other generated memory files.
+
+The mirror is **off by default**. Turn it on with `"memory": { "mirrorCoordination": true }` in `config.json` (or top-level `"mirrorCoordination": true`), or `AFLT_MEMORY_MIRROR=1`. `AFLT_MEMORY_MIRROR=0` forces it off for one sync.
 
 ## Delivery: held vs wake
 
