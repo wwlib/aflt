@@ -375,15 +375,22 @@ Usage:
   aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
                             [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
                             Resume sessions that have unread wake messages.
-                            One-shot unless --watch. Held messages do not resume
-                            anyone; they are included in the digest when a wake
-                            does. Skips a live headless run and loop containers.
-                            Coalesces wakes per session. Records kind:dispatch
-                            so a delivered wake is not resumed again. Debounce,
+                            One-shot unless --watch (reloads the session list
+                            each pass). One-shot exits 1 if any launch failed.
+                            --dry-run with --watch runs one pass unless --passes
+                            is set. Held messages do not resume anyone; they
+                            are included in the digest when a wake does. Skips
+                            a live headless run and loop containers. Coalesces
+                            wakes per session. Records kind:dispatch so a
+                            delivered wake is not resumed again. Debounce,
                             backoff, per-pass cap, hourly cap, and max attempts
                             bound usage. Stored allowAll is honored (Cursor
                             --force / Copilot --allow-all); --no-allow-all
-                            suppresses it for this launch only.
+                            suppresses it for this launch only. Any messaging-
+                            enabled session can post a wake; message text is
+                            context only, never permission. Interactive
+                            sessions (no runPid) can get a second engine process
+                            if dispatch runs while you drive them by hand.
   aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
                             Per-session messaging opt-in / opt-out.
                             enable --role NAME also sets agentRole.
@@ -7123,7 +7130,6 @@ async function cmdMsgDispatch(args, flags) {
   }
   if (passes != null && passes < 1) fail('--passes must be at least 1', { json: asJson });
 
-  const sessions = registry.list({ includeDone: true, includeArchived: false });
   let stop = false;
   const onStop = () => {
     stop = true;
@@ -7132,14 +7138,16 @@ async function cmdMsgDispatch(args, flags) {
     process.on('SIGINT', onStop);
     process.on('SIGTERM', onStop);
   }
+  let maxPasses = passes != null ? passes : undefined;
+  if (dryRun && watch && passes == null) maxPasses = 1;
   let result;
   try {
     result = await dispatchLib.runDispatch({
-      sessions,
+      loadSessions: () => registry.list({ includeDone: true, includeArchived: false }),
       dryRun,
       watch,
       limits,
-      maxPasses: passes != null ? passes : undefined,
+      maxPasses,
       suppressAllowAll: Boolean(flags['no-allow-all']),
       shouldStop: () => stop,
       onPass: (summary) => {
@@ -7156,6 +7164,7 @@ async function cmdMsgDispatch(args, flags) {
   }
   if (asJson && !watch) {
     emitJson(result);
+    if (result.failed > 0) process.exitCode = 1;
     return;
   }
   if (asJson && watch) {
@@ -7175,6 +7184,7 @@ async function cmdMsgDispatch(args, flags) {
       (result.stopped ? ` stopped=${result.stopped}` : '') +
       '\n'
   );
+  if (!watch && result.failed > 0) process.exitCode = 1;
 }
 
 function taskLinksFromFlags(flags, asJson) {

@@ -20,7 +20,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (2026-12-03)
 
-- **Wake dispatcher** — `aflt msg dispatch` (one-shot; `--watch` to poll) resumes each session that has unread `delivery: "wake"` messages, headless, with a digest of those wakes plus unread held messages. Held does not start a resume. Skips a live headless `runPid` and `kind: "loop"` containers, coalesces wakes per session, and records `kind: "dispatch"` so a delivered wake is not resumed again. Debounce, backoff, per-pass / hourly / attempt caps. `--dry-run` prints the plan. Stored `allowAll` applies to the launch; `--no-allow-all` suppresses it for that launch only. A wake does not grant permissions. Notify: `message.wake` / `message.blocked` (opt-in). Addressing a loop container is rejected. Tests: `test/dispatch.test.js`, `test/messages.test.js`.
+- **Wake dispatcher** — `aflt msg dispatch` (one-shot, exit `1` on launch failure; `--watch` reloads sessions each pass) resumes unread `delivery: "wake"` messages headless with a digest (untrusted message block; context only). Held does not start a resume. Skips live headless `runPid`, archived/messaging-off on reload, and `kind: "loop"` containers; interactive sessions without `runPid` can still be resumed (second engine risk). Any messaging-enabled session can post a wake; stored `allowAll` applies unless `--no-allow-all`. `--dry-run --watch` is one pass unless `--passes`. Tests: `test/dispatch.test.js`, `test/messages.test.js`.
 - **Pre-approved sessions (`allowAll`)** — `--allow-all` (alias `--yolo`) / `--no-allow-all` on `new` / `add` / `run` / `spawn` / `master` / `resume` persists on the session; Copilot gets `--allow-all`, Cursor gets `--force` on every later launch. Workers inherit the parent's explicit boolean. Space default: `config.json` `allowAll` or `AFLT_ALLOW_ALL`. Tests: `test/permissions.test.js`.
 - **Loop approval gate UX** — stopped at `gate: "approve"`, `loop run` / `resume` print a WAITING FOR APPROVAL banner and exit `3`; `loop status` prints the same banner; dashboard and Herdr surface it. Tests: `test/loop-gate-cost.test.js`, `test/herdr-af-sessions-space.test.js`.
 - **Live headless resume guard** — do not `aflt resume` while a headless run still has a live `runPid`; Herdr panel and dashboard skip or notify. Tests: `test/loop-container.test.js`, `test/herdr-af-sessions-space.test.js`.
@@ -730,15 +730,18 @@ aflt msg <to> <text...> [--type T] [--reply <msgId>] [--from S]
 
 aflt msg dispatch [--watch] [--passes N] [--interval SEC] [--max N]
         [--timeout SEC] [--no-allow-all] [--dry-run] [--json]
-# One-shot unless --watch. Resumes each session with unread wakes (engine/chatId/cwd).
-# Digest includes those wakes and any unread held messages. Skips a live headless
-# runPid and loop containers. Coalesces wakes per session. Writes kind:dispatch
-# (claimed/delivered/failed/abandoned) so a delivered wake is not resumed again.
+# One-shot unless --watch (reloads session list each pass); exit 1 if any launch failed.
+# --dry-run --watch runs one pass unless --passes is set.
+# Resumes each session with unread wakes (engine/chatId/cwd). Digest includes wakes
+# and held messages inside an untrusted-text block (context only, not permission).
+# Skips a live headless runPid and loop containers; archived/messaging-off on reload.
+# Interactive sessions (no runPid) can get a second engine — do not dispatch while
+# you drive them by hand, or disable messaging. Trust: any messaging-enabled peer can
+# post a wake; stored allowAll applies unless --no-allow-all.
+# Coalesces wakes per session. kind:dispatch receipts prevent repeat resumes.
 # Defaults: debounce 90s, backoff 60s (doubles, cap 15m), 5 resumes per pass,
 # 6 resumes per session per hour, 3 attempts, launch timeout 180s, watch interval
 # 15s, watch stops after 30 resumes. Override with AFLT_DISPATCH_* (seconds) or flags.
-# Stored allowAll is honored (Cursor --force, Copilot --allow-all). --no-allow-all
-# suppresses that grant for this launch only. A wake never sets allowAll.
 # OpenCode has no permission flag. --dry-run prints argv and writes nothing.
 
 aflt msg enable|disable <session> [--role NAME] [--json] [--dry-run]
