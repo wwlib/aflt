@@ -7382,7 +7382,10 @@ function cmdTask(argv) {
       }
       const linkValues = taskLinksFromFlags(flags, asJson);
       if (linkValues.length) patch.links = linkValues;
-      const result = tasks.updateTask(id, patch, { dryRun });
+      const result = tasks.updateTask(id, patch, {
+        dryRun,
+        sessions: actor ? taskSessions() : [],
+      });
       const t = result.task;
       emitTaskResult(
         result,

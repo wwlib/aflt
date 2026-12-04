@@ -451,6 +451,45 @@ describe('shared task list and handoffs', () => {
     assert.equal(JSON.parse(shown.stdout).task.owner, winner);
   });
 
+  it('task update enforces done and owner sender rules', () => {
+    const { w1, w2 } = seed();
+    const added = af(['task', 'add', 'UpdGuard', '--as', w1.id, '--json']);
+    const id = JSON.parse(added.stdout).task.id;
+    assert.equal(af(['task', 'claim', id, '--as', w1.id, '--json']).status, 0);
+
+    const stealDone = af(['task', 'update', id, '--status', 'done', '--as', w2.id]);
+    assert.equal(stealDone.status, 1);
+    assert.match(stealDone.stderr, /not allowed/i);
+
+    const stealOwner = af(['task', 'update', id, '--owner', w2.id, '--as', w2.id]);
+    assert.equal(stealOwner.status, 1);
+    assert.match(stealOwner.stderr, /not allowed/i);
+
+    const ownerHandoff = af(['task', 'update', id, '--owner', w2.id, '--as', w1.id, '--json']);
+    assert.equal(ownerHandoff.status, 0, ownerHandoff.stderr);
+    assert.equal(JSON.parse(ownerHandoff.stdout).task.owner, w2.id);
+
+    const open = af(['task', 'add', 'Open claim', '--as', w1.id, '--json']);
+    const openId = JSON.parse(open.stdout).task.id;
+    const selfClaim = af(['task', 'update', openId, '--owner', w2.id, '--as', w2.id, '--json']);
+    assert.equal(selfClaim.status, 0, selfClaim.stderr);
+    assert.equal(JSON.parse(selfClaim.stdout).task.owner, w2.id);
+
+    const added2 = af(['task', 'add', 'DoneGuard', '--as', w1.id, '--json']);
+    const id2 = JSON.parse(added2.stdout).task.id;
+    assert.equal(af(['task', 'claim', id2, '--as', w1.id, '--json']).status, 0);
+    const ownerDone = af(['task', 'update', id2, '--status', 'done', '--as', w1.id, '--json']);
+    assert.equal(ownerDone.status, 0, ownerDone.stderr);
+    assert.equal(JSON.parse(ownerDone.stdout).task.status, 'done');
+
+    const added3 = af(['task', 'add', 'HumanDone', '--as', w1.id, '--json']);
+    const id3 = JSON.parse(added3.stdout).task.id;
+    assert.equal(af(['task', 'claim', id3, '--as', w1.id, '--json']).status, 0);
+    const humanDone = af(['task', 'update', id3, '--status', 'done', '--json']);
+    assert.equal(humanDone.status, 0, humanDone.stderr);
+    assert.equal(JSON.parse(humanDone.stdout).task.status, 'done');
+  });
+
   it('handoff and done refuse senders that are not owner, creator, or team master', () => {
     const { master, w1, w2 } = seed();
     const added = af(['task', 'add', 'Guarded', '--as', w1.id, '--json']);
