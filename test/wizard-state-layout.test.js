@@ -224,6 +224,10 @@ describe('review gate keys', () => {
     };
     const effJ = reduceWizardKey(ui, 'steps', 'j', ctxDone);
     assert.ok(effJ.some((e) => e.type === 'move'));
+    // Every review-gate file must live under the temp HOME, never the real one.
+    for (const fp of resolved[gateIdx].files || []) {
+      assert.ok(fp.startsWith(env.HOME + path.sep), fp);
+    }
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });
@@ -232,7 +236,7 @@ describe('layout and view helpers', () => {
   it('retro review-gate compact lines fit 120x40 detail band', () => {
     const entry = getRecipe('retro-rpg-example');
     const values = defaultsFromRecipe(entry.recipe);
-    const resolved = resolveAllSteps(entry.recipe, values, { env: {} });
+    const resolved = resolveAllSteps(entry.recipe, values, { env: tmpEnv() });
     const idx = entry.recipe.steps.findIndex((s) => s.id === 'review-gate');
     const step = resolved[idx];
     const raw = entry.recipe.steps[idx];
@@ -256,8 +260,9 @@ describe('layout and view helpers', () => {
 
   it('explanation substitutes placeholders in retro recipe', () => {
     const entry = getRecipe('retro-rpg-example');
-    const values = validateAllVariables(entry.recipe, defaultsFromRecipe(entry.recipe), process.env).values;
-    const steps = resolveAllSteps(entry.recipe, values, { env: process.env });
+    const env = tmpEnv();
+    const values = validateAllVariables(entry.recipe, defaultsFromRecipe(entry.recipe), env).values;
+    const steps = resolveAllSteps(entry.recipe, values, { env });
     const init = steps.find((s) => s.id === 'loop-init');
     assert.ok(init.explanation.includes(values.model) || init.explanation.includes('claude'));
     assert.ok(!init.explanation.includes('{model}'));
@@ -269,7 +274,7 @@ describe('layout and view helpers', () => {
     const vm = wizardVarsModel(entry.recipe, values, 0, { previewMaxLines: 12 });
     const preview = vm.previewLines.join('\n');
     assert.doesNotMatch(preview, /Resolved preview/);
-    const steps = resolveAllSteps(entry.recipe, values, { env: {} });
+    const steps = resolveAllSteps(entry.recipe, values, { env: tmpEnv() });
     const machine = { steps: {} };
     const cmd = wizardStepsModel(steps, machine, 0, '', {
       rawSteps: entry.recipe.steps,

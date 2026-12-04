@@ -13,6 +13,7 @@ const {
   substituteTemplate,
   resolveCommandTemplate,
   defaultsFromRecipe,
+  expandTilde,
 } = require('../lib/interactive/wizard/vars');
 const { resolveAllSteps } = require('../lib/interactive/wizard/resolve');
 const { seedIfAbsent } = require('../lib/interactive/wizard/edit-file');
@@ -78,6 +79,7 @@ describe('wizard loader', () => {
 
 describe('wizard variables', () => {
   it('substitutes and expands tilde', () => {
+    const env = tmpEnv();
     const sub = substituteTemplate('{projectsDir}/{project}', {
       projectsDir: path.join(os.homedir(), 'aflt-projects'),
       project: 'retro-rpg',
@@ -92,10 +94,21 @@ describe('wizard variables', () => {
         ],
         derived: [{ name: 'projectDir', template: '{projectsDir}/{project}' }],
       },
-      { projectsDir: '~/aflt-projects', project: 'retro-rpg' }
+      { projectsDir: '~/aflt-projects', project: 'retro-rpg' },
+      env
     );
     assert.ok(v.ok);
-    assert.ok(v.values.projectDir.includes('retro-rpg'));
+    assert.equal(v.values.projectDir, path.join(env.HOME, 'aflt-projects', 'retro-rpg'));
+    assert.equal(v.values.spaceConfig, path.join(env.HOME, '.agentfleet', 'spaces', 'retro-rpg', 'config.json'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('expandTilde follows env HOME, then USERPROFILE, then os.homedir()', () => {
+    assert.equal(expandTilde('~/x', { HOME: '/h1', USERPROFILE: '/h2' }), path.join('/h1', 'x'));
+    assert.equal(expandTilde('~/x', { USERPROFILE: '/h2' }), path.join('/h2', 'x'));
+    assert.equal(expandTilde('~', { HOME: '/h1' }), '/h1');
+    assert.equal(expandTilde('~/x', {}), path.join(os.homedir(), 'x'));
+    assert.equal(expandTilde('/abs/x', { HOME: '/h1' }), '/abs/x');
   });
 
   it('errors on unknown placeholder', () => {
@@ -225,8 +238,9 @@ describe('retro-rpg-example resolved commands', () => {
   it('default variables resolve expected command strings', () => {
     const entry = getRecipe('retro-rpg-example');
     assert.ok(entry.valid);
-    const values = validateAllVariables(entry.recipe, defaultsFromRecipe(entry.recipe)).values;
-    const steps = resolveAllSteps(entry.recipe, values, { env: process.env });
+    const env = tmpEnv();
+    const values = validateAllVariables(entry.recipe, defaultsFromRecipe(entry.recipe), env).values;
+    const steps = resolveAllSteps(entry.recipe, values, { env });
     const init = steps.find((s) => s.id === 'init-project');
     assert.ok(init.commands[0].display.includes('aflt init retro-rpg'));
     assert.ok(init.commands[0].display.includes('--engine copilot'));

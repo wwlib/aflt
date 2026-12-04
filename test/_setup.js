@@ -79,3 +79,32 @@ process.env.AF_HERDR_APP_ADOPT_WAIT_MS =
 process.env.AF_HERDR_APP_RENAME_WAIT_MS =
   process.env.AF_HERDR_APP_RENAME_WAIT_MS || process.env.AGENTFLEET_HERDR_APP_WAIT_MS;
 process.env.PATH = sanitizePath(process.env.PATH);
+
+// Real-home guard: the wizard's retro-rpg-example defaults resolve to
+// ~/aflt-projects/retro-rpg. A test that forgets to pass a temp HOME would write
+// into the developer's real project. Snapshot it per test process (real
+// os.homedir(), captured before any test can touch HOME) and fail on change.
+const realRpgDir = path.join(os.homedir(), 'aflt-projects', 'retro-rpg');
+function snapshotRealRpg() {
+  if (!fs.existsSync(realRpgDir)) return 'absent';
+  const parts = [];
+  for (const rel of ['SPEC.md', path.join('.agentfleet', 'loop.json'), '.agentfleet']) {
+    try {
+      parts.push(`${rel}:${fs.statSync(path.join(realRpgDir, rel)).mtimeMs}`);
+    } catch (_) {
+      parts.push(`${rel}:-`);
+    }
+  }
+  return parts.join('|');
+}
+const realRpgBefore = snapshotRealRpg();
+process.on('exit', () => {
+  const after = snapshotRealRpg();
+  if (after !== realRpgBefore) {
+    process.stderr.write(
+      `\n[aflt test guard] ${realRpgDir} changed during this test file ` +
+        `(before=${realRpgBefore} after=${after}); a test resolved paths against the real home.\n`
+    );
+    process.exitCode = 1;
+  }
+});
