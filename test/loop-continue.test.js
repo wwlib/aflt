@@ -585,6 +585,18 @@ describe('aflt loop continue', () => {
     assert.match(String(failed.error || ''), /--force|failed/);
   });
 
+  it('loopCommandExitCode exits 3 for needs_human (used by aflt loop continue)', () => {
+    const loop = require('../lib/loop');
+    assert.equal(
+      loop.loopCommandExitCode({
+        ok: false,
+        status: 'needs_human',
+        state: { status: 'needs_human' },
+      }),
+      3
+    );
+  });
+
   it('CLI loop continue --json exit codes and resume hint on completed', async () => {
     const loop = require('../lib/loop');
     const def = baseDef({ name: 'cli-cont' });

@@ -9681,11 +9681,7 @@ async function cmdLoop(argv) {
       );
     }
     await notify.flushPendingNotifies();
-    process.exitCode = !result.ok
-      ? 1
-      : result.state && result.state.gate && result.state.gate.waiting
-        ? 3
-        : 0;
+    process.exitCode = loopLib.loopCommandExitCode(result);
     return;
   }
 

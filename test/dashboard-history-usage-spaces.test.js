@@ -428,7 +428,6 @@ describe('B2 History duplicates + Cursor wrapper strip', () => {
       );
       const match = turns.findMatchingHeadlessRunTurn(rows, rows[0], {
         ignoreReply: true,
-        windowMs: 6 * 60 * 60 * 1000,
       });
       assert.ok(match);
       assert.equal(match.turnId, 'h1');

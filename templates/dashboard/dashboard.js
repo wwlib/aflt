@@ -5538,7 +5538,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       });
       const result = await response.json().catch(function () { return {}; });
       if (!response.ok) {
-        throw new Error(result.error || 'Request failed');
+        const detail =
+          result.error ||
+          (Array.isArray(result.errors) && result.errors.length
+            ? result.errors.join('; ')
+            : null);
+        throw new Error(detail || 'Request failed');
       }
       const notice = formatViewWriteNotice(result);
       if (notice) setActionMessage(notice, false);
@@ -5606,6 +5611,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           setActionMessage('Enter a loop definition path to start.', true);
           return;
         }
+        setActionMessage('Starting loop…', false);
         postLoopAction('/api/loops/start', { path: pathVal })
           .then(function (result) {
             setActionMessage('Started loop ' + (result.name || pathVal), false);
@@ -5613,7 +5619,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
             return refreshLoopsData();
           })
           .catch(function (err) {
-            setActionMessage(String(err.message || err), true);
+            const msg = String(err && err.message ? err.message : err);
+            setActionMessage(msg, true);
           });
       });
     }
