@@ -83,6 +83,18 @@ That handoff is a normal message plus a task event: owner becomes `<agent>` and 
 
 MCP exposes the same operations as `task_add`, `task_list`, `task_show`, `task_update`, `task_claim`, and `task_done` when messaging is enabled. `post_message` accepts `task_id`.
 
+## Loops
+
+A `blocked` message **to or from** a loop's phase agents (not the chatless loop container) sets that loop to `needs_human`. The runner exits `3`, the same waiting code as an approval gate, and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, aflt also emits `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call.
+
+That wiring is always on for `blocked`. Putting the loop's unread messages and open tasks into **plan-next** and **revise** prompts is off unless you opt in. Those prompts then mark the included messages read.
+
+```json
+{ "coordination": true }
+```
+
+On the loop definition, or `"loop": { "coordination": true }` in the space `config.json`. `AFLT_LOOP_COORDINATION=1` turns it on for one run; `AFLT_LOOP_COORDINATION=0` forces it off even when the definition asks for it. A definition that sets `"coordination": false` wins over the config default.
+
 ## Delivery: held vs wake
 
 Every new message stores `delivery`:

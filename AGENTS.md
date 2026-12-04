@@ -15,6 +15,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 ## What's new (2026-12-04)
 
 - **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP `task_add` / `task_list` / `task_show` / `task_update` / `task_claim` / `task_done`) fold an append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` log. Message types add `handoff`, `status`, `review_request`, and `done`. `aflt msg --type handoff --task <id> --to <agent>` moves ownership. Messages with no type stay notes. Tests: `test/tasks.test.js`.
+- **Loop coordination** — a `blocked` message to or from a loop phase agent sets `needs_human` (runner exit `3`) and notify `message.blocked`. Plan-next and revise prompts include unread messages and open tasks when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Tests: `test/loop-coordination.test.js`.
 
 ## What's new (2026-12-03)
 

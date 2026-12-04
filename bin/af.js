@@ -7529,12 +7529,21 @@ async function cmdMsg(argv) {
       sessions: registry.list({ includeDone: true, includeArchived: true }),
       dryRun,
     });
+    let loopsNeeded = null;
+    if (result.needsHuman && typeof result.needsHuman.then === 'function') {
+      try {
+        loopsNeeded = await result.needsHuman;
+      } catch (err) {
+        loopsNeeded = { error: err && err.message ? err.message : String(err) };
+      }
+    }
     if (asJson) {
       emitJson({
         ok: true,
         dryRun: Boolean(result.dryRun),
         message: result.message,
         task: result.task || null,
+        needsHuman: loopsNeeded,
         skipped: (result.skipped || []).map((s) => ({ id: s.id, title: s.title })),
         skippedContainers: (result.skippedContainers || []).map((s) => ({
           id: s.id,
@@ -7575,6 +7584,14 @@ async function cmdMsg(argv) {
       if (result.skippedContainers && result.skippedContainers.length) {
         process.stderr.write(
           `skipped (loop container): ${result.skippedContainers.map((s) => s.title).join(', ')}\n`
+        );
+      }
+    }
+    if (loopsNeeded && Array.isArray(loopsNeeded.loops)) {
+      for (const row of loopsNeeded.loops) {
+        if (!row || (!row.pending && row.status !== 'needs_human')) continue;
+        process.stderr.write(
+          `loop ${row.loop} needs human${row.pending ? ' (runner will stop)' : ''}: aflt loop resume ${row.loop}\n`
         );
       }
     }
@@ -9296,6 +9313,31 @@ function loopGateBannerLines(state, name) {
   return lines;
 }
 
+function loopNeedsHumanBannerLines(state, name) {
+  if (!state || state.status !== 'needs_human') return null;
+  const loopName = name || state.name;
+  return [
+    `NEEDS HUMAN: loop ${loopName}`,
+    `  ${state.lastError || 'a blocked message stopped this loop'}`,
+    '',
+    '  The runner has exited. Nothing runs until a person resumes it.',
+    '',
+    `  Resume when you have weighed in:  aflt loop resume ${loopName}`,
+    `  Stop instead:                      aflt loop stop ${loopName}`,
+  ];
+}
+
+function printLoopNeedsHumanBanner(state, name, stream = process.stdout) {
+  const lines = loopNeedsHumanBannerLines(state, name);
+  if (!lines) return false;
+  const width = Math.max(...lines.map((l) => l.length)) + 2;
+  const rule = '='.repeat(Math.min(width, 100));
+  const color = stream.isTTY && !process.env.NO_COLOR;
+  const head = color ? `\x1b[1;33m${lines[0]}\x1b[0m` : lines[0];
+  stream.write(['', rule, head, ...lines.slice(1), rule, ''].join('\n') + '\n');
+  return true;
+}
+
 function printLoopGateBanner(state, name, stream = process.stdout) {
   const lines = loopGateBannerLines(state, name);
   if (!lines) return false;
@@ -9476,13 +9518,15 @@ async function cmdLoop(argv) {
           '\n'
       );
       printLoopGateBanner(result.state, result.state.name);
+    } else if (result.state && result.state.status === 'needs_human') {
+      printLoopNeedsHumanBanner(result.state, result.state.name);
     } else {
       process.stderr.write(
         `loop failed: ${result.error || result.status || 'unknown'}\n`
       );
     }
     await notify.flushPendingNotifies();
-    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
+    process.exitCode = loopLib.loopCommandExitCode(result);
     return;
   }
 
@@ -9574,6 +9618,7 @@ async function cmdLoop(argv) {
             `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${row.phaseId || '-'} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
               (row.gate && row.gate.waiting ? `  << WAITING FOR APPROVAL: aflt loop approve ${row.name}` : '') +
+              (row.status === 'needs_human' ? `  << NEEDS HUMAN: aflt loop resume ${row.name}` : '') +
               (row.status === 'failed' ? `  << FAILED: aflt loop status ${row.name} (retry: aflt loop resume ${row.name} --force)` : '') +
               '\n'
           );
@@ -9606,6 +9651,14 @@ async function cmdLoop(argv) {
         try {
           const saved = loopLib.loadState(result.name) || { name: result.name };
           printLoopGateBanner({ ...saved, gate: result.gate }, result.name);
+        } catch (_) {
+          /* ignore */
+        }
+      }
+      if (result.status === 'needs_human') {
+        try {
+          const saved = loopLib.loadState(result.name) || { name: result.name, status: 'needs_human' };
+          printLoopNeedsHumanBanner(saved, result.name);
         } catch (_) {
           /* ignore */
         }
@@ -9677,11 +9730,13 @@ async function cmdLoop(argv) {
           '\n'
       );
       printLoopGateBanner(result.state, name);
+    } else if (result.state && result.state.status === 'needs_human') {
+      printLoopNeedsHumanBanner(result.state, name);
     } else {
       process.stderr.write(`loop resume failed: ${result.error || result.status}\n`);
     }
     await notify.flushPendingNotifies();
-    process.exitCode = !result.ok ? 1 : result.state && result.state.gate && result.state.gate.waiting ? 3 : 0;
+    process.exitCode = loopLib.loopCommandExitCode(result);
     return;
   }
 
