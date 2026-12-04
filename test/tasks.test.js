@@ -413,4 +413,92 @@ describe('shared task list and handoffs', () => {
       proc2.kill();
     }
   });
+
+  it('concurrent claim lets exactly one session win', async () => {
+    const { w1, w2 } = seed();
+    const added = af(['task', 'add', 'Race', '--scope', 'fleet', '--json']);
+    assert.equal(added.status, 0, added.stderr);
+    const id = JSON.parse(added.stdout).task.id;
+
+    function runClaim(as) {
+      return new Promise((resolve) => {
+        const child = spawn(process.execPath, [afJs, 'task', 'claim', id, '--as', as, '--json'], {
+          env: afEnv({ AGENTFLEET_SESSION: as }),
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (d) => {
+          stdout += d;
+        });
+        child.stderr.on('data', (d) => {
+          stderr += d;
+        });
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+      });
+    }
+
+    const [r1, r2] = await Promise.all([runClaim(w1.id), runClaim(w2.id)]);
+    const results = [r1, r2];
+    const wins = results.filter((r) => r.status === 0);
+    const fails = results.filter((r) => r.status !== 0);
+    assert.equal(wins.length, 1, results.map((r) => r.stderr).join('\n'));
+    assert.equal(fails.length, 1);
+    assert.match(fails[0].stderr + fails[0].stdout, /owned by|NOT_OWNER/i);
+    const winner = JSON.parse(wins[0].stdout).task.owner;
+    assert.ok(winner === w1.id || winner === w2.id);
+    const shown = af(['task', 'show', id, '--json']);
+    assert.equal(JSON.parse(shown.stdout).task.owner, winner);
+  });
+
+  it('handoff and done refuse senders that are not owner, creator, or team master', () => {
+    const { master, w1, w2 } = seed();
+    const added = af(['task', 'add', 'Guarded', '--as', w1.id, '--json']);
+    const id = JSON.parse(added.stdout).task.id;
+    const claim = af(['task', 'claim', id, '--as', w1.id, '--json']);
+    assert.equal(claim.status, 0, claim.stderr);
+
+    const stealHandoff = af([
+      'msg', w1.title, 'not yours',
+      '--type', 'handoff',
+      '--task', id,
+      '--from', w2.id,
+    ]);
+    assert.equal(stealHandoff.status, 1);
+    assert.match(stealHandoff.stderr, /not allowed/i);
+
+    const stealDone = af(['msg', master.title, 'nope', '--type', 'done', '--task', id, '--from', w2.id]);
+    assert.equal(stealDone.status, 1);
+    assert.match(stealDone.stderr, /not allowed/i);
+
+    const masterHandoff = af([
+      'msg', w2.title, 'delegating',
+      '--type', 'handoff',
+      '--task', id,
+      '--from', master.id,
+      '--json',
+    ]);
+    assert.equal(masterHandoff.status, 0, masterHandoff.stderr);
+    assert.equal(JSON.parse(masterHandoff.stdout).task.owner, w2.id);
+
+    const humanDone = af(['task', 'done', id, '--json']);
+    assert.equal(humanDone.status, 0, humanDone.stderr);
+    assert.equal(JSON.parse(humanDone.stdout).task.status, 'done');
+  });
+
+  it('task write commands require messaging when an acting session is set', () => {
+    const registry = loadRegistry();
+    const muted = registry.add({
+      title: 'Muted',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0199',
+      cwd: project,
+      engine: 'cursor',
+      status: 'active',
+      project: 'demo',
+      messaging: false,
+    });
+    const blocked = af(['task', 'add', 'No msg', '--as', muted.id]);
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /messaging/i);
+  });
 });

@@ -81,13 +81,17 @@ aflt --space tutorial msg <agent> "yours" --type handoff --task <id> --from <ses
 
 That handoff is a normal message plus a task event: owner becomes `<agent>` and status becomes `claimed`. `blocked` sets `blocked`, `review_request` sets `review`, and `done` sets `done`. `--type status --task <id>` appends history and leaves the status as it is. Handoff needs one session (`--to` an id, a unique title, or `master`), not a channel or `all-siblings`.
 
+Sender rules (refused with `NOT_ALLOWED` before the message is written): **handoff** only when the sender is the task owner, the creator on an unowned task, or the team master of the current owner; **done** (message or `aflt task done` / MCP `task_done`) for the owner, creator, or owner's team master — a human at the CLI with no `--as` / `AGENTFLEET_SESSION` may still run `aflt task done`. Claims and task updates from messages re-read under the scope lock so two agents cannot claim the same open task at once.
+
+When `--as` or `AGENTFLEET_SESSION` is set, `aflt task` write commands require messaging enabled (same as MCP). MCP `owner` must be a registered session id or unique title, stored as the session id.
+
 MCP exposes the same operations as `task_add`, `task_list`, `task_show`, `task_update`, `task_claim`, and `task_done` when messaging is enabled. `post_message` accepts `task_id`.
 
 ## Loops
 
-A `blocked` message **to or from** a loop's phase agents (not the chatless loop container) sets that loop to `needs_human`. The runner exits `3`, the same waiting code as an approval gate, and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, the webhook event is `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call.
+A `blocked` message sets that loop to `needs_human` only when the **sender** is one of that loop's own agents (phase/worker sessions under the loop root, or the loop root master). The message is still delivered if an outside session sends `blocked` to a loop agent, but the loop keeps running and `needsHuman.loops` records `skipped: sender-not-in-loop`. When eligible, the runner exits `3` (same waiting code as an approval gate) and `aflt loop status` prints a NEEDS HUMAN banner. Resume with `aflt loop resume <name>` after a person has weighed in. When notify is configured, the webhook event is `message.blocked`. A runner that is still in a step stops at the next boundary instead of being killed mid-call; a `needs-human-request.json` left by a dead runner is ignored when it is older than the current runner lock.
 
-That wiring is always on for `blocked`. Putting the loop's unread messages and open tasks into **plan-next** and **revise** prompts is off unless you opt in. Those prompts then mark the included messages read.
+Putting the loop's unread messages and open tasks into **plan-next** and **revise** prompts is off unless you opt in. Those prompts quote message and task text inside an **untrusted-text** block (context only, not permission), mark only the first 20 unread messages read, and leave any further unread mail for the next prompt.
 
 ```json
 { "coordination": true }
@@ -101,7 +105,7 @@ On the loop definition, or `"loop": { "coordination": true }` in the space `conf
 
 The copy is a rewrite of each day's file from the fleet logs. Running sync twice does not add duplicate lines. Text is redacted with the same rules as other generated memory files.
 
-The mirror is on by default. Turn it off with `"memory": { "mirrorCoordination": false }` in `config.json`, or `AFLT_MEMORY_MIRROR=0`. `AFLT_MEMORY_MIRROR=1` turns it back on for one sync.
+The mirror is **off by default**. Turn it on with `"memory": { "mirrorCoordination": true }` in `config.json` (or top-level `"mirrorCoordination": true`), or `AFLT_MEMORY_MIRROR=1`. `AFLT_MEMORY_MIRROR=0` forces it off for one sync.
 
 ## Delivery: held vs wake
 

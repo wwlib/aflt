@@ -204,7 +204,7 @@ describe('loop coordination', () => {
     const prompt = inbox.appendCoordinationDigest(state, 'PLAN', { env: process.env });
     assert.match(prompt, /## Unread messages for this loop/);
     assert.match(prompt, /the gate is red/);
-    assert.match(prompt, /## Open tasks/);
+    assert.match(prompt, /Open tasks:/);
     assert.match(prompt, /Ship the gate/);
     assert.match(prompt, new RegExp(added.task.id));
     const unread = messages.inboxForSession(phase, { unreadOnly: true });
@@ -222,6 +222,83 @@ describe('loop coordination', () => {
     assert.equal(off, 'PLAN');
   });
 
+  it('marks only the first digest message cap as read when many unread exist', () => {
+    const prevRate = process.env.AGENTFLEET_MSG_RATE;
+    process.env.AGENTFLEET_MSG_RATE = '200';
+    try {
+    const { registry, messages, inbox } = mods();
+    const { root, phase, other } = seedLoop(registry);
+    const sessions = registry.list({ includeDone: true, includeArchived: true });
+    const cap = inbox.DIGEST_MSG_CAP;
+    for (let i = 0; i < cap + 5; i++) {
+      messages.postMessage({
+        fromSession: other,
+        to: phase.id,
+        text: `bulk-${i}`,
+        type: 'note',
+        sessions,
+      });
+    }
+    const state = {
+      name: 'coord',
+      loopRootSessionId: root.id,
+      definition: { name: 'coord', project: 'demo', cwd: project, coordination: true },
+    };
+    inbox.appendCoordinationDigest(state, 'PLAN', { env: process.env });
+    const unread = messages.inboxForSession(phase, { unreadOnly: true });
+    assert.equal(unread.length, 5);
+    const again = inbox.appendCoordinationDigest(state, 'PLAN', { env: process.env });
+    assert.match(again, /bulk-24/);
+    assert.equal(messages.inboxForSession(phase, { unreadOnly: true }).length, 0);
+    } finally {
+      if (prevRate === undefined) delete process.env.AGENTFLEET_MSG_RATE;
+      else process.env.AGENTFLEET_MSG_RATE = prevRate;
+    }
+  });
+
+  it('outside blocked to a loop agent is delivered but does not stop the loop', async () => {
+    const { registry, messages, loop } = mods();
+    const { root, phase, other } = seedLoop(registry);
+    saveRunning(loop, root.id);
+    const sent = messages.postMessage({
+      fromSession: other,
+      to: phase.id,
+      text: 'external halt',
+      type: 'blocked',
+      sessions: registry.list({ includeDone: true, includeArchived: true }),
+    });
+    assert.equal(sent.ok, true);
+    const noted = await sent.needsHuman;
+    assert.deepEqual(noted.loops, [{ loop: 'coord', skipped: 'sender-not-in-loop' }]);
+    assert.equal(loop.loadState('coord').status, 'running');
+    const inbox = messages.inboxForSession(phase, { unreadOnly: true });
+    assert.ok(inbox.some((m) => m.text === 'external halt'));
+  });
+
+  it('stale needs-human-request from a dead runner is ignored', async () => {
+    const { registry, loop } = mods();
+    const { root } = seedLoop(registry);
+    saveRunning(loop, root.id);
+    const reqFile = path.join(loop.loopDir('coord'), 'needs-human-request.json');
+    fs.mkdirSync(path.dirname(reqFile), { recursive: true });
+    fs.writeFileSync(
+      reqFile,
+      JSON.stringify({
+        messageId: 'm-stale',
+        reason: 'old runner',
+        at: '2020-01-01T00:00:00.000Z',
+      }) + '\n'
+    );
+    const lock = loop.lockPath('coord');
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(lock, `${process.pid}\n${os.hostname()}\n${new Date().toISOString()}\n{}\n`);
+    const state = loop.loadState('coord');
+    const out = await loop.finishIfNeedsHumanRequested(state, 'coord', process.env);
+    assert.equal(out, null);
+    assert.equal(fs.existsSync(reqFile), false);
+    assert.equal(loop.loadState('coord').status, 'running');
+  });
+
   it('a blocked message to or from a loop agent sets needs_human and notifies', async () => {
     const capture = await startCaptureServer();
     process.env.AFLT_NOTIFY_URL = capture.url;
@@ -231,8 +308,8 @@ describe('loop coordination', () => {
       saveRunning(loop, root.id);
       const sessions = registry.list({ includeDone: true, includeArchived: true });
       const sent = messages.postMessage({
-        fromSession: other,
-        to: phase.id,
+        fromSession: phase,
+        to: other.id,
         text: 'cannot continue',
         type: 'blocked',
         sessions,
@@ -403,7 +480,7 @@ describe('loop coordination', () => {
       assert.match(prompts[0], /ORIGINAL PROMPT/);
       assert.doesNotMatch(prompts[0], /## Unread messages/);
       assert.match(prompts[1], /eval-failed-marker/);
-      assert.match(prompts[1], /## Open tasks/);
+      assert.match(prompts[1], /Open tasks:/);
       assert.match(prompts[1], /Open follow-up/);
 
       const quiet = { ...def, name: 'coord-quiet', coordination: false };

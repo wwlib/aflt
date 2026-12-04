@@ -12,11 +12,11 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
-## What's new (2026-12-04)
+## What's new (unreleased)
 
-- **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP `task_add` / `task_list` / `task_show` / `task_update` / `task_claim` / `task_done`) fold an append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` log. Message types add `handoff`, `status`, `review_request`, and `done`. `aflt msg --type handoff --task <id> --to <agent>` moves ownership. Messages with no type stay notes. Tests: `test/tasks.test.js`.
-- **Loop coordination** — a `blocked` message to or from a loop phase agent sets `needs_human` (runner exit `3`) and notify `message.blocked`. Plan-next and revise prompts include unread messages and open tasks when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Tests: `test/loop-coordination.test.js`.
-- **Memory mirror** — `aflt memory sync` rewrites dated message and task summaries into `<project>/_aflt/messages/` and `tasks/` (markdown + JSONL). A second sync does not duplicate rows. Redaction matches other generated memory files. Off with `memory.mirrorCoordination: false` or `AFLT_MEMORY_MIRROR=0`. Tests: `test/memory-coordination.test.js`.
+- **Shared task list and handoffs** — `aflt task add|list|show|update|claim|done` (and MCP task tools when messaging is enabled) fold append-only `$AGENTFLEET_HOME/tasks/<scope>.jsonl` under a per-scope lock for claims, updates, and message-driven events. Message types add `handoff`, `status`, `review_request`, and `done`. `handoff --task` / `done --task` enforce sender rules (`NOT_ALLOWED` when the sender is not owner, creator, or the owner's team master; human CLI `task done` without `--as` is allowed). CLI write commands require messaging when an acting session is set, like MCP. Tests: `test/tasks.test.js`.
+- **Loop coordination** — `blocked` from a loop's own agents sets `needs_human` (runner exit `3`) and notify `message.blocked`; outside senders deliver but do not stop the loop (`skipped: sender-not-in-loop`). Plan-next/revise digests quote inbox/tasks in an untrusted-text block and mark only the first 20 unread messages read when `coordination` is on (definition, `config.json` `loop.coordination`, or `AFLT_LOOP_COORDINATION=1`; default off). Stale `needs-human-request.json` from a prior runner is ignored. Tests: `test/loop-coordination.test.js`.
+- **Memory mirror** — opt-in `aflt memory sync` copy of message/task logs into `<project>/_aflt/messages/` and `tasks/` (markdown + JSONL, redacted, collected once per sync). On with `memory.mirrorCoordination: true` or `AFLT_MEMORY_MIRROR=1`; `AFLT_MEMORY_MIRROR=0` forces off. Tests: `test/memory-coordination.test.js`.
 
 ## What's new (2026-12-03)
 

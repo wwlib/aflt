@@ -7224,6 +7224,19 @@ function taskActor(flags, asJson) {
   return session;
 }
 
+function taskRequireMessaging(actor, asJson) {
+  if (!actor) return;
+  try {
+    messages.assertEnabled(actor);
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+}
+
+function taskSessions() {
+  return registry.list({ includeDone: true, includeArchived: true });
+}
+
 function emitTaskResult(result, asJson, text) {
   if (asJson) {
     emitJson(result);
@@ -7248,6 +7261,7 @@ function cmdTask(argv) {
 
   try {
     if (sub === 'add') {
+      taskRequireMessaging(actor, asJson);
       const title = args.slice(1).join(' ').trim();
       if (!title) fail('usage: aflt task add <title> [--body TEXT] [--scope S] [--json]', { json: asJson });
       if (flags.body === true) fail('--body requires text', { json: asJson });
@@ -7348,6 +7362,7 @@ function cmdTask(argv) {
     }
 
     if (sub === 'update') {
+      taskRequireMessaging(actor, asJson);
       const id = args[1];
       if (!id) fail('usage: aflt task update <id> [--title T] [--body TEXT] [--status S] [--json]', { json: asJson });
       if (flags.title === true) fail('--title requires text', { json: asJson });
@@ -7383,6 +7398,7 @@ function cmdTask(argv) {
       if (!actor) {
         fail('claim needs an acting session (--as or AGENTFLEET_SESSION)', { json: asJson });
       }
+      taskRequireMessaging(actor, asJson);
       const result = tasks.claimTask(id, actor.id, { dryRun, force: Boolean(flags.force) });
       const t = result.task;
       emitTaskResult(
@@ -7396,10 +7412,10 @@ function cmdTask(argv) {
     if (sub === 'done') {
       const id = args[1];
       if (!id) fail('usage: aflt task done <id> [--as <session>] [--json]', { json: asJson });
-      if (!actor) {
-        fail('done needs an acting session (--as or AGENTFLEET_SESSION)', { json: asJson });
-      }
-      const result = tasks.doneTask(id, actor.id, { dryRun });
+      if (actor) taskRequireMessaging(actor, asJson);
+      const result = actor
+        ? tasks.doneTask(id, actor.id, { dryRun, sessions: taskSessions() })
+        : tasks.doneTask(id, null, { dryRun, allowHuman: true });
       const t = result.task;
       emitTaskResult(
         result,

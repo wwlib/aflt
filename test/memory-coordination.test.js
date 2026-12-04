@@ -133,9 +133,10 @@ describe('memory coordination mirror', () => {
     const { secret, memory, registry } = seed();
     const sessions = registry.list({ includeDone: true, includeArchived: true });
     const dry = memory.syncMemory(sessions, { projects: ['demo'], dryRun: true, env: process.env });
-    assert.equal(dry.coordinationMirror, true);
+    assert.equal(dry.coordinationMirror, false);
     assert.equal(msgFiles().length, 0);
 
+    process.env.AFLT_MEMORY_MIRROR = '1';
     const first = memory.syncMemory(sessions, { projects: ['demo'], env: process.env });
     assert.equal(first.ok, true);
     const names = msgFiles();
@@ -179,18 +180,21 @@ describe('memory coordination mirror', () => {
     assert.equal(fs.readFileSync(path.join(repo, 'demo', '_aflt', 'messages', todayJson[0]), 'utf8').trim().split('\n').length, 1);
   });
 
-  it('memory.mirrorCoordination false and AFLT_MEMORY_MIRROR=0 skip the copy', () => {
+  it('memory.mirrorCoordination true, env off, and AFLT_MEMORY_MIRROR override', () => {
     const { memory, registry } = seed();
     fs.writeFileSync(
       path.join(home, 'config.json'),
-      JSON.stringify({ memoryRepo: repo, memory: { mirrorCoordination: false } }) + '\n'
+      JSON.stringify({ memoryRepo: repo, memory: { mirrorCoordination: true } }) + '\n'
     );
     delete process.env.AFLT_MEMORY_REPO;
+    delete process.env.AFLT_MEMORY_MIRROR;
     const sessions = registry.list({ includeDone: true, includeArchived: true });
-    const off = memory.syncMemory(sessions, { projects: ['demo'], env: process.env });
-    assert.equal(off.coordinationMirror, false);
-    assert.equal(msgFiles().length, 0);
+    const on = memory.syncMemory(sessions, { projects: ['demo'], env: process.env });
+    assert.equal(on.coordinationMirror, true);
+    assert.ok(msgFiles().length > 0);
 
+    fs.rmSync(path.join(repo, 'demo', '_aflt', 'messages'), { recursive: true, force: true });
+    fs.rmSync(path.join(repo, 'demo', '_aflt', 'tasks'), { recursive: true, force: true });
     process.env.AFLT_MEMORY_MIRROR = '1';
     const forced = memory.syncMemory(sessions, { projects: ['demo'], env: process.env });
     assert.equal(forced.coordinationMirror, true);
