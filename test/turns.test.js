@@ -754,6 +754,75 @@ describe('interactive turn capture', () => {
     assert.notEqual(rows[0].usage.accuracy, 'reported');
   });
 
+  it('headless dedupe does not match prompts that share only the safety preamble', () => {
+    const turns = loadTurns(home);
+    const preamble =
+      'Do not switch to plan mode.\nNever use pkill/killall or pattern-matched kills; only stop PIDs you started.';
+    const promptA = `${preamble}\n\nBuild milestone A with tests.`;
+    const promptB = `${preamble}\n\nBuild milestone B with docs only.`;
+    const headless = {
+      v: 1,
+      turnId: 'h-a',
+      at: '2026-12-02T10:00:00.000Z',
+      sessionId: 's1',
+      engine: 'cursor',
+      source: 'headless-run',
+      prompt: promptA,
+      reply: 'done-a',
+    };
+    const transcript = {
+      prompt: `<user_query>\n${promptB}\n</user_query>`,
+      reply: 'done-b',
+      at: '2026-12-02T10:00:05.000Z',
+    };
+    const match = turns.findMatchingHeadlessRunTurn([headless], transcript, { ignoreReply: true });
+    assert.equal(match, null);
+  });
+
+  it('syncCursorSession keeps interactive transcript hours after identical headless prompt', () => {
+    const turns = loadTurns(home);
+    const usage = require('../lib/usage');
+    const chatId = 'aaaaaaaa-bbbb-1111-2222-333333333333';
+    const cursorHome = path.join(home, '.cursor');
+    process.env.AGENTFLEET_CURSOR_HOME = cursorHome;
+    const dir = path.join(cursorHome, 'projects', 'Users-test-proj', 'agent-transcripts', chatId);
+    fs.mkdirSync(dir, { recursive: true });
+    const barePrompt = 'Implement feature X in src/foo.js only.';
+    const session = { id: 'cur-hours-later', title: 'Later', engine: 'cursor', chatId };
+    turns.appendTurn({
+      sessionId: session.id,
+      chatId,
+      engine: 'cursor',
+      source: 'headless-run',
+      at: '2026-12-02T10:00:00.000Z',
+      prompt: barePrompt,
+      reply: 'headless ok',
+      usage: usage.estimateUsageFromText({ prompt: barePrompt, reply: 'headless ok', cli: 'cursor' }),
+    });
+    const wrapped =
+      '<timestamp>Tue</timestamp>\n<user_query>\n' + barePrompt + '\n</user_query>';
+    fs.writeFileSync(
+      path.join(dir, `${chatId}.jsonl`),
+      [
+        JSON.stringify({
+          role: 'user',
+          id: 'u-later',
+          timestamp: '2026-12-02T16:00:00.000Z',
+          message: { content: [{ type: 'text', text: wrapped }] },
+        }),
+        JSON.stringify({
+          role: 'assistant',
+          id: 'a-later',
+          timestamp: '2026-12-02T16:00:00.000Z',
+          message: { content: [{ type: 'text', text: 'interactive done' }] },
+        }),
+      ].join('\n') + '\n'
+    );
+    const sync = turns.syncCursorSession(session, { env: process.env, apply: true, fullScan: true });
+    assert.equal(sync.written, 1, 'six hours later must not dedupe against headless-run');
+    assert.equal(turns.readTurns(session.id).length, 2);
+  });
+
   it('OSC candidate never invents prompt/reply text', () => {
     const turns = loadTurns(home);
     const session = { id: 'osc-1', engine: 'copilot', chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' };

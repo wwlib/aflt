@@ -608,15 +608,28 @@ Usage:
                             --fresh starts a new state (0 of N) when the loop
                             already completed (same fleethome; prefer over a
                             new space so the default Loops view still shows it).
+                            A completed loop whose file gained phases is not
+                            mutated; use \`aflt loop continue\` (hint printed).
                             Model: phase.model, else definition.model, else
                             COPILOT_MODEL when the phase engine is copilot,
                             else config.json defaultModel (alias model).
                             Improve rounds added by plan-next do not inherit the
                             planner's model: they use plan-next improveModel,
                             else definition improveModel, else the chain above.
-  aflt loop start <file> [--json]
+  aflt loop continue <name|file> [--dry-run] [--json]
+                            [--force] [--allow-existing]
+                            Continue a completed loop: reload the definition
+                            file (or stored definitionPath), keep passed phases,
+                            append new phase ids, re-run acceptanceEval at the
+                            end. maxRuns/maxHours/maxTokens reset per
+                            continuation; maxPhases counts total phases.
+                            Nothing-to-do (no pending phases and unchanged
+                            goal/acceptance) exits non-zero without mutating.
+  aflt loop start <file> [--json] [--fresh]
                             Register a loop as active for the dashboard
                             scheduler (does not run phases in this process).
+                            Refuses a completed loop unless --fresh (use
+                            \`aflt loop continue\` to append phases).
   aflt loop pause <name> [--json]
                             Pause an active/running loop (runner yields; stays
                             registered until stop).
@@ -629,7 +642,8 @@ Usage:
   aflt loop resume <name> [--json]
                             Resume a paused/stopped/running loop from saved state
                             (runs in this process). Dashboard API resume only
-                            re-activates for the scheduler.
+                            re-activates for the scheduler. Completed loops hint
+                            at \`aflt loop continue\`.
   aflt loop approve <name> [--json]
                             Release an approval gate (phase gate: "approve";
                             emits loop.gate.approved and re-activates for the
@@ -804,7 +818,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | start <file> | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> | approve <name> [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -902,7 +916,9 @@ function earlyHelpUsage(argv) {
       if (sub === 'validate') return 'usage: aflt loop validate <file> [--json]';
       if (sub === 'run')
         return 'usage: aflt loop run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]';
-      if (sub === 'start') return 'usage: aflt loop start <file> [--json]';
+      if (sub === 'continue')
+        return 'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]';
+      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh]';
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
       if (sub === 'stop') return 'usage: aflt loop stop <name> [--json]';
@@ -9390,9 +9406,23 @@ async function cmdLoop(argv) {
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
   }
-  if (['run', 'start', 'status', 'resume', 'approve', 'pause', 'stop', 'init'].includes(sub)) {
+  if (
+    ['run', 'continue', 'start', 'status', 'resume', 'approve', 'pause', 'stop', 'init'].includes(
+      sub
+    )
+  ) {
     let spaceCwd = process.cwd();
     if ((sub === 'run' || sub === 'start') && args[1]) {
+      try {
+        const loaded = loopLib.loadDefinitionFile(args[1]);
+        const defDir = path.dirname(loaded.path);
+        const root = loopLib.projectRootFromDefinitionDir(defDir);
+        if (root) spaceCwd = root;
+      } catch (_) {
+        /* keep cwd */
+      }
+    }
+    if (sub === 'continue' && args[1] && loopLib.looksLikeLoopFileArg(args[1])) {
       try {
         const loaded = loopLib.loadDefinitionFile(args[1]);
         const defDir = path.dirname(loaded.path);
@@ -9408,7 +9438,7 @@ async function cmdLoop(argv) {
         spaceCwd = path.resolve(loopInitFlags.cwd);
       }
     }
-    if ((sub === 'run' || sub === 'init') && !hasHelpFlag(argv)) {
+    if ((sub === 'run' || sub === 'continue' || sub === 'init') && !hasHelpFlag(argv)) {
       enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
     } else if (['start', 'status', 'resume', 'approve', 'pause', 'stop'].includes(sub)) {
       const loopInit = require('../lib/loop-init');
@@ -9423,7 +9453,7 @@ async function cmdLoop(argv) {
     }
   }
   if (
-    (sub === 'run' || sub === 'resume') &&
+    (sub === 'run' || sub === 'resume' || sub === 'continue') &&
     !flags['dry-run'] &&
     process.env.AFLT_LOOP_RUNNER_CHILD !== '1'
   ) {
@@ -9489,6 +9519,7 @@ async function cmdLoop(argv) {
         forceTools: Boolean(flags.force),
         allowExisting: Boolean(flags['allow-existing']),
         createWorktree: Boolean(flags['create-worktree']),
+        json: asJson,
       });
     } catch (err) {
       fail(err.message, { json: asJson });
@@ -9501,6 +9532,7 @@ async function cmdLoop(argv) {
         path: result.path || null,
         name: result.state ? result.state.name : result.name || null,
         message: result.message || null,
+        hint: result.hint || null,
         error: result.error || (result.errors && result.errors.join('; ')) || null,
         errors: result.errors || null,
         warnings: result.warnings || null,
@@ -9532,7 +9564,11 @@ async function cmdLoop(argv) {
       );
       for (const p of result.phases) {
         process.stdout.write(
-          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}\n`
+          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}` +
+            (p.acceptance
+              ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
+              : '') +
+            '\n'
         );
       }
       if (!result.ok) {
@@ -9546,6 +9582,7 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      if (result.hint) process.stderr.write(`${result.hint}\n`);
       printLoopGateBanner(result.state, result.state.name);
     } else if (result.state && result.state.status === 'needs_human') {
       printLoopNeedsHumanBanner(result.state, result.state.name);
@@ -9559,12 +9596,101 @@ async function cmdLoop(argv) {
     return;
   }
 
-  if (sub === 'start') {
-    const file = args[1];
-    if (!file) fail('usage: aflt loop start <file> [--json]');
+  if (sub === 'continue') {
+    const target = args[1];
+    if (!target) {
+      fail(
+        'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]'
+      );
+    }
+    const dryRun = Boolean(flags['dry-run']);
     let result;
     try {
-      result = loopLib.startFromFile(file);
+      result = await loopLib.continueLoop(target, {
+        dryRun,
+        forceTools: Boolean(flags.force),
+        allowExisting: Boolean(flags['allow-existing']),
+        json: asJson,
+      });
+    } catch (err) {
+      if (err && err.code === 'LOOP_BUSY') fail(err.message, { json: asJson });
+      fail(err.message, { json: asJson });
+    }
+    if (asJson) {
+      emitJson({
+        ok: Boolean(result.ok),
+        dryRun: Boolean(result.dryRun),
+        continue: true,
+        status: result.status || null,
+        path: result.path || null,
+        name: result.state ? result.state.name : result.name || null,
+        message: result.message || null,
+        hint: result.hint || null,
+        nothingToDo: Boolean(result.nothingToDo),
+        error: result.error || (result.errors && result.errors.join('; ')) || null,
+        errors: result.errors || null,
+        warnings: result.warnings || null,
+        cwd: result.cwd || (result.workdir && result.workdir.cwd) || null,
+        permissions: result.permissions || null,
+        model: result.model || null,
+        workdir: result.workdir || null,
+        plan: result.plan || (result.dryRun ? result : null),
+        state: result.state
+          ? {
+              name: result.state.name,
+              status: result.state.status,
+              phaseId: result.state.phaseId,
+              phaseIndex: result.state.phaseIndex,
+              attempt: result.state.attempt,
+              step: result.state.step,
+              runsUsed: result.state.runsUsed,
+              continuationCount: result.state.continuationCount || 0,
+              continuedAt: result.state.continuedAt || null,
+            }
+          : null,
+      });
+    } else if (result.dryRun) {
+      const plan = result.plan || {};
+      process.stdout.write(
+        `dry-run continue: loop "${result.name}" — reason=${plan.reason || result.reason || '-'}` +
+          (result.nothingToDo ? ' (nothing to do)' : '') +
+          '\n' +
+          `  cwd: ${result.cwd || '-'}\n` +
+          formatWorkdirLine(result) +
+          `  passed: ${(plan.passedPhaseIds || []).join(', ') || '(none)'}\n` +
+          `  pending: ${(plan.pendingPhaseIds || []).join(', ') || '(none)'}\n` +
+          `  added: ${(plan.addedPhaseIds || []).join(', ') || '(none)'}\n` +
+          (result.message ? `  ${result.message}\n` : '')
+      );
+      if (!result.ok) {
+        for (const e of result.errors || []) process.stderr.write(`error: ${e}\n`);
+        if (result.error && !(result.errors || []).includes(result.error)) {
+          process.stderr.write(`error: ${result.error}\n`);
+        }
+      }
+    } else if (result.ok) {
+      process.stdout.write(
+        `loop "${result.state ? result.state.name : target}" ${result.status}` +
+          (result.message ? ` (${result.message})` : '') +
+          '\n'
+      );
+      printLoopGateBanner(result.state, result.state ? result.state.name : target);
+    } else {
+      process.stderr.write(
+        `loop continue failed: ${result.error || result.status || 'unknown'}\n`
+      );
+    }
+    await notify.flushPendingNotifies();
+    process.exitCode = loopLib.loopCommandExitCode(result);
+    return;
+  }
+
+  if (sub === 'start') {
+    const file = args[1];
+    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh]');
+    let result;
+    try {
+      result = loopLib.startFromFile(file, { fresh: Boolean(flags.fresh) });
     } catch (err) {
       fail(err.message, { json: asJson });
     }
@@ -9654,6 +9780,20 @@ async function cmdLoop(argv) {
         }
       }
     } else {
+      const phaseLines = [];
+      const pipe = Array.isArray(result.pipeline) ? result.pipeline : [];
+      if (pipe.length) {
+        phaseLines.push('phases:');
+        for (const p of pipe) {
+          phaseLines.push(`  - ${p.id}: ${p.status || 'pending'}`);
+          if (p.acceptance) {
+            const acc = String(p.acceptance);
+            phaseLines.push(
+              `    acceptance: ${acc.length > 160 ? `${acc.slice(0, 157)}...` : acc}`
+            );
+          }
+        }
+      }
       process.stdout.write(
         [
           `name: ${result.name}`,
@@ -9663,6 +9803,18 @@ async function cmdLoop(argv) {
           `runsUsed: ${result.runsUsed}`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,
+          result.goal ? `goal: ${result.goal}` : null,
+          result.acceptance ? `acceptance: ${result.acceptance}` : null,
+          result.continuationCount
+            ? `continued: ${result.continuationCount}×` +
+              (result.continuedAt ? ` (last ${result.continuedAt})` : '') +
+              (Array.isArray(result.continuations) &&
+              result.continuations.length &&
+              result.continuations[result.continuations.length - 1].addedPhaseIds &&
+              result.continuations[result.continuations.length - 1].addedPhaseIds.length
+                ? ` +${result.continuations[result.continuations.length - 1].addedPhaseIds.join(',')}`
+                : '')
+            : null,
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
           result.lastError ? `lastError: ${result.lastError}` : null,
@@ -9672,6 +9824,7 @@ async function cmdLoop(argv) {
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
+          ...phaseLines,
         ]
           .filter(Boolean)
           .join('\n') + '\n'
@@ -9729,7 +9882,10 @@ async function cmdLoop(argv) {
     if (!name) fail('usage: aflt loop resume <name> [--json]');
     let result;
     try {
-      result = await loopLib.resumeLoop(name, { force: Boolean(flags.force) });
+      result = await loopLib.resumeLoop(name, {
+        force: Boolean(flags.force),
+        json: asJson,
+      });
     } catch (err) {
       if (err && err.code === 'LOOP_BUSY') fail(err.message, { json: asJson });
       fail(err.message, { json: asJson });
@@ -9740,6 +9896,7 @@ async function cmdLoop(argv) {
         status: result.status || null,
         error: result.error || null,
         message: result.message || null,
+        hint: result.hint || null,
         state: result.state
           ? {
               name: result.state.name,
@@ -9758,6 +9915,7 @@ async function cmdLoop(argv) {
           (result.message ? ` (${result.message})` : '') +
           '\n'
       );
+      if (result.hint) process.stderr.write(`${result.hint}\n`);
       printLoopGateBanner(result.state, name);
     } else if (result.state && result.state.status === 'needs_human') {
       printLoopNeedsHumanBanner(result.state, name);

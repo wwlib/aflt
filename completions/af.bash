@@ -292,17 +292,19 @@ _af() {
       ;;
     loop)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "init validate run start pause status stop resume approve" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "init" ]]; then
         COMPREPLY=( $(compgen -W "--engine --model --build-model --plan-model --out --dry-run --force --no-gate --no-dashboard --no-agents-pointer --budget-credits --budget-hours --isolated --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "validate" || "${COMP_WORDS[2]}" == "start" ]]; then
-        COMPREPLY=( $(compgen -W "--json" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--json --fresh" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "run" ]]; then
-        COMPREPLY=( $(compgen -W "--dry-run --json --fresh" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--dry-run --json --fresh --force --allow-existing --create-worktree" -- "${cur}") )
+      elif [[ "${COMP_WORDS[2]}" == "continue" ]]; then
+        COMPREPLY=( $(compgen -W "--dry-run --json --force --allow-existing" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "status" || "${COMP_WORDS[2]}" == "stop" || "${COMP_WORDS[2]}" == "resume" || "${COMP_WORDS[2]}" == "pause" || "${COMP_WORDS[2]}" == "approve" ]]; then
         COMPREPLY=( $(compgen -W "--json --force" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "init validate run start pause status stop resume approve --json --dry-run" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve --json --dry-run" -- "${cur}") )
       fi
       ;;
     service)

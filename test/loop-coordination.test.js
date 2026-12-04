@@ -324,6 +324,14 @@ describe('loop coordination', () => {
       assert.equal(loop.loopCommandExitCode({ ok: false, status: 'needs_human', state }), 3);
       assert.equal(loop.loopCommandExitCode({ ok: false, status: 'failed', state: { status: 'failed' } }), 1);
       assert.equal(
+        loop.loopCommandExitCode({
+          ok: false,
+          status: 'refused',
+          state: { status: 'waiting', gate: { waiting: true } },
+        }),
+        1
+      );
+      assert.equal(
         loop.loopCommandExitCode({ ok: true, state: { status: 'waiting', gate: { waiting: true } } }),
         3
       );

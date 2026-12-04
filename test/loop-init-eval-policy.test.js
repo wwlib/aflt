@@ -144,13 +144,13 @@ describe('loop init eval-milestone policy', () => {
     assert.match(r.errors.join('\n'), /infraRetries/);
   });
 
-  it('loop guide section 11 example passes policy when prompts exist', () => {
+  it('loop guide Shape example passes policy when prompts exist', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-liep-g-'));
     try {
       const guide = fs.readFileSync(path.join(__dirname, '..', 'templates', 'loop-guide.md'), 'utf8');
-      const start = guide.indexOf('## 11. Shape');
+      const start = guide.indexOf('## 12. Shape');
       const block = guide.slice(start).match(/```json\n([\s\S]*?)\n```/);
-      assert.ok(block, 'section 11 JSON block');
+      assert.ok(block, 'Shape section JSON block');
       const raw = JSON.parse(block[1].replace(/<[^>]+>/g, 'tierA'));
       const dir = path.join(tmp, '.agentfleet', 'prompts');
       fs.mkdirSync(dir, { recursive: true });

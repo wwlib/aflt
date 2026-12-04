@@ -424,6 +424,66 @@ describe('aflt loop milestone 3', () => {
     }
   });
 
+  it('dashboard API refuses POST /api/loops/start on a completed loop', async () => {
+    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(
+      process.env.AGENTFLEET_HOME || home
+    );
+    process.env.AGENTFLEET_HOME = space.home;
+    clearMods();
+    const loop = require('../lib/loop');
+    const dash = require('../lib/dashboard');
+
+    const handle = dash.createDashboardServer({
+      loopScheduler: false,
+      sseIntervalMs: 60_000,
+      registryPollMs: 60_000,
+      captureTurns: false,
+    });
+    await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
+    const port = handle.server.address().port;
+    try {
+      const state = JSON.parse((await httpRequest(port, '/api/state')).body);
+      const token = state.actions.actionToken;
+      const headers = { 'x-aflt-action-token': token };
+
+      const def = baseDef({
+        name: 'done-start',
+        phases: [
+          {
+            id: 'm1',
+            type: 'script',
+            eval: { command: ['true'], exitCode: 0 },
+            onPass: 'none',
+          },
+        ],
+      });
+      const save = await httpRequest(port, '/api/loops', {
+        method: 'POST',
+        headers,
+        body: { definition: def },
+      });
+      assert.equal(save.status, 200, save.body);
+      const saved = JSON.parse(save.body);
+      const file = writeLoopFile(cwd, 'done-start-run.json', def);
+      const runResult = await loop.runFromFile(file, runOpts({ env: afEnv({ AGENTFLEET_HOME: space.home }) }));
+      assert.equal(runResult.status, 'completed', runResult.error || runResult.status);
+
+      const again = await httpRequest(port, '/api/loops/start', {
+        method: 'POST',
+        headers,
+        body: { path: saved.path },
+      });
+      assert.equal(again.status, 409, again.body);
+      const body = JSON.parse(again.body);
+      assert.equal(body.ok, false);
+      assert.match(String(body.error || ''), /aflt loop continue/i);
+      assert.match(String(body.error || ''), /--fresh/);
+      assert.equal(loop.loadState('done-start', { home: space.home }).status, 'completed');
+    } finally {
+      await handle.close();
+    }
+  });
+
   it('pure UI helpers render loop list, pipeline, and detail', () => {
     const ui = require('../templates/dashboard/dashboard.js');
     assert.equal(ui.formatLoopElapsed(0), '—');
