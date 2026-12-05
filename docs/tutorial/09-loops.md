@@ -31,9 +31,10 @@ New project? [14 — New looped project](14-new-project.md) walks through `aflt 
 
 **Unattended runs:** prefer **`aflt loop start <file>`** plus **`aflt dashboard
 --serve`** (Loops tab + in-process scheduler; pass `--space` or set `AFLT_SPACE`
-so the UI preselects that home — bare serve starts unbound (picker / `?space=`); one process schedules every space
-space alphabetically), or run the loop inside **tmux**
-so the session survives logout. Do not use `nohup` — use start/scheduler or tmux.
+so the UI preselects that home — bare serve starts unbound with a picker /
+`?space=`, and one process schedules every named space it can lease), or run
+the loop inside **tmux** so the session survives logout. Do not use `nohup` —
+use start/scheduler or tmux.
 `loop start` registers the loop for the dashboard scheduler. The scheduler
 respects the runner lock (one process per loop), resumes dead locks on server
 start, and honors pause/stop from the API. Foreground `aflt loop run` / `resume`

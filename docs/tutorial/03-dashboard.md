@@ -27,31 +27,34 @@ Binding beyond loopback (LAN) is possible with `--host`, but write/action endpoi
 
 `--capture-completions` opts into writing Copilot Task Complete events as memory status notes. Activity collection does not change session lifecycle or Herdr, but may append local turns under `runs/<id>/turns.jsonl`.
 
-The server also starts a **loop scheduler**: registered active loops in the selected fleet can launch workers, update state, and write configured loop memory notes. Serving is therefore not always passive. A snapshot starts no scheduler.
+The server also starts **loop schedulers**: it discovers named spaces and
+acquires a per-space `scheduler.lease` (pid+host) so registered active loops in
+every space it can lease can launch workers, update state, and write configured
+loop memory notes. Serving is therefore not always passive. A snapshot starts no
+scheduler.
 
 Blocks until SIGINT/SIGTERM.
 
 ## Space switcher (read other fleets from one server)
 
-The dashboard you start is the **serving** space: its loop scheduler and SSE
-refresh always target that home. Mutation APIs (archive, loop start/approve,
-Herdr focus) apply to whichever space you are **viewing** — the header **Space**
-dropdown or `?space=<name>` on the URL.
+`aflt dashboard --serve` starts with **no space bound**. Mutation APIs (archive,
+loop start/approve, Herdr focus) apply to whichever space you are **viewing** —
+the header **Space** dropdown or `?space=<name>` on the URL. Without a space,
+APIs return `needsSpace` + the space list (never a silent default).
 
 The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
-`(default)` row for the fleet-root home). With no `?space=`, a dashboard started
-with `--space NAME` opens that serve space; otherwise a still-valid saved pick
-wins, else the first named space — and the UI puts `?space=` in the URL. If there
-are no named spaces yet, it shows an empty state (`aflt space create <name>`)
-instead of the fleet root. The choice is stored in `localStorage` and mirrored
-in the URL (`?space=` wins on reload). When you view a space this process is not
-serving, the meta line notes that writes land there but the loop scheduler is not
-running for that space; the UI shows a short notice after cross-space loop actions.
+`(default)` row for the fleet-root home). With no `?space=`, the UI shows a
+space picker. `--space` / `AFLT_SPACE` / project `space` only **preselect**
+(redirect `/` → `/?space=X`). The choice is stored in `localStorage` and
+mirrored in the URL (`?space=` wins on reload). If there are no named spaces
+yet, it shows an empty state (`aflt space create <name>`). One process schedules
+loops for every space it can lease (`/api/spaces` reports per-space scheduler
+`status`: `attached` / `held-other` / `legacy-dashboard` / `not-attached`); it
+skips spaces another live dashboard already owns.
 
-You do not need a second `dashboard --serve` on another port just to inspect or
-mutate another space from one tab. You still run `aflt --space tutorial dashboard
---serve` (or a LaunchAgent per space) when you want **that** space's scheduler to
-pick up active loops unattended.
+You do not need a second `dashboard --serve` on another port just to inspect,
+mutate, or schedule another space from one tab. Pass `--space tutorial` only
+when you want that home preselected in the UI.
 
 `GET /api/spaces` lists each named space with its **live** bind when a dashboard
 is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and keeps the

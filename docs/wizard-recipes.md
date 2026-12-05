@@ -9,7 +9,7 @@ Multi-step project wizards for `aflt --interactive` (Wizard view: `4` or `w`) an
 | Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
 | User | `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/` |
 
-Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build phases for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not crash the TUI).
+Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build phases for a tiny Node CLI; a real run takes about 4 minutes) and **`retro-rpg-example`** (longer tile-RPG loop; brief `retro-rpg-brief.md`). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not crash the TUI).
 
 ## Recipe shape
 
