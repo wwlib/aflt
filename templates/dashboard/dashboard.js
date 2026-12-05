@@ -1296,9 +1296,65 @@ function renderLoopStepPipeline(steps) {
 }
 
 /**
+ * Plain-text phase id · title label (matches CLI). Empty/missing title → id only.
+ * @param {string|null|undefined} id
+ * @param {string|null|undefined} title
+ * @returns {string}
+ */
+function formatPhaseDisplayLabel(id, title) {
+  const idStr =
+    id == null || String(id).trim() === '' ? 'phase' : String(id).trim();
+  const t = title == null ? '' : String(title).trim();
+  return t ? idStr + ' · ' + t : idStr;
+}
+
+/**
+ * HTML-safe phase id · title. Escapes id and title separately.
+ * Optional acceptance becomes the element's title attribute when provided
+ * via opts.acceptance (caller wraps or uses the returned {html, titleAttr}).
+ * @param {{id?: string|null, title?: string|null, acceptance?: string|null}|string|null|undefined} phaseOrId
+ * @param {{title?: string|null, acceptance?: string|null}|string|null|undefined} [titleOrOpts]
+ * @returns {string} escaped HTML fragment
+ */
+function formatPhaseDisplayLabelHtml(phaseOrId, titleOrOpts) {
+  let id = null;
+  let title = null;
+  let acceptance = null;
+  if (phaseOrId && typeof phaseOrId === 'object' && !Array.isArray(phaseOrId)) {
+    id = phaseOrId.id;
+    title = phaseOrId.title;
+    acceptance = phaseOrId.acceptance;
+  } else {
+    id = phaseOrId;
+    if (titleOrOpts && typeof titleOrOpts === 'object' && !Array.isArray(titleOrOpts)) {
+      title = titleOrOpts.title;
+      acceptance = titleOrOpts.acceptance;
+    } else {
+      title = titleOrOpts;
+    }
+  }
+  const idStr =
+    id == null || String(id).trim() === '' ? 'phase' : String(id).trim();
+  const t = title == null ? '' : String(title).trim();
+  const label = t
+    ? escapeHtml(idStr) + ' · ' + escapeHtml(t)
+    : escapeHtml(idStr);
+  if (acceptance != null && String(acceptance).trim()) {
+    return (
+      '<span title="' +
+      escapeHtml(String(acceptance)) +
+      '">' +
+      label +
+      '</span>'
+    );
+  }
+  return label;
+}
+
+/**
  * Phase label for Loops list/detail. Terminal completed → empty/"—";
  * failed/stopped → "<lastPhaseId> (last)" so the ending phase stays visible.
- * Live loops keep round.current / phaseId.
+ * Live loops keep round.current / phaseId. Optional phaseTitle → `id · title`.
  * @returns {string|null} null means omit from list meta; detail uses "—" for empty.
  */
 function formatLoopPhaseLabel(loop) {
@@ -1307,10 +1363,16 @@ function formatLoopPhaseLabel(loop) {
   if (status === 'completed') return null;
   if (status === 'failed' || status === 'stopped') {
     const last = loop.lastPhaseId || loop.phaseId || null;
-    return last ? String(last) + ' (last)' : null;
+    if (!last) return null;
+    const base = formatPhaseDisplayLabel(last, loop.phaseTitle);
+    return base + ' (last)';
   }
-  if (loop.round && loop.round.current) return String(loop.round.current);
-  if (loop.phaseId) return String(loop.phaseId);
+  if (loop.round && loop.round.current) {
+    return formatPhaseDisplayLabel(loop.round.current, loop.phaseTitle);
+  }
+  if (loop.phaseId) {
+    return formatPhaseDisplayLabel(loop.phaseId, loop.phaseTitle);
+  }
   return null;
 }
 
@@ -1538,7 +1600,10 @@ function renderLoopPhaseTree(detail) {
       '<li class="loops-phase-tree-item' +
       (p.current ? ' current' : '') +
       '" role="treeitem">';
-    html += '<span class="loops-phase-tree-id">' + escapeHtml(p.id || 'phase') + '</span>';
+    html +=
+      '<span class="loops-phase-tree-id">' +
+      formatPhaseDisplayLabelHtml(p) +
+      '</span>';
     html +=
       ' <span class="loops-status ' +
       loopStatusClass(p.status) +
@@ -1585,7 +1650,7 @@ function renderLoopPhaseCards(pipeline) {
     const cls = 'loops-phase-card' + (p.current ? ' current' : '');
     html += '<div class="' + cls + '">';
     html += '<div class="loops-phase-head">';
-    html += '<strong>' + escapeHtml(p.id || 'phase') + '</strong>';
+    html += '<strong>' + formatPhaseDisplayLabelHtml(p) + '</strong>';
     html +=
       '<span class="loops-status ' +
       loopStatusClass(p.status) +
@@ -2135,6 +2200,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, loopRowMetaExtras, renderLoopStepPipeline,
     formatUsageCost, formatLoopRowUsage, formatLoopUsageNote,
     loopIsFinished, loopCanResume, loopResumeNeedsForce, formatLoopPhaseLabel,
+    formatPhaseDisplayLabel, formatPhaseDisplayLabelHtml,
     loopSyncSignature, loopDetailNeedsSync,
     renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, renderLoopDiagnosisBanner, mergeEditedLoopPhase,
     emptyLoopPhaseForm, escapeHtml, pluralCount,

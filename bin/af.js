@@ -9076,9 +9076,10 @@ async function cmdLoop(argv) {
           `  permissions: ${result.permissions || 'restricted'}\n` +
           `  model: ${result.resolvedModel || result.model || '(engine default)'}\n`
       );
+      const { formatPhaseDisplayLabel } = require('../lib/loop-phase-label');
       for (const p of result.phases) {
         process.stdout.write(
-          `  - ${p.id} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}` +
+          `  - ${formatPhaseDisplayLabel(p.id, p.title)} engine=${p.engine} session=${p.session} maxFix=${p.maxFixAttempts} onPass=${p.onPass} force=${p.force ? 'true' : 'false'} permission=${p.permission || (p.force ? 'force' : 'restricted')} model=${p.model || '-'}` +
             (p.acceptance
               ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
               : '') +
@@ -9288,9 +9289,13 @@ async function cmdLoop(argv) {
       if (!result.loops.length) {
         process.stdout.write('(no loops)\n');
       } else {
+        const { formatPhaseDisplayLabel } = require('../lib/loop-phase-label');
         for (const row of result.loops) {
+          const phaseCol = row.phaseId
+            ? formatPhaseDisplayLabel(row.phaseId, row.phaseTitle)
+            : '-';
           process.stdout.write(
-            `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${row.phaseId || '-'} updated=${row.updatedAt || '-'}` +
+            `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${phaseCol} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
               (row.diagnosis ? `  << ${row.diagnosis.kind}: ${row.diagnosis.reason}` : '') +
               '\n'
@@ -9303,10 +9308,13 @@ async function cmdLoop(argv) {
     } else {
       const phaseLines = [];
       const pipe = Array.isArray(result.pipeline) ? result.pipeline : [];
+      const { formatPhaseDisplayLabel } = require('../lib/loop-phase-label');
       if (pipe.length) {
         phaseLines.push('phases:');
         for (const p of pipe) {
-          phaseLines.push(`  - ${p.id}: ${p.status || 'pending'}`);
+          phaseLines.push(
+            `  - ${formatPhaseDisplayLabel(p.id, p.title)}: ${p.status || 'pending'}`
+          );
           if (p.acceptance) {
             const acc = String(p.acceptance);
             phaseLines.push(
@@ -9315,12 +9323,15 @@ async function cmdLoop(argv) {
           }
         }
       }
+      const currentPhaseLabel = result.phaseId
+        ? formatPhaseDisplayLabel(result.phaseId, result.phaseTitle)
+        : '-';
       process.stdout.write(
         [
           `name: ${result.name}`,
           `status: ${result.status}`,
           `active: ${result.active}`,
-          `phase: ${result.phaseId || '-'} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
+          `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
           `runsUsed: ${result.runsUsed}`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,

@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Optional per-phase loop `title`** — short human label on a phase (non-empty string, max 200), distinct from `id`. Normalized in `lib/loop.js` (omitted when absent; same reject style as `acceptance` for empty/non-string/too-long). Carried in dry-run / status / pipeline; dashboard and `aflt loop status` show `id · title` (id alone when missing); acceptance stays on hover/expand. Plan-next schema + loop-guide / tutorial / kickoff briefs ask for titles. Tests: `test/loop-phase-title.test.js`.
 - **Wizard recipe variables → `loop init`** — recipes may set `loopInitVars` (or pass all `variables` when omitted); resolved `aflt loop init` commands get repeatable `--var k=v`. `aflt loop init` adds a kickoff-prompt context block so the drafter writes those values into SPEC.md / phase prompts. Core stays project-agnostic (no special-case for `port`). Docs/help updated. Tests: `test/wizard.test.js`, `test/loop-init.test.js`.
 - **Wizard project space binding** — `aflt init` from a recipe always binds `--space {project}` (injected at resolve when missing). Ambient `AFLT_SPACE` alone no longer steals the new project's space when the TUI was started under another space. Tests: `test/project-init.test.js`, `test/wizard.test.js`.
 - **`retro-rpg-example` cleanup** — brief renamed to `retro-rpg-brief.md` (git mv); title drops Ultima; description drops dungeon-opus-2 / 8812 / Ultima leftovers; brief has no port/`PORT`/8812 lines (port stays a recipe variable only).

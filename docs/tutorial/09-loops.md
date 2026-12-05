@@ -155,7 +155,7 @@ Freeze harness paths with loop-level **`protected: { "paths": ["eval/**", "scrip
 
 ## Definition of done
 
-A phase is done when (1) its agent run exits cleanly (script phases: the eval command is the step), (2) its `eval` passes (`exitCode` / `passRegex` / `minOverall` / …), (3) any `gate: "approve"` is approved, and (4) its `onPass` commit/merge/push succeeds — a failed commit or merge fails the phase (or escalates to `needs_human` when `escalation` is configured). Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase; it is appended to run/fix prompts and shown in `loop status`, validate, dry-run, and the Loops phase cards. Loop-level `acceptance` + optional `acceptanceEval` define done for the whole loop. See [`templates/loop-guide.md`](../../templates/loop-guide.md) §2.
+A phase is done when (1) its agent run exits cleanly (script phases: the eval command is the step), (2) its `eval` passes (`exitCode` / `passRegex` / `minOverall` / …), (3) any `gate: "approve"` is approved, and (4) its `onPass` commit/merge/push succeeds — a failed commit or merge fails the phase (or escalates to `needs_human` when `escalation` is configured). Optional per-phase **`title`** is a short human label (shown as `id · title` in `loop status` and the Loops UI). Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase; it is appended to run/fix prompts and shown in `loop status`, validate, dry-run, and the Loops phase cards. Loop-level `acceptance` + optional `acceptanceEval` define done for the whole loop. See [`templates/loop-guide.md`](../../templates/loop-guide.md) §2.
 
 ## Stalled engines (idle timeout)
 

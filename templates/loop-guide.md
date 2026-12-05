@@ -33,7 +33,9 @@ A **phase** is done only when all of the following succeed:
 3. Any `gate: "approve"` for that phase is approved.
 4. Its `onPass` action (`commit` / `merge` / `push`) succeeds when configured — a failed commit or merge **fails the phase** (or escalates to `needs_human` when `escalation` is set). `nothing to commit` still counts as success.
 
-Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase. When both keys are present they must match after trim; max length 4000. The text is appended to run and fix prompts under “Acceptance criteria (definition of done for this phase)”, and appears in `loop status` / validate / dry-run / the Loops phase cards. Planned phases from plan-next may include it too.
+Optional per-phase **`title`** is a short human label (distinct from `id`), for example `"NPCs and dialog"`. Non-empty string, max length 200; shown in `loop status` and the Loops UI as `id · title` (id alone when omitted). Planned phases from plan-next may include it too.
+
+Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase. When both keys are present they must match after trim; max length 4000. The text is appended to run and fix prompts under “Acceptance criteria (definition of done for this phase)”, and appears in `loop status` / validate / dry-run / the Loops phase cards (hover/expand). Planned phases from plan-next may include it too.
 
 Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`acceptanceEval`** define done for the **whole loop** after the last phase.
 
@@ -238,24 +240,24 @@ real backend exists:
   "allow": { "commit": true, "merge": false, "push": false },
   "budget": { "maxRuns": 30, "maxHours": 4, "maxPhases": 12 },
   "phases": [
-    { "id": "m0", "promptFile": "prompts/m0.md", "force": true, "maxFixAttempts": 3,
+    { "id": "m0", "title": "Scaffold", "promptFile": "prompts/m0.md", "force": true, "maxFixAttempts": 3,
       "acceptance": "Test harness + eval script exist; npm test and eval --json both pass; onPass commit succeeds.",
       "onPass": "commit", "timeoutSec": 1800,
       "eval": { "command": "npm test && node scripts/eval.js --json", "timeoutSec": 600 } },
-    { "id": "eval", "promptFile": "prompts/eval.md", "force": true, "onPass": "commit",
+    { "id": "eval", "title": "Eval milestone", "promptFile": "prompts/eval.md", "force": true, "onPass": "commit",
       "acceptance": "Eval milestone + fixture coverage pass; onPass commit succeeds.",
       "eval": { "command": "npm test && node scripts/eval/eval.js --json",
         "coverage": { "tiers": ["<tier-a>", "<tier-b>", "updates"],
           "minCasesPerTier": 3, "minUpdateChains": 2 } } },
-    { "id": "live-eval", "type": "script",
+    { "id": "live-eval", "title": "Live eval", "type": "script",
       "acceptance": "Live eval writes a history line with overall and does not regress.",
       "eval": { "command": "node scripts/eval/eval.js --json --live --write",
         "minOverall": 0, "noRegress": true, "infraRetries": 1, "timeoutSec": 1800 } },
-    { "id": "m1", "promptFile": "prompts/m1.md", "gate": "approve", "force": true,
+    { "id": "m1", "title": "Feature milestone", "promptFile": "prompts/m1.md", "gate": "approve", "force": true,
       "acceptance": "Feature milestone green under npm test + eval; gate approved; onPass commit succeeds.",
       "maxFixAttempts": 3, "onPass": "commit",
       "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
-    { "id": "plan-next", "type": "plan-next", "model": "<strong planning model>",
+    { "id": "plan-next", "title": "Plan next", "type": "plan-next", "model": "<strong planning model>",
       "acceptance": "Planner writes done:true or the next improve phase(s) with project-local checks.",
       "targetOverall": 95, "promptFile": "prompts/plan-next.md", "maxFixAttempts": 2,
       "onPass": "none", "force": true }

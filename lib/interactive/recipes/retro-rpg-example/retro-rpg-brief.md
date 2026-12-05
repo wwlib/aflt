@@ -262,7 +262,10 @@ The loop it writes must:
   combining milestones. Give each phase a short id that is the milestone number
   plus a word or two about it, for example `m0-init`, `m1-art`, `m2-village`,
   `m3-npcs`, `m4-dungeon`, `m5-combat`, `m6-sound`, `m7-story`. Use lowercase
-  and hyphens, and name the milestone prompt files the same way.
+  and hyphens, and name the milestone prompt files the same way. Also set a
+  short human `title` on each phase (distinct from the id), for example
+  `"NPCs and dialog"` or `"Village map"` — shown in the dashboard and
+  `aflt loop status` as `m3-npcs · NPCs and dialog`.
   Then a dedicated eval milestone (and live-eval when required), then
   `plan-next`. Eval / live-eval / plan-next are not build phases.
 - End with a `plan-next` phase so later improvement rounds are planned from

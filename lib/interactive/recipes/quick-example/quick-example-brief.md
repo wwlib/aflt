@@ -68,6 +68,9 @@ Loop requirements for the draft:
 
 - Exactly **one build phase per milestone** (`m0`, `m1`) — two build
   phases total — then eval (and live-eval if required), then `plan-next`.
+- Give every phase a short human `title` distinct from the id (for example
+  `"Scaffold"` / `"Line word char counts"`), so status and the dashboard
+  can show `m0 · Scaffold`.
 - Real, failable checks on every phase (`npm test` and/or
   `node scripts/eval/eval.js --json` or equivalent). Never noop checks.
 - Commit locally after each passed build phase (`onPass` commit when
