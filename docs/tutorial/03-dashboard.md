@@ -17,7 +17,7 @@ aflt --space tutorial dashboard --serve
 # defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
 ```
 
-Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json`). **`aflt dashboard --serve`** uses `--space` / `AFLT_SPACE` / project `.agentfleet.json` `space` when set; otherwise it **auto-selects the alphabetically first named space** (and prints which one). It refuses only when there are zero named spaces. Prefer passing `--space` when you care which home the scheduler binds to. Open the URL printed by the server.
+Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json` with `multiSpace: true`). **`aflt dashboard --serve`** starts with **no space bound** — pick one in the Space dropdown or open `?space=NAME`. `--space` / `AFLT_SPACE` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). One process schedules loops for every named space it can lease (skips spaces a live legacy per-space dashboard already owns). For safe inspection: `aflt dashboard --serve --scheduler-dry-run` (or `AFLT_SCHEDULER_DRY_RUN=1`) attaches leases and reports what it would resume without starting loops. Open the URL printed by the server.
 
 ```bash
 aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1
@@ -67,6 +67,20 @@ config.json port as `configuredPort`. A serve on an ephemeral port (even in the
 Shared state vocabulary: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
 
 Each loop row has **Making of** (`/making-of/<loop>`). See [09 — Loops](09-loops.md).
+
+### When a loop fails (Loops tab)
+
+The detail panel shows a diagnosis banner with recovery buttons. Every button
+names the matching CLI (tooltip). Actions that change budget or force-resume ask
+for confirmation. Works for whichever space is selected (`?space=` / Space
+dropdown).
+
+| Case | Banner | Dashboard | CLI |
+|---|---|---|---|
+| Budget exceeded | used/limit | Raise limit / Remove limit → Resume | `aflt --space <s> loop budget <name> --max-runs N\|unlimited --resume` |
+| Dead runner | Runner stopped unexpectedly | Resume (force) | `aflt --space <s> loop resume <name> --force` |
+| Approval gate | Waiting for approval (+ notify-off warning when the space has no `notify.url`) | Approve | `aflt --space <s> loop approve <name>` |
+| Phase failed | last error / eval tail | Retry phase / Resume / Making of | `aflt --space <s> loop retry <name> [--phase id]` |
 
 ![Loops view of a completed hello-aflt run](../images/dashboard-loops.png)
 

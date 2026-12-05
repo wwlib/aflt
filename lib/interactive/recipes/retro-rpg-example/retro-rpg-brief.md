@@ -173,10 +173,9 @@ sprite uses only palette colors, and sprites are 32×32).
 All gameplay randomness uses an explicit seeded generator, so the same seed
 yields the same dungeon, NPC wandering, and rolls.
 
-A small static server on `127.0.0.1` serves the page and scripts. The port
-comes from the `PORT` environment variable (default 8812). `/health` returns
-200 `ok`. Tests use `node:test`, are fast and deterministic, and never bind a
-fixed port.
+A small static server on `127.0.0.1` serves the page and scripts. `/health`
+returns 200 `ok`. Tests use `node:test`, are fast and deterministic, and never
+bind a fixed port.
 
 ## Milestones
 
@@ -259,8 +258,14 @@ The loop it writes must:
   structural check). Never `true` / `exit 0` / `echo ok`.
 - Commit locally after each passed build phase. Never push. Never merge unless
   a human asks.
-- **Exactly one build phase per milestone above:** `m0` (scaffold) through
-  `m7` (story and ending) — eight build phases, no combining milestones.
+- **Exactly one build phase per milestone above:** eight build phases, no
+  combining milestones. Give each phase a short id that is the milestone number
+  plus a word or two about it, for example `m0-init`, `m1-art`, `m2-village`,
+  `m3-npcs`, `m4-dungeon`, `m5-combat`, `m6-sound`, `m7-story`. Use lowercase
+  and hyphens, and name the milestone prompt files the same way. Also set a
+  short human `title` on each phase (distinct from the id), for example
+  `"NPCs and dialog"` or `"Village map"` — shown in the dashboard and
+  `aflt loop status` as `m3-npcs · NPCs and dialog`.
   Then a dedicated eval milestone (and live-eval when required), then
   `plan-next`. Eval / live-eval / plan-next are not build phases.
 - End with a `plan-next` phase so later improvement rounds are planned from

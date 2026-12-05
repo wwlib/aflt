@@ -22,6 +22,8 @@ aflt --space tutorial loop status [name] [--json]
 aflt --space tutorial loop stop <name> [--json]
 aflt --space tutorial loop resume <name> [--json]        # launches runner from saved state; waits in this terminal
 aflt --space tutorial loop approve <name> [--json]       # release gate: "approve"
+aflt --space tutorial loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume]
+aflt --space tutorial loop retry <name> [--phase id] [--json]
 aflt --space tutorial making-of <name> [--out file.html] [--serve] [--with-files] [--json]
 ```
 
@@ -29,7 +31,7 @@ New project? [14 — New looped project](14-new-project.md) walks through `aflt 
 
 **Unattended runs:** prefer **`aflt loop start <file>`** plus **`aflt dashboard
 --serve`** (Loops tab + in-process scheduler; pass `--space` or set `AFLT_SPACE`
-so the scheduler binds the intended home — bare serve auto-picks the first named
+so the UI preselects that home — bare serve starts unbound (picker / `?space=`); one process schedules every space
 space alphabetically), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use start/scheduler or tmux.
 `loop start` registers the loop for the dashboard scheduler. The scheduler
@@ -42,12 +44,25 @@ pattern-kill processes). `loop pause` and `loop stop` auto-apply the project spa
 enforcement is skipped when usage is unknown.
 
 **Project space:** when `AGENTFLEET_HOME` is unset, `loop run`, `start`,
-`status`, `resume`, `approve`, `pause`, and `stop` read the `space` from
+`status`, `resume`, `approve`, `pause`, `stop`, `budget`, and `retry` read the `space` from
 `.agentfleet.json` (from project cwd or the definition path on run/start), unless
 a space is already selected by `--space` or `AFLT_SPACE`. The dashboard and
 `making-of` follow `?space=` / the Space dropdown instead. `aflt init` creates a
 space by default; `loop run` and `loop init` refuse the fleet root unless the
 project records `space` or you pass `--space` / `AFLT_SPACE`.
+
+## When a loop fails
+
+`aflt loop status <name>` (and `--json` `diagnosis`) plus the Loops detail banner
+name the problem and the exact CLI fix. Prefer the dashboard buttons when you
+are on the local Mini (`127.0.0.1`); each button's tooltip is the CLI equivalent.
+
+| Kind | Message | CLI fix |
+|---|---|---|
+| **Budget exceeded** | `Budget maxTokens/maxRuns/maxHours exceeded (used/limit).` | `aflt --space <s> loop budget <name> --max-runs N --resume` (or `--max-tokens` / `--max-hours` / `--max-phases`; `unlimited` removes a cap). Updates state + definition copies in one step. |
+| **Dead runner** | `Runner stopped unexpectedly (pid … is not running).` | `aflt --space <s> loop resume <name> --force` (dashboard **Resume (force)**). |
+| **Waiting for approval** | `Waiting for approval before phase ….` If space notify is off: spaces do not inherit a global hook — set `notify.url` in that space's `config.json`, then `aflt --space <s> notify test`. | `aflt --space <s> loop approve <name>` then `aflt --space <s> loop resume <name>`. |
+| **Phase failed** | `Phase failed: …` (last error / eval tail). | `aflt --space <s> loop retry <name> [--phase id]` or `aflt --space <s> loop resume <name> --force`. Open Making of for the full log. |
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 
@@ -140,7 +155,7 @@ Freeze harness paths with loop-level **`protected: { "paths": ["eval/**", "scrip
 
 ## Definition of done
 
-A phase is done when (1) its agent run exits cleanly (script phases: the eval command is the step), (2) its `eval` passes (`exitCode` / `passRegex` / `minOverall` / …), (3) any `gate: "approve"` is approved, and (4) its `onPass` commit/merge/push succeeds — a failed commit or merge fails the phase (or escalates to `needs_human` when `escalation` is configured). Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase; it is appended to run/fix prompts and shown in `loop status`, validate, dry-run, and the Loops phase cards. Loop-level `acceptance` + optional `acceptanceEval` define done for the whole loop. See [`templates/loop-guide.md`](../../templates/loop-guide.md) §2.
+A phase is done when (1) its agent run exits cleanly (script phases: the eval command is the step), (2) its `eval` passes (`exitCode` / `passRegex` / `minOverall` / …), (3) any `gate: "approve"` is approved, and (4) its `onPass` commit/merge/push succeeds — a failed commit or merge fails the phase (or escalates to `needs_human` when `escalation` is configured). Optional per-phase **`title`** is a short human label (shown as `id · title` in `loop status` and the Loops UI). Optional per-phase **`acceptance`** (alias **`acceptanceCriteria`**) is a short human-readable definition of done for that phase; it is appended to run/fix prompts and shown in `loop status`, validate, dry-run, and the Loops phase cards. Loop-level `acceptance` + optional `acceptanceEval` define done for the whole loop. See [`templates/loop-guide.md`](../../templates/loop-guide.md) §2.
 
 ## Stalled engines (idle timeout)
 

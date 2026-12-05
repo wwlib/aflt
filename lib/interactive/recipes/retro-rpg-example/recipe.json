@@ -1,7 +1,7 @@
 {
   "name": "retro-rpg-example",
-  "title": "Tile Quest: NPCs, story, Apple II Ultima-style art",
-  "description": "Example wizard: build a fresh top-down tile RPG (village + dungeon, original story/art). Assumes the classic Ultima-era look stays top-down tiles (not first-person wireframe dungeons); all story and art are original (nothing copied from Ultima); this is a new project—not an edit of dungeon-opus-2—because loop agents are told not to read other folders, so the bundled brief must stand alone. Dev server port defaults to 8812 to avoid clashing with dungeon-opus-2 on 8811. Unattended default: plan-next auto-approve (plannedPhaseGate none) and dashboard scheduler.",
+  "title": "Tile Quest: NPCs, story, Apple II-style art",
+  "description": "Example wizard: build a fresh top-down tile RPG (village + dungeon, original story/art). Classic early tile-RPG look stays top-down tiles (not first-person wireframe dungeons); all story and art are original. The bundled brief stands alone so loop agents need not read other folders. Unattended default: plan-next auto-approve (plannedPhaseGate none) and dashboard scheduler.",
   "variables": [
     {
       "name": "projectsDir",
@@ -20,7 +20,7 @@
       "name": "brief",
       "label": "Guidance brief filename",
       "type": "string",
-      "default": "ultima-dungeon-brief.md"
+      "default": "retro-rpg-brief.md"
     },
     {
       "name": "engine",
@@ -36,10 +36,14 @@
     },
     {
       "name": "plannedPhaseGate",
-      "label": "Plan-next / plannedPhaseGate",
+      "label": "Approvals / plannedPhaseGate",
       "type": "choice",
       "default": "none",
       "choices": ["none", "approve"],
+      "choiceLabels": {
+        "none": "Do not disturb (never wait for approval)",
+        "approve": "Ask for approval on planned / gated phases"
+      },
       "validation": { "choices": ["none", "approve"] }
     },
     {
@@ -49,12 +53,37 @@
       "default": true
     },
     {
+      "name": "maxTokens",
+      "label": "Token budget (maxTokens)",
+      "type": "tokenBudget",
+      "default": "unlimited"
+    },
+    {
+      "name": "maxPhases",
+      "label": "Phase budget (maxPhases)",
+      "type": "budgetLimit",
+      "default": "unlimited"
+    },
+    {
+      "name": "maxHours",
+      "label": "Hour budget (maxHours)",
+      "type": "budgetLimit",
+      "default": "unlimited"
+    },
+    {
+      "name": "maxRuns",
+      "label": "Run budget (maxRuns)",
+      "type": "budgetLimit",
+      "default": "unlimited"
+    },
+    {
       "name": "port",
       "label": "Dev server port",
       "type": "port",
       "default": 8812
     }
   ],
+  "loopInitVars": ["port", "maxTokens", "maxPhases", "maxHours", "maxRuns", "plannedPhaseGate"],
   "models": {
     "copilot": ["auto"],
     "cursor": ["auto", "composer-2.5", "claude-opus-5.5", "claude-sonnet-5.5", "gpt-5.3-codex"],
@@ -70,17 +99,17 @@
       "kind": "edit-file",
       "explanation": "Review the brief: edit-file {projectsDir}/{brief} with seedFrom the bundled brief (copy only if absent, never overwrite), then open in $EDITOR. Tweak story, NPCs, eval weights if desired.",
       "path": "{projectsDir}/{brief}",
-      "seedFrom": "ultima-dungeon-brief.md",
+      "seedFrom": "retro-rpg-brief.md",
       "cwd": "{projectsDir}"
     },
     {
       "id": "init-project",
       "title": "Create project and space",
       "kind": "aflt",
-      "explanation": "Create the project and its space: aflt init {project} --engine {engine} --guidance {brief} --yes with cwd {projectsDir}; then ls -al in {projectDir}.",
+      "explanation": "Create the project and its space: aflt init {project} --space {project} --engine {engine} --guidance {brief} --yes with cwd {projectsDir}; then ls -al in {projectDir}.",
       "cwd": "{projectsDir}",
       "commands": [
-        "aflt init {project} --engine {engine} --guidance {brief} --yes",
+        "aflt init {project} --space {project} --engine {engine} --guidance {brief} --yes",
         "cd {projectDir} && ls -al"
       ]
     },
@@ -114,7 +143,7 @@
       "id": "loop-init",
       "title": "Generate loop (loop init)",
       "kind": "aflt",
-      "explanation": "Generate the loop: aflt loop init --engine {engine} --model {model} --dry-run preview (truncated in TUI), then aflt loop init --engine {engine} --model {model}, then ls -al .agentfleet. Kickoff writes SPEC.md from the brief.",
+      "explanation": "Generate the loop: aflt loop init --engine {engine} --model {model} --dry-run preview (truncated in TUI), then aflt loop init --engine {engine} --model {model}, then ls -al .agentfleet. Kickoff writes SPEC.md from the brief; recipe variables (see loopInitVars) are passed as --var.",
       "cwd": "{projectDir}",
       "commands": [
         "aflt loop init --engine {engine} --model {model} --dry-run",
@@ -124,27 +153,38 @@
     },
     {
       "id": "pin-loop-policy",
-      "title": "Pin plannedPhaseGate + engine",
+      "title": "Pin plannedPhaseGate + engine + budgets",
       "kind": "config-edit",
-      "explanation": "Apply plan-next gate and wizard engine onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine} (none = auto-approve planned rounds for unattended runs; approve = wait for aflt loop approve / dashboard). Protected paths (.agentfleet/**, eval/fixtures/**, scripts/eval/**) must already be present from loop init — the review gate checks them as blocking fails.",
+      "explanation": "Apply Do-not-disturb / approval policy onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine}, budget.maxTokens={maxTokens}, budget.maxPhases={maxPhases}, budget.maxHours={maxHours}, budget.maxRuns={maxRuns}. When plannedPhaseGate is none, also clear phase-level gate:approve on plan-next (and any other approve gates) so the kickoff cannot leave an unattended loop waiting. Unlimited budget values remove any kickoff-invented caps.",
       "path": "{projectDir}/.agentfleet/loop.json",
       "patch": {
         "plannedPhaseGate": "{plannedPhaseGate}",
-        "engine": "{engine}"
+        "engine": "{engine}",
+        "budget.maxTokens": "{maxTokens}",
+        "budget.maxPhases": "{maxPhases}",
+        "budget.maxHours": "{maxHours}",
+        "budget.maxRuns": "{maxRuns}"
       },
+      "patchTypes": {
+        "budget.maxTokens": "numberOrUnset",
+        "budget.maxPhases": "numberOrUnset",
+        "budget.maxHours": "numberOrUnset",
+        "budget.maxRuns": "numberOrUnset"
+      },
+      "normalizePhaseGates": "{plannedPhaseGate}",
       "cwd": "{projectDir}"
     },
     {
       "id": "review-gate",
       "title": "Review before running",
       "kind": "review-gate",
-      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~14 phases / 48 runs / 4 hours; real eval commands. SPEC keywords are warnings only. Dev server will use port {port} when you run the game locally (dashboard uses the space port, not {port}).",
+      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 8 build phases (m0-init through m7-story style ids, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~14 phases / 48 runs / 4 hours; real eval commands. SPEC keywords are warnings only. Dev server will use port {port} when you run the game locally (dashboard uses the space port, not {port}).",
       "cwd": "{projectDir}",
       "files": ["{projectDir}/.agentfleet/loop.json", "{projectDir}/SPEC.md"],
       "checklist": [
-        "loop.json has exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
+        "loop.json has exactly 8 build phases (m0-init through m7-story style ids, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
         "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/** (required); allow.push is false",
-        "budget maxPhases/maxRuns raised if still at old 11/36 values; maxHours at least 4",
+        "budget caps are unlimited (no limits) or, if set, at least 14 / 48 / 4",
         "every phase eval.command runs npm test && node scripts/eval/eval.js --json",
         "SPEC.md covers NPCs, dialog, quest state, palette/atlas tests, eval tiers"
       ],

@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Dashboard HTTP views are named-space-only. Move fleet-root sessions/runs into
- * $HOME/.agentfleet/spaces/<name> so createDashboardServer (no ?space=) can see them.
+ * Dashboard HTTP views require an explicit ?space= (no default fallback).
+ * Move fleet-root sessions/runs into $HOME/.agentfleet/spaces/<name> and use
+ * spaceQuery() / withSpace() on every dashboard HTTP path in tests.
  */
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +19,17 @@ function promoteFleetRootToNamedSpace(fleetHome, name = 'dash') {
     fs.renameSync(src, dst);
   }
   // Ensure an empty named space exists even when the fleet root had no artifacts.
-  return { name, home: spaceHome };
+  return { name, home: spaceHome, query: spaceQuery(name) };
 }
 
-module.exports = { promoteFleetRootToNamedSpace };
+function spaceQuery(name = 'dash') {
+  return `?space=${encodeURIComponent(name)}`;
+}
+
+function withSpace(pathname, name = 'dash') {
+  const p = String(pathname || '/');
+  const join = p.includes('?') ? '&' : '?';
+  return `${p}${join}space=${encodeURIComponent(name)}`;
+}
+
+module.exports = { promoteFleetRootToNamedSpace, spaceQuery, withSpace };

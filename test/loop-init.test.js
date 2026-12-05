@@ -86,10 +86,13 @@ describe('loop init: checks policy', () => {
       delete bad.budget.maxPhases;
       const r = li.checkLoopPolicy(bad, { definitionDir: defDir });
       const all = r.errors.join('\n');
+      const warns = r.warnings.join('\n');
       assert.match(all, /phase m1: check "true" always passes/);
       assert.match(all, /phase m1: set "gate": "approve"/);
-      assert.match(all, /budget\.maxRuns/);
-      assert.match(all, /maxPhases/);
+      assert.doesNotMatch(all, /budget\.maxRuns/);
+      assert.doesNotMatch(all, /maxPhases/);
+      assert.match(warns, /budget\.maxRuns|no budget.maxRuns/);
+      assert.match(warns, /maxPhases/);
       const noForce = goodDraft();
       delete noForce.phases[2].force;
       assert.match(li.checkLoopPolicy(noForce, { definitionDir: defDir }).errors.join('\n'), /plan-next: set "force": true/);
@@ -213,7 +216,73 @@ describe('loop init: drafting (mock engine)', () => {
     assert.match(r.prompt, /one build phase per milestone/i);
     assert.match(r.prompt, /\.agentfleet\/\*\*/);
     assert.match(r.prompt, /\.agentfleet\/loop\.json/);
+    assert.doesNotMatch(r.prompt, /Recipe \/ setup variables/);
     assert.equal(fs.existsSync(path.join(cwd, '.agentfleet', 'loop.json')), false);
+  });
+
+  it('includes --var context in the kickoff prompt', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({
+      cwd,
+      engine: 'cursor',
+      dryRun: true,
+      vars: { port: 8812, theme: 'forest', maxTokens: 'unlimited', plannedPhaseGate: 'none' },
+    });
+    assert.equal(r.ok, true);
+    assert.match(r.prompt, /Recipe \/ setup variables/);
+    assert.match(r.prompt, /- port: 8812/);
+    assert.match(r.prompt, /- theme: forest/);
+    assert.match(r.prompt, /- maxTokens: unlimited/);
+    assert.match(r.prompt, /- plannedPhaseGate: none/);
+    assert.match(r.prompt, /omit that field/i);
+    assert.match(r.prompt, /do not.*gate.*approve/i);
+    assert.match(r.prompt, /Write the relevant ones into SPEC\.md/);
+    assert.deepEqual(r.vars, {
+      port: 8812,
+      theme: 'forest',
+      maxTokens: 'unlimited',
+      plannedPhaseGate: 'none',
+    });
+  });
+
+  it('unlimited budget vars tell kickoff to omit caps and skip 30/4 defaults', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({
+      cwd,
+      engine: 'cursor',
+      dryRun: true,
+      vars: {
+        maxTokens: 'unlimited',
+        maxPhases: 'unlimited',
+        maxHours: 'unlimited',
+        maxRuns: 'unlimited',
+        plannedPhaseGate: 'none',
+      },
+    });
+    assert.equal(r.ok, true);
+    assert.match(r.prompt, /Omit budget.maxTokens/);
+    assert.match(r.prompt, /Omit budget.maxPhases/);
+    assert.match(r.prompt, /Omit budget.maxHours/);
+    assert.match(r.prompt, /Omit budget.maxRuns/);
+    assert.match(r.prompt, /no limits/);
+    assert.doesNotMatch(r.prompt, /use budget.maxRuns 30/);
+  });
+
+  it('checkLoopPolicy allows omitted caps (unlimited) with warnings only', () => {
+    const li = require('../lib/loop-init');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-li-unlim-'));
+    try {
+      const draft = goodDraft();
+      delete draft.budget.maxRuns;
+      delete draft.budget.maxHours;
+      delete draft.budget.maxPhases;
+      const r = li.checkLoopPolicy(draft, { definitionDir: path.join(tmp, '.agentfleet'), gate: false });
+      assert.equal(r.errors.some((e) => /budget|maxPhases|maxRuns|maxHours/.test(e)), false, r.errors.join('\n'));
+      assert.ok(r.warnings.some((w) => /maxRuns/.test(w)));
+      assert.ok(r.warnings.some((w) => /maxPhases/.test(w)));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('copilot dry-run uses auto for build and plan models', async () => {
@@ -396,6 +465,15 @@ echo '{"type":"result","result":"drafted"}'
       assert.equal(text.status, 0, text.stderr);
       const help = spawnSync(process.execPath, [afJs, 'loop'], { cwd, env, encoding: 'utf8' });
       assert.match(help.stderr + help.stdout, /loop init/);
+      const dryVar = spawnSync(
+        process.execPath,
+        [afJs, 'loop', 'init', '--engine', 'cursor', '--dry-run', '--json', '--var', 'port=9000', '--var', 'theme=oak'],
+        { cwd, env, encoding: 'utf8', timeout: 30000 }
+      );
+      assert.equal(dryVar.status, 0, dryVar.stderr + dryVar.stdout);
+      const dryOut = JSON.parse(dryVar.stdout);
+      assert.match(dryOut.prompt, /- port: 9000/);
+      assert.match(dryOut.prompt, /- theme: oak/);
     } finally {
       fs.rmSync(stubDir, { recursive: true, force: true });
     }

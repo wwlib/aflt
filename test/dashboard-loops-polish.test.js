@@ -80,8 +80,10 @@ describe('dashboard loops polish', () => {
   }
 
   async function withServer(fn) {
-    const { promoteFleetRootToNamedSpace } = require('./_named-space-view');
-    promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME);
+    const { promoteFleetRootToNamedSpace, withSpace } = require('./_named-space-view');
+    const space = promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME);
+    process.env.AGENTFLEET_HOME = space.home;
+    clearMods();
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({
       loopScheduler: false,
@@ -91,7 +93,7 @@ describe('dashboard loops polish', () => {
     });
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     try {
-      return await fn(handle.server.address().port);
+      return await fn(handle.server.address().port, withSpace, space);
     } finally {
       await handle.close();
     }
@@ -130,8 +132,8 @@ describe('dashboard loops polish', () => {
     delete noModelDef.engine;
     seedLoop(loop, noModelDef);
 
-    await withServer(async (port) => {
-      const list = JSON.parse((await httpGet(port, '/api/loops')).body);
+    await withServer(async (port, withSpace) => {
+      const list = JSON.parse((await httpGet(port, withSpace('/api/loops'))).body);
       const byName = Object.fromEntries(list.loops.map((l) => [l.name, l]));
       assert.equal(byName.polish.engine, 'copilot');
       assert.equal(byName.polish.model, 'claude-test-1');
@@ -139,7 +141,7 @@ describe('dashboard loops polish', () => {
       assert.equal(byName['phase-model'].engine, 'cursor');
       assert.equal(byName['phase-model'].model, 'phase-m');
 
-      const detail = JSON.parse((await httpGet(port, '/api/loops/polish')).body);
+      const detail = JSON.parse((await httpGet(port, withSpace('/api/loops/polish'))).body);
       assert.equal(detail.engine, 'copilot');
       assert.equal(detail.model, 'claude-test-1');
       assert.equal(detail.definition.engine, 'copilot');
@@ -285,7 +287,7 @@ describe('dashboard loops polish', () => {
       'Loops remains a selectable view'
     );
 
-    await withServer(async (port) => {
+    await withServer(async (port, withSpace) => {
       const icon = await httpGet(port, '/favicon.ico');
       assert.equal(icon.status, 200);
       assert.match(icon.headers['content-type'], /image\/svg\+xml/);

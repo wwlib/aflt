@@ -32,10 +32,10 @@ describe('ensureSpaceDashboardServe', () => {
   });
 
   it('dry-run reports argv and URL without spawning', () => {
-    spaceLib.createSpace('rpg', { env: { HOME: root } });
-    const home = path.join(root, '.agentfleet', 'spaces', 'rpg');
+    spaceLib.createSpace('proj', { env: { HOME: root } });
+    const home = path.join(root, '.agentfleet', 'spaces', 'proj');
     const r = ensure.ensureSpaceDashboardServe({
-      space: 'rpg',
+      space: 'proj',
       home,
       env: { HOME: root },
       dryRun: true,
@@ -45,9 +45,11 @@ describe('ensureSpaceDashboardServe', () => {
     assert.equal(r.dryRun, true);
     assert.ok(r.port > 0);
     assert.equal(ensure.isGamePortBand(r.port), false);
-    assert.match(r.url, /\?space=rpg/);
+    assert.match(r.url, /\?space=proj/);
     assert.ok(Array.isArray(r.argv));
     assert.ok(r.argv.some((a) => String(a).includes('dashboard')));
+    // No-space serve: does not pass --space on argv.
+    assert.ok(!r.argv.includes('--space'));
   });
 
   it('reuses live dashboard-serve.json without spawning', () => {
