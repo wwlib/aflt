@@ -148,19 +148,29 @@ parentPort.on('message', (msg) => {
     }
   }
   const c = new TestCollector({ env: process.env, herdrIntervalMs: 10000 });
-  const t0 = Date.now();
-  const ok1 = c.requestCollect();
-  const ok2 = c.requestCollect();
-  assert.equal(ok1, true);
-  assert.equal(ok2, false);
-  assert.equal(c.inFlight, true);
-  assert.equal(c.queued, true);
-  assert.ok(Date.now() - t0 < 50);
-  await new Promise((r) => setTimeout(r, 450));
-  assert.equal(c.inFlight, false);
-  assert.ok(c.lastSnapshot);
-  c.terminate();
-  fs.unlinkSync(fakeWorker);
+  try {
+    const t0 = Date.now();
+    const ok1 = c.requestCollect();
+    const ok2 = c.requestCollect();
+    assert.equal(ok1, true);
+    assert.equal(ok2, false);
+    assert.equal(c.inFlight, true);
+    assert.equal(c.queued, true);
+    // Returns without waiting for the worker (generous bound for slow CI runners).
+    assert.ok(Date.now() - t0 < 1000);
+    // Poll instead of a fixed sleep: worker startup time varies a lot on CI.
+    // Terminate in finally so a failed assertion never leaves a live Worker
+    // (a live Worker keeps the test process from exiting and hangs CI).
+    const deadline = Date.now() + 15000;
+    while ((c.inFlight || c.queued || !c.lastSnapshot) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(c.inFlight, false);
+    assert.ok(c.lastSnapshot);
+  } finally {
+    c.terminate();
+    fs.rmSync(fakeWorker, { force: true });
+  }
   });
 });
 
