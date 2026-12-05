@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.11.0 (2026-12-04)
+
 - **Loop phase stall / idle timeout (default 15 min)** — a running phase whose engine prints nothing and changes no file for `idleTimeoutSec` (default **900** s; phase → definition → `budget.idleTimeoutSec` → `AFLT_LOOP_IDLE_TIMEOUT_SEC` → `config.json` `loop.idleTimeoutSec` → 900; `0` = off) is SIGTERM'd (exact child tree, never `pkill`), counts as a timed-out attempt, records `loop.phase.stalled` in history/state, and notifies `loop.phase.stalled`. Tests: `test/loop-idle-activity.test.js`, `test/loop-stall.test.js`.
 - **Wizard unattended run path** — `retro-rpg-example` asks for `plannedPhaseGate` up front (default `none` = auto-approve plan-next); pins it after `loop init`; `ensure-dashboard` starts/verifies a detached space dashboard (scheduler + URL; space port, not game port 8812); review gate **fails** (not warn) unless there are exactly `m0`–`m7` build phases plus eval/plan-next and required protected paths `.agentfleet/**`, `eval/fixtures/**`, `scripts/eval/**`. Brief + `loop init` require one build phase per milestone and those protected paths; engine stays wizard-driven (pinned onto `loop.json`). Waiting gates still emit `loop.gate.waiting`. Tests: `test/wizard.test.js`, `test/dashboard-ensure.test.js`.
 - **Copilot wizard models** — recipe `models.copilot` is `["auto"]`; engine switches drop free-text/cursor-only ids; `loop init` Copilot build/plan defaults are `auto`; loop init/run commands pass `--engine`. Tests: `test/wizard-models.test.js`, `test/wizard.test.js`.

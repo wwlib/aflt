@@ -12,6 +12,13 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 **Tutorial for humans (and agents helping them):** [docs/tutorial/README.md](docs/tutorial/README.md) — beginner → advanced; create a throwaway `aflt space create tutorial` first so you never write into an unnamed fleet root.
 
+## What's new (2026-12-04, 1.11.0)
+
+- **`aflt --interactive` TUI** — optional neo-blessed terminal UI (`npm i neo-blessed`, an `optionalDependency`; without it the command prints an install hint) for fleet sessions, loops, alerts, session detail with incremental log tail, and headless run / send / resume / stop through library paths (`lib/headless-run.js`, `lib/session-control.js`, `lib/supervise-headless.js`, `lib/engine-chat.js`, `lib/herdr-launch.js`, extracted from `bin/af.js`). Requires a TTY on stdin and stdout (non-TTY exits `1` with a message, never hangs); honors `--space`; `--view wizard` opens the Wizard tab. Global `-i` is unchanged (resume/import picker). Docs: `docs/interactive-tui.md`. Tests: `test/interactive.test.js`, `test/interactive-keys.test.js`.
+- **`aflt wizard`** — data-driven multi-step project recipes (built-in `retro-rpg-example`; user JSON in `$AGENTFLEET_HOME/recipes/`): `aflt wizard --list [--json]`, `aflt wizard <recipe> [--set name=value ...] --dry-run --print [--json]` (no execution); bare `aflt wizard` on a TTY opens the Wizard tab. Docs: `docs/wizard-recipes.md`. Tests: `test/wizard*.test.js`, `test/dashboard-ensure.test.js`.
+- **Loop behavior changes** — default engine idle timeout is now **900 s (15 min)**, was 1200 s (also read from `budget.idleTimeoutSec` and `config.json` `loop.idleTimeoutSec`; `0` = off); stalled phases record `loop.phase.stalled`. `loop init` Cursor/Copilot build and plan model defaults are `auto`; `loop init` policy requires one build phase per milestone and protected paths `.agentfleet/**`, `eval/fixtures/**`, `scripts/eval/**`. Making-of links carry `?space=`. Tests: `test/loop-stall.test.js`, `test/making-of-space.test.js`.
+- **Test guard** — `test/_setup.js` fails any test file that changes the real `~/aflt-projects/retro-rpg`; tests must pass a temp HOME/`AGENTFLEET_HOME`.
+
 ## What's new (Unreleased)
 
 - **`aflt loop continue`** — append phases (or revise goal/acceptance) on a **completed** loop without `--fresh` / a new name. Reloads the definition file (or stored `definitionPath`); keeps passed phases + planned improve rounds; appends new phase ids; re-runs `acceptanceEval` at the end. `maxRuns` / `maxHours` / `maxTokens` are per continuation (`state.budgetBaseline`); `maxPhases` still counts total phases. Nothing-to-do (no pending phases and unchanged goal/acceptance) refuses without mutating. `loop run` on a completed loop no longer writes new file phases into state (hints at `continue`); `loop start` on completed refuses unless `--fresh` (dashboard `POST /api/loops/start` and Loops **Start** show the error). `loop continue` / `run` / `resume` exit `3` for approval gates and `needs_human` via `loopCommandExitCode`. Loops card / `loop status` show continuation count; completed loops disable dashboard Resume (use `continue` or `--fresh`). Tests: `test/loop-continue.test.js`, `test/loop-m3.test.js`.
@@ -280,6 +287,16 @@ Supporting commands accept **`--json`** and/or **`--dry-run`** as noted. `--dry-
 aflt --version | -v | version [--json]
 aflt help
 ```
+
+### Terminal UI and wizard
+
+```bash
+aflt --interactive [--view fleet|wizard]   # TTY + optional neo-blessed; tabs for fleet, loops, alerts, wizard
+aflt wizard --list [--json]
+aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--json]
+```
+
+See `docs/interactive-tui.md` and `docs/wizard-recipes.md`.
 
 ### Create, register, list
 
