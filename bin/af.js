@@ -649,9 +649,10 @@ Usage:
                             $ when recorded, active time, tokens).
   aflt loop stop <name> [--json]
                             Request stop (sets stopRequested; signals live runner).
-  aflt loop resume <name> [--json]
+  aflt loop resume <name> [--json] [--force]
                             Resume a paused/stopped/running loop from saved state
-                            (runs in this process). Dashboard API resume only
+                            (runs in this process). --force retries a
+                            failed/stopped loop. Dashboard API resume only
                             re-activates for the scheduler. Completed loops hint
                             at \`aflt loop continue\`.
   aflt loop approve <name> [--json]
@@ -850,7 +851,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> | approve <name> | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> [--force] | approve <name> | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -954,7 +955,7 @@ function earlyHelpUsage(argv) {
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
       if (sub === 'stop') return 'usage: aflt loop stop <name> [--json]';
-      if (sub === 'resume') return 'usage: aflt loop resume <name> [--json]';
+      if (sub === 'resume') return 'usage: aflt loop resume <name> [--json] [--force]';
       if (sub === 'approve') return 'usage: aflt loop approve <name> [--json]';
       if (sub === 'budget')
         return (
@@ -9411,7 +9412,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'resume') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop resume <name> [--json]');
+    if (!name) fail('usage: aflt loop resume <name> [--json] [--force]');
     let result;
     try {
       result = await loopLib.resumeLoop(name, {

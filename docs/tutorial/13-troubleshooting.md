@@ -60,12 +60,14 @@ Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--
 
 ### Dashboard shows the wrong space
 
-`aflt dashboard --serve` applies the project's `.agentfleet.json` `space` when
-you launch it from that project (or when `AFLT_SPACE` / `--space` is set);
-otherwise it auto-picks the alphabetically first named space. If the wrong home
-is served, pass `--space <name>` explicitly — auto-pick may not match what you
-want for the in-process scheduler. Port **8787** is the default bind when you do
-not pass `--port`; it is not a special "default space" dashboard.
+`aflt dashboard --serve` starts with **no space bound**. With no `?space=`, the
+UI shows a space picker (`/api/state` returns `needsSpace`). `--space` /
+`AFLT_SPACE` / project `.agentfleet.json` `space` only **preselect** (redirect
+to `/?space=X`). Pick the space you want in the header dropdown, or open
+`?space=<name>` / pass `--space <name>` for a preselect. One process can
+schedule every named space it leases; you do not need a separate serve per
+space. Port **8787** is the default bind when you do not pass `--port`; it is
+not a special "default space" dashboard.
 
 ```bash
 unset AGENTFLEET_HOME

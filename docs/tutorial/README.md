@@ -48,6 +48,7 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 - [docs/copilot-live-test.md](../copilot-live-test.md) — Copilot-only work Mac: validate / dry-run / live `hello-aflt`
 - [AGENTS.md](../../AGENTS.md) — agent-oriented command guide
 - [CHANGELOG.md](../../CHANGELOG.md) — release notes
+- [docs/making-of-aflt.md](../making-of-aflt.md) — the history of aflt, from inception to now
 - [README.md](../../README.md) — product overview; dashboard screenshots in [docs/images/](../images/)
 
 Screenshots that may help while you read:

@@ -113,13 +113,13 @@ In the PR #8 Copilot run, the worker left uncommitted edits to `scripts/eval/bot
 | Tier | What runs | Time |
 |---|---|---|
 | 1 | `npm test` (681 tests: 680 pass, 1 skipped), definition schema checks, dry-run and cwd guard tests, property tests, the dashboard API contract in `scripts/eval/dashboard-api.js` | About 2 min |
-| 2 | Live smoke: a single-phase loop such as `examples/loops/hello-eval.json` on the chosen engine, watched by `aflt dashboard --serve --space <eval-space>` on a free port (bare serve auto-picks the first named space, which may be wrong) | 1–2 min |
+| 2 | Live smoke: a single-phase loop such as `examples/loops/hello-eval.json` on the chosen engine, watched by `aflt dashboard --serve --space <eval-space>` on a free port (bare serve starts unbound — open `?space=<eval-space>` or pass `--space`) | 1–2 min |
 | 3 | Full tile-dungeon eval through `hello-aflt.json`, only after tiers 1 and 2 pass, with the dashboard polled during and after the run | About 25 min per trial |
 
 Tier 1 can start with focused `node --test` files for the touched modules, then the full suite. Property tests use `fast-check` as a devDependency only, so the shipped CLI stays zero-dependency. Good targets: registry and loop-state round-trips, and `aflt loop resume` being idempotent.
 
 > [!NOTE]
-> **Dashboard UI check (every eval, Stacey's requirement):** set `AFLT_SPACE` (or pass global `--space`) for the eval home, then start `aflt dashboard --serve --port FREE_PORT --json` — do not rely on alphabetically-first auto-pick — then confirm `/api/state`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
+> **Dashboard UI check (every eval, Stacey's requirement):** set `AFLT_SPACE` (or pass global `--space`) for the eval home, then start `aflt dashboard --serve --port FREE_PORT --json` — `--space` only preselects; confirm the UI / `?space=` is the eval home (absent `?space=` returns `needsSpace`, not a silent default) — then confirm `/api/state?space=<eval-space>`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
 
 ### Handling eval noise
 
