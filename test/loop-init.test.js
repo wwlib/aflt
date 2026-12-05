@@ -25,8 +25,8 @@ function goodDraft(name = 'demo') {
     project: name,
     cwd: '.',
     engine: 'cursor',
-    model: 'composer-2.5',
-    improveModel: 'composer-2.5',
+    model: 'auto',
+    improveModel: 'auto',
     plannedPhaseGate: 'none',
     allow: { commit: true, merge: false, push: false },
     budget: { maxRuns: 30, maxHours: 4, maxPhases: 9 },
@@ -40,7 +40,7 @@ function goodDraft(name = 'demo') {
         eval: { command: 'node --test && node scripts/eval.js --json' },
       },
       { id: 'm1', promptFile: 'prompts/m1.md', gate: 'approve', force: true, onPass: 'commit', eval: { command: 'node --test' } },
-      { id: 'plan-next', type: 'plan-next', model: 'gpt-5.3-codex', promptFile: 'prompts/plan-next.md', maxFixAttempts: 2, onPass: 'none', force: true },
+      { id: 'plan-next', type: 'plan-next', model: 'auto', promptFile: 'prompts/plan-next.md', maxFixAttempts: 2, onPass: 'none', force: true },
     ],
   };
 }
@@ -111,7 +111,7 @@ describe('loop init: checks policy', () => {
     const d = {
       name: 'x',
       budget: { maxRuns: 10, maxHours: 2 },
-      protected: { fromPhase: 'eval', paths: ['eval/**'] },
+      protected: { fromPhase: 'eval', paths: ['.agentfleet/**', 'eval/fixtures/**', 'scripts/eval/**'] },
       phases: [
         {
           id: 'm0',
@@ -160,14 +160,15 @@ describe('loop init: checks policy', () => {
   it('summarizes a draft readably', () => {
     const li = require('../lib/loop-init');
     const lines = li.summarizeDraft(goodDraft()).join('\n');
-    assert.match(lines, /loop "demo" — engine cursor, model composer-2.5, improve rounds on composer-2.5/);
+    assert.match(lines, /loop "demo" — engine cursor, model auto, improve rounds on auto/);
     assert.match(lines, /2\. m1 \[⏸ approve first\] — check: node --test/);
-    assert.match(lines, /3\. plan-next \[plan-next, model gpt-5.3-codex\]/);
+    assert.match(lines, /3\. plan-next \[plan-next, model auto\]/);
   });
 
   it('resolves cheap/strong models per engine with overrides', () => {
     const li = require('../lib/loop-init');
-    assert.deepEqual(li.resolveModels('cursor'), li.DEFAULT_MODELS.cursor);
+    assert.deepEqual(li.resolveModels('cursor'), { build: 'auto', plan: 'auto' });
+    assert.deepEqual(li.resolveModels('copilot'), { build: 'auto', plan: 'auto' });
     assert.deepEqual(li.resolveModels('copilot', { model: 'auto' }), { build: 'auto', plan: 'auto' });
     assert.deepEqual(li.resolveModels('cursor', { buildModel: 'a', planModel: 'b' }), { build: 'a', plan: 'b' });
   });
@@ -208,9 +209,20 @@ describe('loop init: drafting (mock engine)', () => {
     assert.match(r.prompt, /How to write an aflt loop/);
     assert.match(r.prompt, /A tiny CLI/);
     assert.match(r.prompt, /Keep it small/);
-    assert.match(r.prompt, /Cheap build model: composer-2\.5/);
+    assert.match(r.prompt, /Cheap build model: auto/);
+    assert.match(r.prompt, /one build phase per milestone/i);
+    assert.match(r.prompt, /\.agentfleet\/\*\*/);
     assert.match(r.prompt, /\.agentfleet\/loop\.json/);
     assert.equal(fs.existsSync(path.join(cwd, '.agentfleet', 'loop.json')), false);
+  });
+
+  it('copilot dry-run uses auto for build and plan models', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({ cwd, engine: 'copilot', dryRun: true });
+    assert.equal(r.ok, true);
+    assert.match(r.prompt, /Engine: copilot/);
+    assert.match(r.prompt, /Cheap build model: auto/);
+    assert.match(r.prompt, /Strong planning model \(plan-next only\): auto/);
   });
 
   it('drafts, validates, adds the AGENTS.md pointer and a dashboard copy', async () => {
@@ -227,7 +239,7 @@ describe('loop init: drafting (mock engine)', () => {
     });
     assert.equal(r.ok, true, (r.errors || []).join('; '));
     assert.equal(prompts.length, 1);
-    assert.equal(prompts[0].model, 'composer-2.5');
+    assert.equal(prompts[0].model, 'auto');
     assert.equal(r.attempts.length, 1);
     assert.match(r.summary.join('\n'), /m1 \[⏸ approve first\]/);
     const agents = fs.readFileSync(path.join(cwd, 'AGENTS.md'), 'utf8');
@@ -241,7 +253,7 @@ describe('loop init: drafting (mock engine)', () => {
     const copy = JSON.parse(fs.readFileSync(r.dashboardCopy, 'utf8'));
     assert.equal(path.isAbsolute(copy.cwd), true);
     assert.equal(copy.phases[0].promptFile, path.join('.agentfleet', 'prompts', 'm0.md'));
-    assert.equal(copy.improveModel, 'composer-2.5');
+    assert.equal(copy.improveModel, 'auto');
     assert.equal(copy.phases[2].type, 'plan-next');
     const loop = require('../lib/loop');
     assert.ok(loop.listSavedDefinitions().definitions.some((d) => d.name === 'demo'));

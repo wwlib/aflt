@@ -144,7 +144,7 @@ A phase is done when (1) its agent run exits cleanly (script phases: the eval co
 
 ## Stalled engines (idle timeout)
 
-An engine run that prints nothing and changes no file in the work folder for `idleTimeoutSec` seconds (default 1200 = 20 min) is stopped, with every child process (also ones in their own process group, like a shell tool blocked on input). The phase then counts as a timed-out attempt: it gets a fix attempt if `maxFixAttempts` allows, else it fails. Set `"idleTimeoutSec"` on the loop or a phase, or `AFLT_LOOP_IDLE_TIMEOUT_SEC`; `0` turns it off. `aflt loop status --json` and `/api/loops` report `lastActivityAt` (from `loops/<name>/activity.json` or the state), and the dashboard shows it as "Last activity".
+An engine run that prints nothing and changes no file in the work folder for `idleTimeoutSec` seconds (default 900 = 15 min) is stopped, with every child process (also ones in their own process group, like a shell tool blocked on input). The phase then counts as a timed-out attempt (`loop.phase.stalled` history + notify): it gets a fix attempt if `maxFixAttempts` allows, else it fails. Set `"idleTimeoutSec"` on the loop, a phase, or `budget.idleTimeoutSec`, or `AFLT_LOOP_IDLE_TIMEOUT_SEC` / `config.json` `loop.idleTimeoutSec`; `0` turns it off. `aflt loop status --json` and `/api/loops` report `lastActivityAt` (from `loops/<name>/activity.json` or the state), and the dashboard shows it as "Last activity".
 
 During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `round` in `/api/loops`) instead of plan-next, and the plan-next row reads "waiting · improve-r2 running".
 

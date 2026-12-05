@@ -171,15 +171,16 @@ describe('wizard vars and step panes', () => {
   it('model pick list includes default, engines, Other row', () => {
     const entry = getRecipe('retro-rpg-example');
     const recipe = entry.recipe;
-    const values = { engine: 'copilot', model: 'claude-opus-5.5' };
+    const values = { engine: 'copilot', model: 'auto' };
     const modelIdx = recipe.variables.findIndex((v) => v.name === 'model');
     const vm = wizardVarsModel(recipe, values, modelIdx, {
       modelMode: 'pick',
       modelPickIndex: 0,
     });
     const pick = vm.pickLines.join('\n');
-    assert.match(pick, /Which model should the loop use/);
-    assert.match(pick, /claude-opus-5\.5.*\(default\)/);
+    assert.match(pick, /Which model should the loop use.*copilot/);
+    assert.match(pick, /auto.*\(default\)/);
+    assert.doesNotMatch(pick, /claude-opus-5\.5/);
     assert.match(pick, />/);
     assert.match(pick, /Other \(type a model id\)/);
     assert.equal(vm.subMode, 'model-pick');
@@ -324,13 +325,13 @@ describe('wizard tui flow fake runner', () => {
     const env = tmpEnv();
     const ctrl = createWizardController({ env, runner: makeFakeRunner().runner });
     ctrl.selectRecipe('retro-rpg-example');
-    const custom = 'not-in-default-list-xyz';
+    ctrl.setVar('engine', 'cursor');
+    const custom = 'claude-opus-5-5-medium';
     ctrl.setModelFreeText(custom);
-    const engines = require('../lib/interactive/wizard/models').listEngines();
-    const other = engines.find((e) => e !== ctrl.state.values.engine) || 'cursor';
-    ctrl.setVar('engine', other);
     assert.equal(ctrl.state.values.model, custom);
-    assert.equal(ctrl.state.modelFreeText, true);
+    ctrl.setVar('engine', 'copilot');
+    assert.equal(ctrl.state.values.model, 'auto');
+    assert.equal(ctrl.state.modelFreeText, false);
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });

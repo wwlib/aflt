@@ -83,10 +83,14 @@ describe('loop idle settings, activity and improve rounds', () => {
 
   const loop = require('../lib/loop');
 
-  it('idleTimeoutSec: phase > definition > env > 1200 default; 0 turns it off', () => {
-    assert.equal(loop.DEFAULT_IDLE_TIMEOUT_SEC, 1200);
-    assert.equal(loop.resolveIdleTimeoutSec({}, {}, {}), 1200);
+  it('idleTimeoutSec: phase > definition > budget > env > config > 900 default; 0 turns it off', () => {
+    assert.equal(loop.DEFAULT_IDLE_TIMEOUT_SEC, 900);
+    assert.equal(loop.resolveIdleTimeoutSec({}, {}, {}), 900);
     assert.equal(loop.resolveIdleTimeoutSec({}, {}, { AFLT_LOOP_IDLE_TIMEOUT_SEC: '90' }), 90);
+    assert.equal(
+      loop.resolveIdleTimeoutSec({}, { budget: { idleTimeoutSec: 120 } }, { AFLT_LOOP_IDLE_TIMEOUT_SEC: '90' }),
+      120
+    );
     assert.equal(loop.resolveIdleTimeoutSec({}, { idleTimeoutSec: 300 }, { AFLT_LOOP_IDLE_TIMEOUT_SEC: '90' }), 300);
     assert.equal(loop.resolveIdleTimeoutSec({ idleTimeoutSec: 0 }, { idleTimeoutSec: 300 }, {}), 0);
   });

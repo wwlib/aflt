@@ -1,7 +1,7 @@
 {
   "name": "retro-rpg-example",
   "title": "Tile Quest: NPCs, story, Apple II Ultima-style art",
-  "description": "Example wizard: build a fresh top-down tile RPG (village + dungeon, original story/art). Assumes the classic Ultima-era look stays top-down tiles (not first-person wireframe dungeons); all story and art are original (nothing copied from Ultima); this is a new project—not an edit of dungeon-opus-2—because loop agents are told not to read other folders, so the bundled brief must stand alone. Dev server port defaults to 8812 to avoid clashing with dungeon-opus-2 on 8811.",
+  "description": "Example wizard: build a fresh top-down tile RPG (village + dungeon, original story/art). Assumes the classic Ultima-era look stays top-down tiles (not first-person wireframe dungeons); all story and art are original (nothing copied from Ultima); this is a new project—not an edit of dungeon-opus-2—because loop agents are told not to read other folders, so the bundled brief must stand alone. Dev server port defaults to 8812 to avoid clashing with dungeon-opus-2 on 8811. Unattended default: plan-next auto-approve (plannedPhaseGate none) and dashboard scheduler.",
   "variables": [
     {
       "name": "projectsDir",
@@ -32,7 +32,15 @@
       "name": "model",
       "label": "Loop model",
       "type": "model",
-      "default": "claude-opus-5.5"
+      "default": "auto"
+    },
+    {
+      "name": "plannedPhaseGate",
+      "label": "Plan-next / plannedPhaseGate",
+      "type": "choice",
+      "default": "none",
+      "choices": ["none", "approve"],
+      "validation": { "choices": ["none", "approve"] }
     },
     {
       "name": "allowAll",
@@ -47,6 +55,11 @@
       "default": 8812
     }
   ],
+  "models": {
+    "copilot": ["auto"],
+    "cursor": ["auto", "composer-2.5", "claude-opus-5.5", "claude-sonnet-5.5", "gpt-5.3-codex"],
+    "opencode": ["auto"]
+  },
   "derived": [
     { "name": "projectDir", "template": "{projectsDir}/{project}" }
   ],
@@ -101,30 +114,42 @@
       "id": "loop-init",
       "title": "Generate loop (loop init)",
       "kind": "aflt",
-      "explanation": "Generate the loop: aflt loop init --model {model} --dry-run preview (truncated in TUI), then aflt loop init --model {model}, then ls -al .agentfleet.",
+      "explanation": "Generate the loop: aflt loop init --engine {engine} --model {model} --dry-run preview (truncated in TUI), then aflt loop init --engine {engine} --model {model}, then ls -al .agentfleet. Kickoff writes SPEC.md from the brief.",
       "cwd": "{projectDir}",
       "commands": [
-        "aflt loop init --model {model} --dry-run",
-        "aflt loop init --model {model}",
+        "aflt loop init --engine {engine} --model {model} --dry-run",
+        "aflt loop init --engine {engine} --model {model}",
         "ls -al .agentfleet .agentfleet/prompts"
       ]
+    },
+    {
+      "id": "pin-loop-policy",
+      "title": "Pin plannedPhaseGate + engine",
+      "kind": "config-edit",
+      "explanation": "Apply plan-next gate and wizard engine onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine} (none = auto-approve planned rounds for unattended runs; approve = wait for aflt loop approve / dashboard). Protected paths (.agentfleet/**, eval/fixtures/**, scripts/eval/**) must already be present from loop init — the review gate checks them as blocking fails.",
+      "path": "{projectDir}/.agentfleet/loop.json",
+      "patch": {
+        "plannedPhaseGate": "{plannedPhaseGate}",
+        "engine": "{engine}"
+      },
+      "cwd": "{projectDir}"
     },
     {
       "id": "review-gate",
       "title": "Review before running",
       "kind": "review-gate",
-      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Expect ~8 build phases (m0-m7) plus eval and plan-next; plannedPhaseGate approve; protected paths; allow.push false; budget ~14 phases / 48 runs; real eval commands; SPEC keywords (warnings only). Dev server will use port {port} when you run the game locally.",
+      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~14 phases / 48 runs / 4 hours; real eval commands. SPEC keywords are warnings only. Dev server will use port {port} when you run the game locally (dashboard uses the space port, not {port}).",
       "cwd": "{projectDir}",
       "files": ["{projectDir}/.agentfleet/loop.json", "{projectDir}/SPEC.md"],
       "checklist": [
-        "loop.json has ~8 build phases (m0-m7) plus eval and plan-next; plannedPhaseGate approve",
-        "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/**; allow.push is false",
-        "budget maxPhases/maxRuns raised if still at old 11/36/4 values",
+        "loop.json has exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
+        "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/** (required); allow.push is false",
+        "budget maxPhases/maxRuns raised if still at old 11/36 values; maxHours at least 4",
         "every phase eval.command runs npm test && node scripts/eval/eval.js --json",
         "SPEC.md covers NPCs, dialog, quest state, palette/atlas tests, eval tiers"
       ],
       "checks": [
-        { "name": "loopJsonPlannedPhaseGate", "params": { "equals": "approve" } },
+        { "name": "loopJsonPlannedPhaseGate", "params": { "equals": "{plannedPhaseGate}" } },
         { "name": "allowPushFalse" },
         {
           "name": "protectedPathsInclude",
@@ -137,7 +162,7 @@
           "params": { "maxPhases": 14, "maxRuns": 48, "maxHours": 4 }
         },
         { "name": "everyPhaseEvalCommandNonEmpty" },
-        { "name": "phaseCount", "params": { "about": 8 } },
+        { "name": "phaseCount", "params": { "exact": 8 } },
         {
           "name": "specMentions",
           "params": {
@@ -177,19 +202,27 @@
       ]
     },
     {
+      "id": "ensure-scheduler",
+      "title": "Start dashboard scheduler",
+      "kind": "ensure-dashboard",
+      "explanation": "Start or verify the space dashboard (loop scheduler) for {project}. Uses the space's configured dashboard port (never the game port {port}). Prints the dashboard URL with ?space=.",
+      "space": "{project}",
+      "cwd": "{projectDir}"
+    },
+    {
       "id": "run-loop",
       "title": "Run build phases",
       "kind": "choice",
-      "explanation": "Run the build phases: choose foreground loop run vs dashboard scheduler (loop start). Long-running — output streams; press x to cancel the child only. Dev server port for the game: {port}.",
+      "explanation": "Run the build phases: choose foreground loop run vs dashboard scheduler (loop start). Long-running — output streams; press x to cancel the child only. Game dev server port: {port}. Dashboard URL was printed by the previous step.",
       "cwd": "{projectDir}",
       "options": [
         {
-          "label": "Foreground: aflt loop run",
-          "command": "aflt loop run .agentfleet/loop.json"
+          "label": "Dashboard scheduler: aflt loop start (unattended)",
+          "command": "aflt loop start .agentfleet/loop.json"
         },
         {
-          "label": "Dashboard scheduler: aflt loop start",
-          "command": "aflt loop start .agentfleet/loop.json"
+          "label": "Foreground: aflt loop run",
+          "command": "aflt loop run .agentfleet/loop.json"
         }
       ]
     }

@@ -252,19 +252,26 @@ validates the loop and stops for a human review.
 
 The loop it writes must:
 
-- Use the Copilot engine.
+- Use the engine chosen in the wizard (default Copilot). Put that engine on
+  the loop definition (`"engine"`). Do not hardcode a different engine that
+  contradicts the wizard choice.
 - Give every phase a real check that can fail (the test suite, the eval, or a
   structural check). Never `true` / `exit 0` / `echo ok`.
 - Commit locally after each passed build phase. Never push. Never merge unless
   a human asks.
+- **Exactly one build phase per milestone above:** `m0` (scaffold) through
+  `m7` (story and ending) — eight build phases, no combining milestones.
+  Then a dedicated eval milestone (and live-eval when required), then
+  `plan-next`. Eval / live-eval / plan-next are not build phases.
 - End with a `plan-next` phase so later improvement rounds are planned from
   the live eval, not hard-coded forever.
-- Stop for human approval before those planned rounds run
-  (`plannedPhaseGate: "approve"`). The human releases them with
-  `aflt loop approve`.
-- Protect the loop definition (for example `.agentfleet/**`, `eval/fixtures/**`,
-  `scripts/eval/**` from the eval phase on) so later agents cannot quietly
-  edit the plan or the checks.
+- For unattended runs, auto-approve planned rounds
+  (`plannedPhaseGate: "none"`). Use `"approve"` only when a human should release
+  each plan-next round with `aflt loop approve` (dashboard banner + notify
+  `loop.gate.waiting`).
+- **Required** protected paths (not optional examples): loop-level
+  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
+  so later agents cannot quietly edit the plan, fixtures, or checks.
 - Tell every agent prompt: do not switch to plan mode; never use `pkill`,
   `killall`, or pattern-matched kills; only stop exact PIDs that session
   started, with SIGTERM; do not push.

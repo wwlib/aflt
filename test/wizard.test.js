@@ -126,9 +126,10 @@ describe('wizard variables', () => {
 describe('wizard review checks', () => {
   const good = JSON.parse(fs.readFileSync(path.join(FIX, 'loop-good.json'), 'utf8'));
   const badGate = JSON.parse(fs.readFileSync(path.join(FIX, 'loop-bad-gate.json'), 'utf8'));
-  it('plannedPhaseGate approve', () => {
+  it('plannedPhaseGate approve or none', () => {
     assert.equal(loopJsonPlannedPhaseGate(good, { equals: 'approve' }).level, 'pass');
     assert.equal(loopJsonPlannedPhaseGate(badGate, { equals: 'approve' }).level, 'fail');
+    assert.equal(loopJsonPlannedPhaseGate({ plannedPhaseGate: 'none' }, { equals: 'none' }).level, 'pass');
   });
   it('allow push and protected paths', () => {
     const badPush = JSON.parse(fs.readFileSync(path.join(FIX, 'loop-bad-push.json'), 'utf8'));
@@ -151,6 +152,13 @@ describe('wizard review checks', () => {
     assert.equal(everyPhaseEvalCommandNonEmpty(good).level, 'pass');
     assert.equal(everyPhaseEvalCommandNonEmpty(empty).level, 'fail');
     assert.equal(phaseCount(good, { about: 8 }).level, 'pass');
+    assert.equal(phaseCount(good, { exact: 8 }).level, 'pass');
+    const short = {
+      ...good,
+      phases: good.phases.filter((p) => p.id !== 'm7'),
+    };
+    assert.equal(phaseCount(short, { exact: 8 }).level, 'fail');
+    assert.equal(phaseCount({ phases: [{ id: 'm0' }] }, { exact: 8 }).level, 'fail');
   });
   it('spec keyword warnings only', () => {
     const spec = fs.readFileSync(path.join(FIX, 'SPEC-good.md'), 'utf8');
@@ -240,17 +248,55 @@ describe('retro-rpg-example resolved commands', () => {
     assert.ok(entry.valid);
     const env = tmpEnv();
     const values = validateAllVariables(entry.recipe, defaultsFromRecipe(entry.recipe), env).values;
+    assert.equal(values.plannedPhaseGate, 'none');
+    assert.equal(values.model, 'auto');
     const steps = resolveAllSteps(entry.recipe, values, { env });
     const init = steps.find((s) => s.id === 'init-project');
     assert.ok(init.commands[0].display.includes('aflt init retro-rpg'));
     assert.ok(init.commands[0].display.includes('--engine copilot'));
     assert.ok(init.commands[0].display.includes('--guidance ultima-dungeon-brief.md'));
     assert.ok(init.commands[0].display.includes('--yes'));
+    assert.ok(!init.commands[0].display.includes('--spec'));
     const loop = steps.find((s) => s.id === 'loop-init');
-    assert.ok(loop.commands[1].display.includes('aflt loop init --model claude-opus-5.5'));
+    assert.ok(loop.commands[1].display.includes('aflt loop init --engine copilot --model auto'));
     const pin = steps.find((s) => s.id === 'pin-engine');
-    assert.deepEqual(pin.patch.defaultModel, 'claude-opus-5.5');
+    assert.deepEqual(pin.patch.defaultModel, 'auto');
     assert.equal(pin.patch.allowAll, true);
+    const gatePin = steps.find((s) => s.id === 'pin-loop-policy');
+    assert.equal(gatePin.patch.plannedPhaseGate, 'none');
+    assert.equal(gatePin.patch.engine, 'copilot');
+    const review = steps.find((s) => s.id === 'review-gate');
+    assert.equal(review.checks[0].params.equals, 'none');
+    const phaseCheck = review.checks.find((c) => c.name === 'phaseCount');
+    assert.equal(phaseCheck.params.exact, 8);
+    const ensure = steps.find((s) => s.id === 'ensure-scheduler');
+    assert.equal(ensure.kind, 'ensure-dashboard');
+    assert.equal(ensure.space, 'retro-rpg');
+    const run = steps.find((s) => s.id === 'run-loop');
+    assert.match(run.options[0].label, /Dashboard scheduler/i);
+  });
+
+  it('copilot path keeps model=auto and rejects cursor-only recipe models', () => {
+    const entry = getRecipe('retro-rpg-example');
+    const env = tmpEnv();
+    const defaults = defaultsFromRecipe(entry.recipe);
+    assert.equal(defaults.engine, 'copilot');
+    assert.equal(defaults.model, 'auto');
+    const ok = validateAllVariables(entry.recipe, defaults, env);
+    assert.equal(ok.ok, true);
+    assert.equal(ok.values.model, 'auto');
+    const bad = validateAllVariables(
+      entry.recipe,
+      { ...defaults, model: 'claude-opus-5-5-medium' },
+      env
+    );
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => /not valid for engine copilot/.test(e)));
+    const { models } = require('../lib/interactive/wizard/models').modelsForEngine(
+      'copilot',
+      entry.recipe
+    );
+    assert.deepEqual(models, ['auto']);
   });
 });
 

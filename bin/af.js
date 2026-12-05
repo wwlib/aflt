@@ -793,6 +793,11 @@ Environment:
                             value is Bearer <key> for Authorization)
   AFLT_LOOP_HEARTBEAT_SECONDS  Opt-in loop.heartbeat interval in seconds
                             (else config.json loop.heartbeatSeconds; default off)
+  AFLT_LOOP_IDLE_TIMEOUT_SEC  Engine stall timeout in seconds (no output and
+                            no file change): phase > definition >
+                            budget.idleTimeoutSec > this env >
+                            config.json loop.idleTimeoutSec > 900 (15 min);
+                            0 turns it off
   AGENTFLEET_CURSOR_BIN   Override cursor-agent binary
   AGENTFLEET_COPILOT_BIN  Override copilot binary
   COPILOT_MODEL           Default Copilot model for loop phases when the

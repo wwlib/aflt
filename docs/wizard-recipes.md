@@ -21,7 +21,7 @@ A user recipe with the **same `name`** replaces the built-in entry in listings (
   "variables": [
     { "name": "dir", "label": "Output dir", "type": "path", "default": "~/tmp/hello" },
     { "name": "engine", "label": "Engine", "type": "engine", "default": "cursor" },
-    { "name": "model", "label": "Loop model", "type": "model", "default": "composer-2.5" },
+    { "name": "model", "label": "Loop model", "type": "model", "default": "auto" },
     { "name": "yes", "label": "Confirm", "type": "bool", "default": true }
   ],
   "derived": [
@@ -43,7 +43,7 @@ A user recipe with the **same `name`** replaces the built-in entry in listings (
 
 `path`, `string`, `port`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
 
-`model` variables use per-engine pick lists (from `lib/loop-init` defaults plus fallbacks) with free-text override in the TUI (`/` or `e` on the model field). Changing `engine` keeps a custom model or list selection when it still applies; otherwise the default for that engine is used (typically `claude-opus-5.5` in the built-in recipe).
+`model` variables use per-engine pick lists (from `lib/loop-init` defaults plus fallbacks) with free-text override in the TUI (`/` or `e` on the model field). Changing `engine` keeps a custom model or list selection when it still applies; otherwise the default for that engine is used (Cursor and the built-in recipe default to `auto`).
 
 Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}` is filled from the project/space name).
 
@@ -57,6 +57,7 @@ Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}
 | `config-edit` | JSON patch (`patchTypes` for booleans); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
 | `review-gate` | Checklist + `checks` (see below) + optional file paths |
 | `choice` | User picks one of several `options[].command` |
+| `ensure-dashboard` | Start or verify a detached `aflt dashboard --serve` for `{space}` (loop scheduler); prints the dashboard URL (space port, not the game port) |
 
 `git push` is refused unless the step sets `allowPush: true` and is confirmed.
 
@@ -64,12 +65,12 @@ Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}
 
 | Name | Params | Levels |
 |------|--------|--------|
-| `loopJsonPlannedPhaseGate` | `equals` (default `approve`) | pass/fail |
+| `loopJsonPlannedPhaseGate` | `equals` (default `approve`; recipes often pass `{plannedPhaseGate}`) | pass/fail |
 | `allowPushFalse` | | pass/fail |
 | `protectedPathsInclude` | `paths[]` (checks `protected.paths`) | pass/fail |
 | `budgetAtLeast` | `maxPhases`, `maxRuns`, `maxHours` | pass/warn |
 | `everyPhaseEvalCommandNonEmpty` | | pass/fail/warn |
-| `phaseCount` | `about` | pass/warn |
+| `phaseCount` | `exact` or `about` (counts `mN` build phases only; missing eval/plan-next fails) | pass/fail |
 | `specMentions` | `keywords[]` | pass/warn only |
 
 ## Interactive TUI (Wizard view)
