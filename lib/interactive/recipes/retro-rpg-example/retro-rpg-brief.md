@@ -258,8 +258,11 @@ The loop it writes must:
   structural check). Never `true` / `exit 0` / `echo ok`.
 - Commit locally after each passed build phase. Never push. Never merge unless
   a human asks.
-- **Exactly one build phase per milestone above:** `m0` (scaffold) through
-  `m7` (story and ending) — eight build phases, no combining milestones.
+- **Exactly one build phase per milestone above:** eight build phases, no
+  combining milestones. Give each phase a short id that is the milestone number
+  plus a word or two about it, for example `m0-init`, `m1-art`, `m2-village`,
+  `m3-npcs`, `m4-dungeon`, `m5-combat`, `m6-sound`, `m7-story`. Use lowercase
+  and hyphens, and name the milestone prompt files the same way.
   Then a dedicated eval milestone (and live-eval when required), then
   `plan-next`. Eval / live-eval / plan-next are not build phases.
 - End with a `plan-next` phase so later improvement rounds are planned from

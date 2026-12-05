@@ -178,11 +178,11 @@
       "id": "review-gate",
       "title": "Review before running",
       "kind": "review-gate",
-      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~14 phases / 48 runs / 4 hours; real eval commands. SPEC keywords are warnings only. Dev server will use port {port} when you run the game locally (dashboard uses the space port, not {port}).",
+      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 8 build phases (m0-init through m7-story style ids, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~14 phases / 48 runs / 4 hours; real eval commands. SPEC keywords are warnings only. Dev server will use port {port} when you run the game locally (dashboard uses the space port, not {port}).",
       "cwd": "{projectDir}",
       "files": ["{projectDir}/.agentfleet/loop.json", "{projectDir}/SPEC.md"],
       "checklist": [
-        "loop.json has exactly 8 build phases (m0-m7, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
+        "loop.json has exactly 8 build phases (m0-init through m7-story style ids, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
         "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/** (required); allow.push is false",
         "budget caps are unlimited (no limits) or, if set, at least 14 / 48 / 4",
         "every phase eval.command runs npm test && node scripts/eval/eval.js --json",
