@@ -86,10 +86,13 @@ describe('loop init: checks policy', () => {
       delete bad.budget.maxPhases;
       const r = li.checkLoopPolicy(bad, { definitionDir: defDir });
       const all = r.errors.join('\n');
+      const warns = r.warnings.join('\n');
       assert.match(all, /phase m1: check "true" always passes/);
       assert.match(all, /phase m1: set "gate": "approve"/);
-      assert.match(all, /budget\.maxRuns/);
-      assert.match(all, /maxPhases/);
+      assert.doesNotMatch(all, /budget\.maxRuns/);
+      assert.doesNotMatch(all, /maxPhases/);
+      assert.match(warns, /budget\.maxRuns|no budget.maxRuns/);
+      assert.match(warns, /maxPhases/);
       const noForce = goodDraft();
       delete noForce.phases[2].force;
       assert.match(li.checkLoopPolicy(noForce, { definitionDir: defDir }).errors.join('\n'), /plan-next: set "force": true/);
@@ -240,6 +243,46 @@ describe('loop init: drafting (mock engine)', () => {
       maxTokens: 'unlimited',
       plannedPhaseGate: 'none',
     });
+  });
+
+  it('unlimited budget vars tell kickoff to omit caps and skip 30/4 defaults', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({
+      cwd,
+      engine: 'cursor',
+      dryRun: true,
+      vars: {
+        maxTokens: 'unlimited',
+        maxPhases: 'unlimited',
+        maxHours: 'unlimited',
+        maxRuns: 'unlimited',
+        plannedPhaseGate: 'none',
+      },
+    });
+    assert.equal(r.ok, true);
+    assert.match(r.prompt, /Omit budget.maxTokens/);
+    assert.match(r.prompt, /Omit budget.maxPhases/);
+    assert.match(r.prompt, /Omit budget.maxHours/);
+    assert.match(r.prompt, /Omit budget.maxRuns/);
+    assert.match(r.prompt, /no limits/);
+    assert.doesNotMatch(r.prompt, /use budget.maxRuns 30/);
+  });
+
+  it('checkLoopPolicy allows omitted caps (unlimited) with warnings only', () => {
+    const li = require('../lib/loop-init');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-li-unlim-'));
+    try {
+      const draft = goodDraft();
+      delete draft.budget.maxRuns;
+      delete draft.budget.maxHours;
+      delete draft.budget.maxPhases;
+      const r = li.checkLoopPolicy(draft, { definitionDir: path.join(tmp, '.agentfleet'), gate: false });
+      assert.equal(r.errors.some((e) => /budget|maxPhases|maxRuns|maxHours/.test(e)), false, r.errors.join('\n'));
+      assert.ok(r.warnings.some((w) => /maxRuns/.test(w)));
+      assert.ok(r.warnings.some((w) => /maxPhases/.test(w)));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('copilot dry-run uses auto for build and plan models', async () => {

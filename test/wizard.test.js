@@ -160,6 +160,21 @@ describe('wizard review checks', () => {
     assert.equal(budgetAtLeast(low, { maxPhases: 14, maxRuns: 48 }).level, 'warn');
     assert.equal(budgetAtLeast(good, { maxPhases: 14, maxRuns: 48 }).level, 'pass');
   });
+
+  it('budgetAtLeast treats omitted or unlimited caps as no limits (pass)', () => {
+    const floor = { maxPhases: 14, maxRuns: 48, maxHours: 4 };
+    assert.equal(budgetAtLeast({ budget: {} }, floor).level, 'pass');
+    assert.equal(budgetAtLeast({ budget: {} }, floor).message, 'budget has no limits');
+    assert.equal(
+      budgetAtLeast({ budget: { maxPhases: 'unlimited', maxRuns: 'none', maxHours: 0 } }, floor).level,
+      'pass'
+    );
+    const mixed = budgetAtLeast({ budget: { maxPhases: 20, maxRuns: 'unlimited', maxHours: 4 } }, floor);
+    assert.equal(mixed.level, 'pass');
+    const lowHour = budgetAtLeast({ budget: { maxPhases: 'unlimited', maxRuns: 48, maxHours: 1 } }, floor);
+    assert.equal(lowHour.level, 'warn');
+    assert.match(lowHour.message, /maxHours/);
+  });
   it('eval command and phase count', () => {
     const empty = JSON.parse(fs.readFileSync(path.join(FIX, 'loop-empty-eval.json'), 'utf8'));
     assert.equal(everyPhaseEvalCommandNonEmpty(good).level, 'pass');
@@ -254,20 +269,28 @@ describe('wizard config-edit', () => {
     fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it('tokenBudget variable validates unlimited or positive int', () => {
-    const v = { name: 'maxTokens', label: 'T', type: 'tokenBudget' };
-    assert.deepEqual(validateVariableValue(v, 'unlimited'), { ok: true, value: 'unlimited' });
-    assert.deepEqual(validateVariableValue(v, ''), { ok: true, value: 'unlimited' });
-    assert.deepEqual(validateVariableValue(v, '12000'), { ok: true, value: '12000' });
-    assert.equal(validateVariableValue(v, '0').ok, false);
-    assert.equal(validateVariableValue(v, 'nope').ok, false);
+  it('tokenBudget and budgetLimit variables validate unlimited or a positive int', () => {
+    for (const type of ['tokenBudget', 'budgetLimit']) {
+      const v = { name: 'maxTokens', label: 'T', type };
+      assert.deepEqual(validateVariableValue(v, 'unlimited'), { ok: true, value: 'unlimited' });
+      assert.deepEqual(validateVariableValue(v, ''), { ok: true, value: 'unlimited' });
+      assert.deepEqual(validateVariableValue(v, '0'), { ok: true, value: 'unlimited' });
+      assert.deepEqual(validateVariableValue(v, 'none'), { ok: true, value: 'unlimited' });
+      assert.deepEqual(validateVariableValue(v, '12000'), { ok: true, value: '12000' });
+      assert.equal(validateVariableValue(v, 'nope').ok, false);
+    }
     assert.equal(UNSET.__afltUnset, true);
+    const { formatBudgetLimitDisplay, isUnlimitedBudgetValue } = require('../lib/interactive/wizard/vars');
+    assert.equal(formatBudgetLimitDisplay('unlimited'), 'no limits');
+    assert.equal(formatBudgetLimitDisplay(''), 'no limits');
+    assert.equal(formatBudgetLimitDisplay('9000'), '9000');
+    assert.equal(isUnlimitedBudgetValue('none'), true);
   });
 });
 
 describe('wizard pin-loop-policy phase gates', () => {
   const { normalizePhaseGatesForPlannedPhaseGate } = require('../lib/interactive/wizard/loop-policy-pin');
-  const { choiceDisplayValue } = require('../lib/interactive/wizard/panes');
+  const { choiceDisplayValue, variableRow, variableFormPanes } = require('../lib/interactive/wizard/panes');
 
   it('clears plan-next and other approve gates when plannedPhaseGate is none', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wiz-gate-clear-'));
@@ -346,6 +369,19 @@ describe('wizard pin-loop-policy phase gates', () => {
     };
     assert.match(choiceDisplayValue(v, 'none'), /Do not disturb/);
     assert.match(choiceDisplayValue(v, 'approve'), /Ask for approval/);
+  });
+
+  it('TUI shows budget limits as no limits and a budgets summary', () => {
+    const token = { name: 'maxTokens', label: 'Token budget (maxTokens)', type: 'tokenBudget' };
+    const phases = { name: 'maxPhases', label: 'Phase budget (maxPhases)', type: 'budgetLimit' };
+    assert.match(variableRow(token, 'unlimited', false, null), /\[no limits\]/);
+    assert.match(variableRow(phases, 'unlimited', false, null), /\[no limits\]/);
+    assert.match(variableRow(phases, '20', false, null), /\[20\]/);
+    const recipe = { variables: [token, phases] };
+    const panes = variableFormPanes(recipe, { maxTokens: 'unlimited', maxPhases: 'unlimited' }, 0);
+    const lines = panes.listLines || panes.varLines || panes.lines || panes.left || [];
+    const text = Array.isArray(lines) ? lines.join('\n') : JSON.stringify(panes);
+    assert.match(text, /Budgets: no limits/);
   });
 });
 
@@ -489,10 +525,16 @@ describe('retro-rpg-example resolved commands', () => {
     assert.ok(loop.commands[1].display.includes('aflt loop init --engine copilot --model auto'));
     assert.ok(loop.commands[1].display.includes('--var port=8812'));
     assert.ok(loop.commands[1].display.includes('--var maxTokens=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxPhases=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxHours=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxRuns=unlimited'));
     assert.ok(loop.commands[1].display.includes('--var plannedPhaseGate=none'));
     assert.ok(loop.commands[1].display.includes('--no-gate'));
     assert.ok(loop.commands[0].display.includes('--var port=8812'));
     assert.equal(values.maxTokens, 'unlimited');
+    assert.equal(values.maxPhases, 'unlimited');
+    assert.equal(values.maxHours, 'unlimited');
+    assert.equal(values.maxRuns, 'unlimited');
     assert.equal(values.plannedPhaseGate, 'none');
     const pin = steps.find((s) => s.id === 'pin-engine');
     assert.deepEqual(pin.patch.defaultModel, 'auto');
@@ -501,8 +543,14 @@ describe('retro-rpg-example resolved commands', () => {
     assert.equal(gatePin.patch.plannedPhaseGate, 'none');
     assert.equal(gatePin.patch.engine, 'copilot');
     assert.equal(gatePin.normalizePhaseGates, 'none');
-    assert.ok(gatePin.patch['budget.maxTokens']);
-    assert.equal(gatePin.patch['budget.maxTokens'].__afltUnset, true);
+    for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
+      assert.ok(gatePin.patch[key], key);
+      assert.equal(gatePin.patch[key].__afltUnset, true, key);
+    }
+    const pinStep = entry.recipe.steps.find((st) => st.id === 'pin-loop-policy');
+    for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
+      assert.equal(pinStep.patchTypes[key], 'numberOrUnset', key);
+    }
     const ppg = entry.recipe.variables.find((v) => v.name === 'plannedPhaseGate');
     assert.match(ppg.choiceLabels.none, /Do not disturb/);
     const review = steps.find((s) => s.id === 'review-gate');
@@ -607,14 +655,29 @@ describe('wizard --set', () => {
   it('applies repeated --set name=value and --set=name=value (not swallowed by parseArgs)', () => {
     const env = tmpEnv();
     const r = cmdWizard(
-      ['quick-example', '--set', 'project=set-proj', '--set=maxTokens=1234', '--dry-run', '--print', '--json'],
+      [
+        'quick-example',
+        '--set',
+        'project=set-proj',
+        '--set=maxTokens=1234',
+        '--set',
+        'maxPhases=20',
+        '--dry-run',
+        '--print',
+        '--json',
+      ],
       { env }
     );
     assert.ok(r.ok, r.error);
     assert.equal(r.json.variables.project, 'set-proj');
     assert.equal(String(r.json.variables.maxTokens), '1234');
+    assert.equal(String(r.json.variables.maxPhases), '20');
     const init = r.json.steps.find((s) => s.id === 'init-project');
     assert.ok(init.commands[0].display.includes('aflt init set-proj'));
+    const pin = r.json.steps.find((s) => s.id === 'pin-loop-policy');
+    assert.equal(pin.patch['budget.maxTokens'], 1234);
+    assert.equal(pin.patch['budget.maxPhases'], 20);
+    assert.equal(pin.patch['budget.maxHours'].__afltUnset, true);
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
@@ -633,21 +696,28 @@ describe('wizard --set', () => {
 
 describe('wizard recipes share generic unattended mechanisms', () => {
   for (const id of ['retro-rpg-example', 'quick-example']) {
-    it(`${id}: unlimited tokens, loopInitVars, Do-not-disturb label, phase-gate clearing`, () => {
+    it(`${id}: unlimited budgets, loopInitVars, Do-not-disturb label, phase-gate clearing`, () => {
       const entry = getRecipe(id);
       assert.ok(entry.valid, (entry.errors || []).join('; '));
       const recipe = entry.recipe;
-      const tokenVar = recipe.variables.find((v) => v.type === 'tokenBudget');
-      assert.ok(tokenVar, 'tokenBudget variable');
-      assert.equal(tokenVar.default, 'unlimited');
-      assert.ok(recipe.loopInitVars.includes(tokenVar.name));
+      const budgetVars = recipe.variables.filter((v) => v.type === 'tokenBudget' || v.type === 'budgetLimit');
+      assert.deepEqual(
+        budgetVars.map((v) => v.name).sort(),
+        ['maxHours', 'maxPhases', 'maxRuns', 'maxTokens']
+      );
+      for (const v of budgetVars) {
+        assert.equal(v.default, 'unlimited', v.name);
+        assert.ok(recipe.loopInitVars.includes(v.name), v.name);
+      }
       assert.ok(recipe.loopInitVars.includes('plannedPhaseGate'));
       const gateVar = recipe.variables.find((v) => v.name === 'plannedPhaseGate');
       assert.equal(gateVar.default, 'none');
       assert.match(gateVar.choiceLabels.none, /Do not disturb/);
       const pin = recipe.steps.find((s) => s.id === 'pin-loop-policy');
       assert.equal(pin.normalizePhaseGates, '{plannedPhaseGate}');
-      assert.equal(pin.patchTypes['budget.maxTokens'], 'numberOrUnset');
+      for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
+        assert.equal(pin.patchTypes[key], 'numberOrUnset', key);
+      }
     });
   }
 });
@@ -677,6 +747,11 @@ describe('quick-example resolved commands', () => {
 
     const loop = steps.find((s) => s.id === 'loop-init');
     assert.ok(loop.commands[1].display.includes('aflt loop init --engine cursor --model auto'));
+    assert.ok(loop.commands[1].display.includes('--var maxTokens=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxPhases=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxHours=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--var maxRuns=unlimited'));
+    assert.ok(loop.commands[1].display.includes('--no-gate'));
 
     const pin = steps.find((s) => s.id === 'pin-engine');
     assert.deepEqual(pin.patch.defaultModel, 'auto');
@@ -686,6 +761,9 @@ describe('quick-example resolved commands', () => {
     const gatePin = steps.find((s) => s.id === 'pin-loop-policy');
     assert.equal(gatePin.patch.plannedPhaseGate, 'none');
     assert.equal(gatePin.patch.engine, 'cursor');
+    for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
+      assert.equal(gatePin.patch[key].__afltUnset, true, key);
+    }
 
     const review = steps.find((s) => s.id === 'review-gate');
     assert.equal(review.checks[0].params.equals, 'none');

@@ -92,13 +92,15 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
 
 ## 7. Budget caps
 
-- Always set `budget`: `maxRuns` (agent runs, including fix attempts),
-  `maxHours` (active run time), and `maxPhases` (total phases including the
-  ones plan-next adds). Optional `maxTokens` caps the rollup from engine
-  usage (skipped when the engine recorded no token total). **Omit
-  `maxTokens` for an unlimited token budget** — do not invent a default cap
-  (for example 5_000_000). Only set `maxTokens` when the setup variables /
-  human brief give an explicit positive integer.
+- Optional `budget` caps: `maxRuns` (agent runs, including fix attempts),
+  `maxHours` (active run time), `maxPhases` (total phases including the
+  ones plan-next adds), and `maxTokens` (rollup from engine usage; skipped
+  when the engine recorded no token total). **Omit any cap that should be
+  unlimited** — do not invent a default (`maxRuns` 30, `maxHours` 4,
+  `maxPhases` equal to defined phases plus 3, `maxTokens` 5_000_000, or
+  similar). Only set a field when the setup variables / human brief give an
+  explicit positive number. A missing field means no cap: plan-next may
+  insert phases freely, and the runner will not stop on that dimension.
 - Copilot bills AI credits per token; keep prompts short and phases few.
 - After a loop **completes**, append more phases with
   `aflt loop continue <name|file>` (same name; passed phases are skipped).
@@ -115,10 +117,12 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
 - Set `"targetOverall": 95` (or `eval.targetOverall`) on plan-next when the
   spec names a target; the loop skips the planner AI call when the last **live**
   line of `eval/history.jsonl` already meets the target.
-- Cap improve rounds at **3**: say so in the plan-next prompt ("stop after 3
+- Cap improve rounds at **3** in the plan-next prompt ("stop after 3
   improve rounds, or when the eval score stops improving or reaches the
-  target") and set `budget.maxPhases` to the number of phases you define
-  plus 3 (one per improve round).
+  target"). Set `budget.maxPhases` only when the setup variables / brief
+  give an explicit cap (typically defined phases plus 3). If `maxPhases`
+  is omitted (unlimited / no limits), still stop after 3 improve rounds
+  from the prompt — do not invent a numeric cap to enforce it.
 - Set `"plannedPhaseGate": "none"` so the improve rounds run unattended,
   unless the user asked to approve every round. When setup variables say
   `plannedPhaseGate=none` (Do not disturb), also omit phase-level

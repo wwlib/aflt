@@ -78,9 +78,9 @@ Loop requirements for the draft:
   wait for plan-next approval.
 - Protected paths must include `.agentfleet/**`, `eval/fixtures/**`, and
   `scripts/eval/**`.
-- Small budgets that fit a couple of minutes, for example
-  `budget.maxPhases` 6, `budget.maxRuns` 16, `budget.maxHours` 1. Do
-  **not** set `budget.maxTokens` (no token cap).
+- Default budgets are **unlimited** (no limits): omit `budget.maxPhases`,
+  `budget.maxRuns`, `budget.maxHours`, and `budget.maxTokens`. Only set a
+  numeric cap when the setup variables give an explicit positive number.
 - Do not switch to plan mode. Never use `pkill` / `killall`; only SIGTERM
   exact PIDs this session started.
 
