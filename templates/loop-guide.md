@@ -93,10 +93,12 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
 ## 7. Budget caps
 
 - Always set `budget`: `maxRuns` (agent runs, including fix attempts),
-  `maxHours` (active run time), `maxPhases` (total phases including the
-  ones plan-next adds), and optional `maxTokens` (rollup from engine usage;
-  skipped when the engine recorded no token total). Size them from the budget
-  you are given.
+  `maxHours` (active run time), and `maxPhases` (total phases including the
+  ones plan-next adds). Optional `maxTokens` caps the rollup from engine
+  usage (skipped when the engine recorded no token total). **Omit
+  `maxTokens` for an unlimited token budget** — do not invent a default cap
+  (for example 5_000_000). Only set `maxTokens` when the setup variables /
+  human brief give an explicit positive integer.
 - Copilot bills AI credits per token; keep prompts short and phases few.
 - After a loop **completes**, append more phases with
   `aflt loop continue <name|file>` (same name; passed phases are skipped).
@@ -118,7 +120,10 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
   target") and set `budget.maxPhases` to the number of phases you define
   plus 3 (one per improve round).
 - Set `"plannedPhaseGate": "none"` so the improve rounds run unattended,
-  unless the user asked to approve every round.
+  unless the user asked to approve every round. When setup variables say
+  `plannedPhaseGate=none` (Do not disturb), also omit phase-level
+  `"gate": "approve"` on the plan-next planner itself and on other phases —
+  `plannedPhaseGate` alone does not clear a gate on the planner phase.
 
 ## 9. Eval contract (project eval milestone)
 
@@ -227,7 +232,7 @@ real backend exists:
   "workdir": { "mode": "project" },
   "protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval" },
   "allow": { "commit": true, "merge": false, "push": false },
-  "budget": { "maxRuns": 30, "maxHours": 4, "maxPhases": 12, "maxTokens": 5000000 },
+  "budget": { "maxRuns": 30, "maxHours": 4, "maxPhases": 12 },
   "phases": [
     { "id": "m0", "promptFile": "prompts/m0.md", "force": true, "maxFixAttempts": 3,
       "acceptance": "Test harness + eval script exist; npm test and eval --json both pass; onPass commit succeeds.",

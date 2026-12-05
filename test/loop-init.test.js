@@ -213,7 +213,33 @@ describe('loop init: drafting (mock engine)', () => {
     assert.match(r.prompt, /one build phase per milestone/i);
     assert.match(r.prompt, /\.agentfleet\/\*\*/);
     assert.match(r.prompt, /\.agentfleet\/loop\.json/);
+    assert.doesNotMatch(r.prompt, /Recipe \/ setup variables/);
     assert.equal(fs.existsSync(path.join(cwd, '.agentfleet', 'loop.json')), false);
+  });
+
+  it('includes --var context in the kickoff prompt', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({
+      cwd,
+      engine: 'cursor',
+      dryRun: true,
+      vars: { port: 8812, theme: 'forest', maxTokens: 'unlimited', plannedPhaseGate: 'none' },
+    });
+    assert.equal(r.ok, true);
+    assert.match(r.prompt, /Recipe \/ setup variables/);
+    assert.match(r.prompt, /- port: 8812/);
+    assert.match(r.prompt, /- theme: forest/);
+    assert.match(r.prompt, /- maxTokens: unlimited/);
+    assert.match(r.prompt, /- plannedPhaseGate: none/);
+    assert.match(r.prompt, /omit that field/i);
+    assert.match(r.prompt, /do not.*gate.*approve/i);
+    assert.match(r.prompt, /Write the relevant ones into SPEC\.md/);
+    assert.deepEqual(r.vars, {
+      port: 8812,
+      theme: 'forest',
+      maxTokens: 'unlimited',
+      plannedPhaseGate: 'none',
+    });
   });
 
   it('copilot dry-run uses auto for build and plan models', async () => {
@@ -396,6 +422,15 @@ echo '{"type":"result","result":"drafted"}'
       assert.equal(text.status, 0, text.stderr);
       const help = spawnSync(process.execPath, [afJs, 'loop'], { cwd, env, encoding: 'utf8' });
       assert.match(help.stderr + help.stdout, /loop init/);
+      const dryVar = spawnSync(
+        process.execPath,
+        [afJs, 'loop', 'init', '--engine', 'cursor', '--dry-run', '--json', '--var', 'port=9000', '--var', 'theme=oak'],
+        { cwd, env, encoding: 'utf8', timeout: 30000 }
+      );
+      assert.equal(dryVar.status, 0, dryVar.stderr + dryVar.stdout);
+      const dryOut = JSON.parse(dryVar.stdout);
+      assert.match(dryOut.prompt, /- port: 9000/);
+      assert.match(dryOut.prompt, /- theme: oak/);
     } finally {
       fs.rmSync(stubDir, { recursive: true, force: true });
     }

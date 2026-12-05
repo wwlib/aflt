@@ -173,10 +173,9 @@ sprite uses only palette colors, and sprites are 32×32).
 All gameplay randomness uses an explicit seeded generator, so the same seed
 yields the same dungeon, NPC wandering, and rolls.
 
-A small static server on `127.0.0.1` serves the page and scripts. The port
-comes from the `PORT` environment variable (default 8812). `/health` returns
-200 `ok`. Tests use `node:test`, are fast and deterministic, and never bind a
-fixed port.
+A small static server on `127.0.0.1` serves the page and scripts. `/health`
+returns 200 `ok`. Tests use `node:test`, are fast and deterministic, and never
+bind a fixed port.
 
 ## Milestones
 

@@ -406,7 +406,8 @@ exit 0
     const dash = require('../lib/dashboard');
     const file = writeLoopFile(cwd, 'api.json', baseDef({ name: 'api-loop' }));
     loop.startFromFile(file);
-    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(home);
+    const named = require('./_named-space-view');
+    const space = named.promoteFleetRootToNamedSpace(home);
     // Point the process fleet home at the viewed space so loadState matches API writes.
     process.env.AGENTFLEET_HOME = space.home;
 
@@ -417,23 +418,24 @@ exit 0
     });
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const port = handle.server.address().port;
+    const q = (p) => named.withSpace(p, space.name);
     try {
-      const list = await httpRequest(port, '/api/loops');
+      const list = await httpRequest(port, q('/api/loops'));
       assert.equal(list.status, 200);
       const listed = JSON.parse(list.body);
       assert.ok(listed.loops.some((l) => l.name === 'api-loop' && l.active));
 
-      const one = await httpRequest(port, '/api/loops/api-loop');
+      const one = await httpRequest(port, q('/api/loops/api-loop'));
       assert.equal(one.status, 200);
       const detail = JSON.parse(one.body);
       assert.equal(detail.name, 'api-loop');
       assert.equal(detail.active, true);
 
-      const state = JSON.parse((await httpRequest(port, '/api/state')).body);
+      const state = JSON.parse((await httpRequest(port, q('/api/state'))).body);
       const token = state.actions.actionToken;
       const headers = { 'x-aflt-action-token': token };
 
-      const pause = await httpRequest(port, '/api/loops/api-loop/pause', {
+      const pause = await httpRequest(port, q('/api/loops/api-loop/pause'), {
         method: 'POST',
         headers,
         body: {},
@@ -441,7 +443,7 @@ exit 0
       assert.equal(pause.status, 200, pause.body);
       assert.equal(JSON.parse(pause.body).status, 'paused');
 
-      const resume = await httpRequest(port, '/api/loops/api-loop/resume', {
+      const resume = await httpRequest(port, q('/api/loops/api-loop/resume'), {
         method: 'POST',
         headers,
         body: {},
@@ -449,7 +451,7 @@ exit 0
       assert.equal(resume.status, 200, resume.body);
       assert.equal(JSON.parse(resume.body).status, 'pending');
 
-      const stop = await httpRequest(port, '/api/loops/api-loop/stop', {
+      const stop = await httpRequest(port, q('/api/loops/api-loop/stop'), {
         method: 'POST',
         headers,
         body: {},

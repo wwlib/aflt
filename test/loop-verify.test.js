@@ -269,13 +269,15 @@ describe('dashboard serve (real child, no fakes)', () => {
         async (h) => {
           child = h.child;
           assert.equal(loopVerify.isPortBlocked(h.port), false);
-          const state = await dashboardApi.httpRequest(h.port, '/api/state');
-          const loops = await dashboardApi.httpRequest(h.port, '/api/loops');
+          const q = '?space=verify-serve-test';
+          const state = await dashboardApi.httpRequest(h.port, '/api/state' + q);
+          const loops = await dashboardApi.httpRequest(h.port, '/api/loops' + q);
           const root = await dashboardApi.httpRequest(h.port, '/');
+          // Bare / redirects to /?space= when --space / AFLT_SPACE preselects.
           return { state: state.status, loops: loops.status, root: root.status };
         }
       );
-      assert.deepEqual(out, { state: 200, loops: 200, root: 200 });
+      assert.deepEqual(out, { state: 200, loops: 200, root: 302 });
       assert.ok(child);
       await new Promise((r) => setTimeout(r, 200));
       assert.ok(child.exitCode !== null || child.signalCode !== null, 'dashboard child stopped');

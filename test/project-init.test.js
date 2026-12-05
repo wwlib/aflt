@@ -112,6 +112,56 @@ describe('aflt init (new looped project)', () => {
     assert.match(out.prompt, /Engine: copilot/);
   });
 
+  it('ignores ambient AFLT_SPACE and binds the project space by name', () => {
+    // Simulate wizard/TUI started under another space: env only, no --space flag.
+    const env = { ...process.env, HOME: home, AFLT_SPACE: 'ambient-other' };
+    delete env.AGENTFLEET_HOME;
+    // Pre-create ambient space so env selection is valid.
+    assert.equal(
+      spawnSync(process.execPath, [afJs, 'space', 'create', 'ambient-other'], {
+        cwd: work,
+        env: { ...process.env, HOME: home },
+        encoding: 'utf8',
+        timeout: 30000,
+      }).status,
+      0
+    );
+    const res = spawnSync(
+      process.execPath,
+      [afJs, 'init', 'own-space', '--dir', path.join(work, 'own-space'), '--yes', '--json'],
+      { cwd: work, env, encoding: 'utf8', timeout: 30000 }
+    );
+    assert.equal(res.status, 0, res.stderr);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.space.name, 'own-space');
+    const cfg = JSON.parse(fs.readFileSync(path.join(work, 'own-space', '.agentfleet.json'), 'utf8'));
+    assert.equal(cfg.space, 'own-space');
+    assert.ok(fs.existsSync(path.join(home, '.agentfleet', 'spaces', 'own-space', 'config.json')));
+  });
+
+  it('honors explicit --space even when AFLT_SPACE differs', () => {
+    const env = { ...process.env, HOME: home, AFLT_SPACE: 'ambient-other' };
+    delete env.AGENTFLEET_HOME;
+    const res = spawnSync(
+      process.execPath,
+      [
+        afJs,
+        'init',
+        'flagged',
+        '--dir',
+        path.join(work, 'flagged'),
+        '--yes',
+        '--json',
+        '--space',
+        'flagged',
+      ],
+      { cwd: work, env, encoding: 'utf8', timeout: 30000 }
+    );
+    assert.equal(res.status, 0, res.stderr);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.space.name, 'flagged');
+  });
+
   it('--isolated overrides AGENTFLEET_HOME to the project space with a warning', () => {
     const otherHome = fs.mkdtempSync(path.join(os.tmpdir(), 'af-pi-other-'));
     try {

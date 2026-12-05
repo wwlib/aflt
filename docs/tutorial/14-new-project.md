@@ -8,6 +8,20 @@
 - Know what the approval gate after the first milestone shows, including the cost so far
 - Keep a from-scratch project isolated from other files on disk
 
+## 0. Optional: try the wizard first
+
+For a short end-to-end walkthrough (few phases, a couple of minutes), run the
+built-in **`quick-example`** recipe — either in the interactive Wizard view
+(`aflt --interactive`, then `4` / `w`) or as a dry-run preview:
+
+```bash
+aflt wizard quick-example --dry-run --print
+```
+
+That seeds a tiny Node CLI brief and the same init → loop init → review → run
+path this chapter covers by hand. Longer example: `retro-rpg-example`. Details:
+[wizard-recipes.md](../wizard-recipes.md).
+
 ## 1. Pick a clean folder
 
 A from-scratch project should start from its docs and nothing else. Use a new,

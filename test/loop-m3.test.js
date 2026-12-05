@@ -336,7 +336,8 @@ describe('aflt loop milestone 3', () => {
   });
 
   it('dashboard API: save, start, approve, and state.loops', async () => {
-    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(
+    const named = require('./_named-space-view');
+    const space = named.promoteFleetRootToNamedSpace(
       process.env.AGENTFLEET_HOME || home
     );
     process.env.AGENTFLEET_HOME = space.home;
@@ -352,14 +353,15 @@ describe('aflt loop milestone 3', () => {
     });
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const port = handle.server.address().port;
+    const q = (p) => named.withSpace(p, space.name);
     try {
-      const state = JSON.parse((await httpRequest(port, '/api/state')).body);
+      const state = JSON.parse((await httpRequest(port, q('/api/state'))).body);
       assert.ok(Array.isArray(state.views) && state.views.includes('loops'));
       assert.ok(state.loops && Array.isArray(state.loops.loops));
       const token = state.actions.actionToken;
       const headers = { 'x-aflt-action-token': token };
 
-      const save = await httpRequest(port, '/api/loops', {
+      const save = await httpRequest(port, q('/api/loops'), {
         method: 'POST',
         headers,
         body: { definition: baseDef({ name: 'api-m3' }) },
@@ -369,7 +371,7 @@ describe('aflt loop milestone 3', () => {
       assert.equal(saved.ok, true);
       assert.ok(saved.path);
 
-      const start = await httpRequest(port, '/api/loops/start', {
+      const start = await httpRequest(port, q('/api/loops/start'), {
         method: 'POST',
         headers,
         body: { path: saved.path },
@@ -392,14 +394,14 @@ describe('aflt loop milestone 3', () => {
       );
       assert.equal(runResult.status, 'waiting', runResult.error || runResult.status);
 
-      const detail = await httpRequest(port, '/api/loops/api-m3');
+      const detail = await httpRequest(port, q('/api/loops/api-m3'));
       assert.equal(detail.status, 200, detail.body);
       const body = JSON.parse(detail.body);
       assert.equal(body.status, 'waiting');
       assert.ok(body.pipeline);
       assert.ok(body.steps);
 
-      const approve = await httpRequest(port, '/api/loops/api-m3/approve', {
+      const approve = await httpRequest(port, q('/api/loops/api-m3/approve'), {
         method: 'POST',
         headers,
         body: {},
@@ -407,13 +409,13 @@ describe('aflt loop milestone 3', () => {
       assert.equal(approve.status, 200, approve.body);
       assert.equal(JSON.parse(approve.body).status, 'pending');
 
-      const defs = await httpRequest(port, '/api/loops/definitions');
+      const defs = await httpRequest(port, q('/api/loops/definitions'));
       assert.equal(defs.status, 200);
       assert.ok(JSON.parse(defs.body).definitions.some((d) => d.name === 'api-m3'));
 
       // Refuse start from path outside allowed roots.
       const evil = writeLoopFile(cwd, 'evil.json', baseDef({ name: 'evil' }));
-      const denied = await httpRequest(port, '/api/loops/start', {
+      const denied = await httpRequest(port, q('/api/loops/start'), {
         method: 'POST',
         headers,
         body: { path: evil },
@@ -425,7 +427,8 @@ describe('aflt loop milestone 3', () => {
   });
 
   it('dashboard API refuses POST /api/loops/start on a completed loop', async () => {
-    const space = require('./_named-space-view').promoteFleetRootToNamedSpace(
+    const named = require('./_named-space-view');
+    const space = named.promoteFleetRootToNamedSpace(
       process.env.AGENTFLEET_HOME || home
     );
     process.env.AGENTFLEET_HOME = space.home;
@@ -441,8 +444,9 @@ describe('aflt loop milestone 3', () => {
     });
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const port = handle.server.address().port;
+    const q = (p) => named.withSpace(p, space.name);
     try {
-      const state = JSON.parse((await httpRequest(port, '/api/state')).body);
+      const state = JSON.parse((await httpRequest(port, q('/api/state'))).body);
       const token = state.actions.actionToken;
       const headers = { 'x-aflt-action-token': token };
 
@@ -457,7 +461,7 @@ describe('aflt loop milestone 3', () => {
           },
         ],
       });
-      const save = await httpRequest(port, '/api/loops', {
+      const save = await httpRequest(port, q('/api/loops'), {
         method: 'POST',
         headers,
         body: { definition: def },
@@ -468,7 +472,7 @@ describe('aflt loop milestone 3', () => {
       const runResult = await loop.runFromFile(file, runOpts({ env: afEnv({ AGENTFLEET_HOME: space.home }) }));
       assert.equal(runResult.status, 'completed', runResult.error || runResult.status);
 
-      const again = await httpRequest(port, '/api/loops/start', {
+      const again = await httpRequest(port, q('/api/loops/start'), {
         method: 'POST',
         headers,
         body: { path: saved.path },

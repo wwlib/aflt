@@ -24,7 +24,7 @@ aflt <command> …
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
 - Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
-- **No `--space` / no `AFLT_SPACE`** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard --serve`** auto-picks the alphabetically first named space when none is set (refuses only when there are zero spaces). `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
+- **No `--space` / no `AFLT_SPACE`** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard --serve`** starts with no space bound (UI picker / `?space=`; `--space` preselects only) and can schedule every named space. `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands
@@ -138,7 +138,7 @@ unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`
 when run/start receives a definition path under it). `--space` / `AFLT_SPACE` still
 win when set.
 
-The live dashboard you **start** is one serving space (scheduler + SSE). Use the
+The live dashboard you **start** is unbound (picker + SSE for the shell). Use the
 header **Space** dropdown or `?space=` to **read and write** another home in the
 same tab; `making-of` links follow that view. Cross-space loop start/resume lands
 state in the viewed home; run that space's own dashboard or LaunchAgent when you

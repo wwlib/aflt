@@ -351,7 +351,7 @@ describe('dashboard space switcher', () => {
     assert.equal(state.dashboard.viewSpace, otherSpace);
   });
 
-  it('?space= returns that space; absent param returns the first named space', async () => {
+  it('?space= returns that space; absent param returns needsSpace (no default fallback)', async () => {
     const dashboard = loadDashboard(serveHome, userHome);
     serverHandle = dashboard.createDashboardServer({
       port: 0,
@@ -370,14 +370,16 @@ describe('dashboard space switcher', () => {
     assert.equal(other.body.space, otherSpace);
     assert.equal(other.body.dashboard.viewSpace, otherSpace);
     assert.equal(other.body.dashboard.viewOnly, true);
-    assert.equal(other.body.dashboard.schedulerHere, false);
+    assert.equal(other.body.needsSpace, false);
 
     const absent = await httpGet(port, '/api/state');
     assert.equal(absent.status, 200);
-    assert.equal(absent.body.space, otherSpace);
-    assert.equal(absent.body.dashboard.viewSpace, otherSpace);
-    assert.ok((absent.body.sessions || []).some((s) => s.title === 'other-space'));
-    assert.ok(!(absent.body.sessions || []).some((s) => s.title === 'serve-only'));
+    assert.equal(absent.body.needsSpace, true);
+    assert.equal(absent.body.dashboard.needsSpace, true);
+    assert.equal(absent.body.dashboard.viewSpace, null);
+    assert.equal(absent.body.space, null);
+    assert.ok(Array.isArray(absent.body.dashboard.spaces));
+    assert.ok(absent.body.dashboard.spaces.some((s) => s.name === otherSpace));
     assert.ok(!absent.body.dashboard.spaces.some((s) => s.name == null || s.label === '(default)'));
 
     const spacesApi = await httpGet(port, '/api/spaces');
@@ -434,21 +436,23 @@ describe('dashboard space switcher', () => {
     const serveCtx = viewSpace.serveSpaceContext({ name: null, home: serveHome });
     const uMissing = new URL('http://127.0.0.1/');
     const resolved = viewSpace.viewSpaceFromRequest(uMissing, serveCtx);
-    assert.equal(resolved.name, otherSpace);
+    assert.equal(resolved.needsSpace, true);
+    assert.equal(resolved.name, null);
     assert.equal(resolved.empty, false);
 
     const uDefault = new URL('http://127.0.0.1/?space=(default)');
     const fromDefault = viewSpace.viewSpaceFromRequest(uDefault, serveCtx);
-    assert.equal(fromDefault.name, otherSpace);
+    assert.equal(fromDefault.needsSpace, true);
+    assert.equal(fromDefault.name, null);
 
-    assert.equal(viewSpace.resolveViewSpaceName('(default)'), otherSpace);
-    assert.equal(viewSpace.resolveViewSpaceName(''), otherSpace);
+    assert.equal(viewSpace.resolveViewSpaceName('(default)'), null);
+    assert.equal(viewSpace.resolveViewSpaceName(''), null);
     assert.equal(viewSpace.resolveViewSpaceName(otherSpace), otherSpace);
+    assert.equal(viewSpace.resolveViewSpaceName('(default)', { fallbackFirst: true }), otherSpace);
     assert.equal(viewSpace.isDefaultLikeSpaceName('(default)'), true);
   });
 
-  it('absent ?space= prefers named serve space over first-named', async () => {
-    // Create an alphabetically-earlier space so "first named" ≠ serve space.
+  it('absent ?space= returns needsSpace even when a legacy named serveCtx is set', async () => {
     const earlyHome = path.join(serveHome, 'spaces', 'aaa');
     fs.mkdirSync(earlyHome, { recursive: true, mode: 0o700 });
     seedSessions(earlyHome, 'early-space');
@@ -456,32 +460,19 @@ describe('dashboard space switcher', () => {
     const serveCtx = viewSpace.serveSpaceContext({ name: otherSpace, home: otherHome });
     const u = new URL('http://127.0.0.1/');
     const resolved = viewSpace.viewSpaceFromRequest(u, serveCtx);
-    assert.equal(resolved.name, otherSpace);
-    assert.equal(resolved.empty, false);
+    assert.equal(resolved.needsSpace, true);
+    assert.equal(resolved.name, null);
     assert.equal(
       viewSpace.resolveViewSpaceName('aaa', { preferServe: true, serveName: otherSpace }),
       otherSpace
     );
 
-    // Simulate `aflt --space lab dashboard --serve` (named serve home).
-    process.env.HOME = userHome;
-    process.env.AGENTFLEET_HOME = otherHome;
-    process.env.AFLT_SPACE = otherSpace;
-    clearDashboardMods();
-    const util = require('../lib/util');
-    util.resetSpaceSelection();
-    util.applySpaceSelection({ env: process.env });
-    const dash = require('../lib/dashboard');
-    serverHandle = dash.createDashboardServer({
+    // createDashboardServer ignores process space binding: serveSpace stays null.
+    const dashboard = loadDashboard(serveHome, userHome);
+    serverHandle = dashboard.createDashboardServer({
       port: 0,
-      loopScheduler: true,
-      loopSchedulerHandle: {
-        tick: () => Promise.resolve(),
-        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
-        isRunning: () => false,
-        stop: () => Promise.resolve(),
-      },
-      loopSchedulerPollMs: 60000,
+      loopScheduler: false,
+      preselectedSpace: otherSpace,
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
     });
@@ -492,13 +483,14 @@ describe('dashboard space switcher', () => {
     const port = serverHandle.server.address().port;
     const absent = await httpGet(port, '/api/state');
     assert.equal(absent.status, 200);
-    assert.equal(absent.body.dashboard.serveSpace, otherSpace);
-    assert.equal(absent.body.dashboard.viewSpace, otherSpace);
-    assert.equal(absent.body.space, otherSpace);
-    assert.equal(absent.body.dashboard.schedulerHere, true);
-    assert.ok((absent.body.sessions || []).some((s) => s.title === 'other-space'));
-    util.resetSpaceSelection();
-    delete process.env.AFLT_SPACE;
+    assert.equal(absent.body.dashboard.serveSpace, null);
+    assert.equal(absent.body.dashboard.preselectedSpace, otherSpace);
+    assert.equal(absent.body.needsSpace, true);
+    assert.equal(absent.body.dashboard.viewSpace, null);
+
+    const selected = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
+    assert.equal(selected.body.dashboard.viewSpace, otherSpace);
+    assert.ok((selected.body.sessions || []).some((s) => s.title === 'other-space'));
   });
 
   it('writes archive to viewed space without changing process.env', async () => {
@@ -507,6 +499,7 @@ describe('dashboard space switcher', () => {
     serverHandle = dashboard.createDashboardServer({
       port: 0,
       loopScheduler: false,
+      autoAttachSpaceSchedulers: false,
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
     });
@@ -528,6 +521,7 @@ describe('dashboard space switcher', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(res.body.viewWrite.schedulerHere, false);
+    assert.equal(res.body.viewWrite.schedulerNotice, null);
     assert.equal(process.env.AGENTFLEET_HOME, envBefore);
 
     const otherRegistry = JSON.parse(fs.readFileSync(path.join(otherHome, 'sessions.json'), 'utf8'));
@@ -536,17 +530,12 @@ describe('dashboard space switcher', () => {
     assert.ok(!serveRegistry.sessions[0].archived);
   });
 
-  it('cross-space read before a per-space scheduler is attached reports schedulerHere false', async () => {
+  it('viewed space reports scheduler status (no foreign-write notice)', async () => {
     const dashboard = loadDashboard(serveHome, userHome);
     serverHandle = dashboard.createDashboardServer({
       port: 0,
       loopScheduler: true,
-      loopSchedulerHandle: {
-        tick: () => Promise.resolve(),
-        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
-        isRunning: () => false,
-        stop: () => Promise.resolve(),
-      },
+      autoAttachSpaceSchedulers: false,
       loopSchedulerPollMs: 60000,
       captureTurns: false,
       herdrFetch: { ok: false, terminals: [], checkedAt: new Date().toISOString() },
@@ -559,10 +548,12 @@ describe('dashboard space switcher', () => {
     const other = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
     assert.equal(other.status, 200);
     assert.equal(other.body.dashboard.schedulerHere, false);
-    assert.match(other.body.dashboard.schedulerNotice, /not running for this space/);
+    assert.equal(other.body.dashboard.schedulerNotice, null);
+    assert.ok(other.body.dashboard.schedulerStatus);
+    assert.equal(other.body.dashboard.schedulerStatus.attachedHere, false);
   });
 
-  it('loop resume in viewed space does not tick serve scheduler', async () => {
+  it('loop resume in viewed space attaches a per-space scheduler', async () => {
     const loopName = 'viewed-loop';
     fs.mkdirSync(path.join(otherHome, 'loops', loopName), { recursive: true });
     fs.writeFileSync(
@@ -587,21 +578,12 @@ describe('dashboard space switcher', () => {
       ) + '\n'
     );
 
-    const tickCalls = [];
     const spawned = [];
     const dashboard = loadDashboard(serveHome, userHome);
     serverHandle = dashboard.createDashboardServer({
       port: 0,
       loopScheduler: true,
-      loopSchedulerHandle: {
-        tick: () => {
-          tickCalls.push('tick');
-          return Promise.resolve();
-        },
-        getStatus: () => ({ runners: [], closed: false, pollMs: 1000 }),
-        isRunning: () => false,
-        stop: () => Promise.resolve(),
-      },
+      autoAttachSpaceSchedulers: false,
       loopSchedulerPollMs: 60000,
       spawnLoopResume: (name, o) => {
         spawned.push({ name, home: o.home, space: o.space, envHome: o.env.AGENTFLEET_HOME });
@@ -625,8 +607,8 @@ describe('dashboard space switcher', () => {
       token
     );
     assert.equal(res.status, 200);
-    assert.equal(tickCalls.length, 0);
     assert.equal(res.body.viewWrite.schedulerHere, true);
+    assert.equal(res.body.viewWrite.schedulerNotice, null);
     const st = loopLib.loadStateFromHome(otherHome, loopName);
     assert.equal(st.active, true);
     assert.equal(st.status, 'pending');
@@ -804,9 +786,8 @@ describe('dashboard space switcher', () => {
         )
         .on('error', reject);
     });
-    // Absent ?space= resolves to the first named space (lab here), not the serve home.
-    assert.equal(withoutSpace.status, 200, JSON.stringify(withoutSpace.body));
-    assert.ok(withoutSpace.body.totals && withoutSpace.body.totals.calls > 0, JSON.stringify(withoutSpace.body.totals));
+    // Absent ?space= no longer falls back to the first named space.
+    assert.equal(withoutSpace.status, 400, JSON.stringify(withoutSpace.body));
 
     const histWith = await httpGet(port, `/api/history?${spaceQ}&session=${encodeURIComponent(sessionId)}`);
     assert.equal(histWith.status, 200, JSON.stringify(histWith.body));
@@ -824,8 +805,8 @@ describe('dashboard space switcher', () => {
     assert.equal(process.env.AGENTFLEET_HOME, serveHome);
 
     const histWithout = await httpGet(port, `/api/history?session=${encodeURIComponent(sessionId)}`);
-    assert.equal(histWithout.status, 200);
-    assert.ok((histWithout.body.history || []).length > 0, JSON.stringify(histWithout.body));
-    assert.ok(histWithout.body.leftOff && histWithout.body.leftOff.lastPrompt);
+    assert.equal(histWithout.status, 400);
+    assert.equal(histWithout.body.needsSpace, true);
+    assert.equal(histWithout.body.code, 'CHOOSE_SPACE');
   });
 });

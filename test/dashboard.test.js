@@ -80,19 +80,14 @@ function seedSession(home, partial) {
 /**
  * Dashboard HTTP views are named-space-only. Move fleet-root sessions/runs into
  * $HOME/.agentfleet/spaces/<name> (same root as listNamedSpaceDirs) so
- * createDashboardServer /api/state (no ?space=) can see them.
+ * createDashboardServer can see them via ?space=<name>.
  */
 function promoteFleetRootToNamedSpace(fleetHome, name = 'dash') {
-  const spacesRoot = path.join(process.env.HOME || fleetHome, '.agentfleet', 'spaces');
-  const spaceHome = path.join(spacesRoot, name);
-  fs.mkdirSync(spaceHome, { recursive: true, mode: 0o700 });
-  for (const rel of ['sessions.json', 'runs', 'loops', 'doc-checkpoints', 'doc-bot-pending.json']) {
-    const src = path.join(fleetHome, rel);
-    const dst = path.join(spaceHome, rel);
-    if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
-    fs.renameSync(src, dst);
-  }
-  return { name, home: spaceHome };
+  const helper = require('./_named-space-view');
+  return helper.promoteFleetRootToNamedSpace(fleetHome, name);
+}
+function withSpace(pathname, name = 'dash') {
+  return require('./_named-space-view').withSpace(pathname, name);
 }
 
 function httpRequest(port, pathname, opts = {}) {
@@ -439,9 +434,9 @@ describe('aflt dashboard', () => {
     handle.server.listen(0, '127.0.0.1');
     await new Promise((resolve) => handle.server.once('listening', resolve));
     const port = handle.server.address().port;
-    const route = '/api/herdr/focus/' + encodeURIComponent(session.id);
+    const route = withSpace('/api/herdr/focus/' + encodeURIComponent(session.id));
     try {
-      const state = JSON.parse((await httpGet(port, '/api/state')).body);
+      const state = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
       const headers = { 'X-Aflt-Action-Token': state.actions.herdrFocusToken };
       assert.equal((await httpGet(port, route)).status, 405);
       assert.equal((await httpRequest(port, route, { method: 'POST' })).status, 403);
@@ -454,7 +449,7 @@ describe('aflt dashboard', () => {
           method: 'POST', headers: { ...headers, ...extra },
         })).status, 403);
       }
-      assert.equal((await httpRequest(port, '/api/herdr/focus/missing', { method: 'POST', headers })).status, 404);
+      assert.equal((await httpRequest(port, withSpace('/api/herdr/focus/missing'), { method: 'POST', headers })).status, 404);
       assert.deepEqual(focused, []);
       const success = await httpRequest(port, route, {
         method: 'POST', headers: { ...headers, Origin: `http://127.0.0.1:${port}` },
@@ -482,9 +477,9 @@ describe('aflt dashboard', () => {
     await new Promise((resolve) => handle.server.once('listening', resolve));
     const port = handle.server.address().port;
     try {
-      const ok = await httpGet(port, '/api/state');
+      const ok = await httpGet(port, withSpace('/api/state'));
       assert.equal(ok.status, 200);
-      const blocked = await httpRequest(port, '/api/state', {
+      const blocked = await httpRequest(port, withSpace('/api/state'), {
         headers: { Host: 'untrusted.example' },
       });
       assert.equal(blocked.status, 403);
@@ -1163,12 +1158,11 @@ describe('aflt dashboard', () => {
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const port = handle.server.address().port;
     try {
-      const state = JSON.parse((await httpGet(port, '/api/state')).body);
+      const state = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
       assert.equal(state.projects[0].memory.documents[0].content, '# Proposal\nDraft');
       fs.writeFileSync(note, '# Proposal\nReviewed');
-      handle.refresh('tick');
-      const event = await httpSseOneEvent(port);
-      const updated = JSON.parse(event.body.split('\n').find((l) => l.startsWith('data: ')).slice(6));
+      // Viewed-space state is polled via ?space= (unbound /events is the picker shell).
+      const updated = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
       assert.equal(updated.projects[0].memory.documents[0].content, '# Proposal\nReviewed');
       assert.equal(fs.existsSync(path.join(home, 'sessions.json')), false);
       assert.equal(fs.readFileSync(note, 'utf8'), '# Proposal\nReviewed');
@@ -1730,7 +1724,7 @@ describe('aflt dashboard', () => {
       assert.equal(parser.status, 200);
       assert.match(parser.headers['content-type'] || '', /javascript/);
 
-      const api = await httpGet(port, '/api/state');
+      const api = await httpGet(port, withSpace('/api/state'));
       assert.equal(api.status, 200);
       const payload = JSON.parse(api.body);
       assert.ok(payload.sessions.some((s) => s.title === 'dash-alpha'));
@@ -1741,8 +1735,9 @@ describe('aflt dashboard', () => {
       assert.match(sse.body, /^data: /m);
       const line = sse.body.split('\n').find((l) => l.startsWith('data: '));
       const ssePayload = JSON.parse(line.slice(6));
-      // SSE tracks the serve home (fleet root here). Named-space sessions are on /api/state.
+      // Unbound serve: /events is the needsSpace / picker shell. Named sessions are on /api/state?space=.
       assert.ok(Array.isArray(ssePayload.sessions));
+      assert.equal(ssePayload.needsSpace, true);
       assert.ok(!ssePayload.sessions.some((s) => s.title === 'dash-alpha'));
       assert.equal(payload.dashboard.viewSpace, 'dash');
       assert.ok(payload.dashboard.spaces.some((s) => s.name === 'dash'));
@@ -1855,15 +1850,24 @@ describe('aflt dashboard', () => {
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const port = handle.server.address().port;
     try {
-      const initial = JSON.parse((await httpGet(port, '/api/state')).body);
+      const initial = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
       assert.equal(initial.sessions[0].completion, null);
-      const update = httpSseOneEvent(port, (frame) => frame.includes('new-completion'));
       fs.writeFileSync(source, JSON.stringify({
         type: 'session.task_complete', id: 'new-completion', timestamp: '2026-11-17T05:30:01.000Z',
         data: { success: true, summary: 'Shipped **the feature**.' },
       }) + '\n');
-      const message = await update;
-      const state = JSON.parse(message.body.split('\n').find((line) => line.startsWith('data: ')).slice(6));
+      // Unbound serve streams needsSpace on /events; viewed space is polled via ?space=.
+      let state = null;
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const frame = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
+        if (frame.sessions && frame.sessions[0] && frame.sessions[0].completion) {
+          state = frame;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.ok(state, 'expected completion on viewed-space /api/state');
       const completion = state.sessions[0].completion;
       assert.equal(completion.summary, 'Shipped **the feature**.');
       assert.equal(state.projects[0].completion.eventId, completion.eventId);
@@ -1939,7 +1943,7 @@ describe('aflt dashboard', () => {
     await new Promise((resolve) => handle.server.once('listening', resolve));
     const port = handle.server.address().port;
     try {
-      const state = JSON.parse((await httpGet(port, '/api/state')).body);
+      const state = JSON.parse((await httpGet(port, withSpace('/api/state'))).body);
       assert.ok(state.actions.actionToken);
       assert.equal(state.actions.actionToken, state.actions.herdrFocusToken);
       assert.ok(state.sessions.some((s) => s.id === child.id && !s.archived));
@@ -1949,12 +1953,12 @@ describe('aflt dashboard', () => {
         'X-Aflt-Action-Token': state.actions.actionToken,
       };
       assert.equal(
-        (await httpRequest(port, '/api/session/archive', { method: 'POST', body: { id: child.id } })).status,
+        (await httpRequest(port, withSpace('/api/session/archive'), { method: 'POST', body: { id: child.id } })).status,
         403
       );
       assert.equal(
         (
-          await httpRequest(port, '/api/session/archive', {
+          await httpRequest(port, withSpace('/api/session/archive'), {
             method: 'POST',
             headers: { ...headers, 'X-Aflt-Action-Token': 'nope' },
             body: { id: child.id },
@@ -1963,14 +1967,14 @@ describe('aflt dashboard', () => {
         403
       );
 
-      const busyDenied = await httpRequest(port, '/api/session/archive', {
+      const busyDenied = await httpRequest(port, withSpace('/api/session/archive'), {
         method: 'POST',
         headers,
         body: { id: busy.id },
       });
       assert.equal(busyDenied.status, 409, busyDenied.body);
 
-      const archived = await httpRequest(port, '/api/session/archive', {
+      const archived = await httpRequest(port, withSpace('/api/session/archive'), {
         method: 'POST',
         headers,
         body: { id: child.id },
@@ -1981,23 +1985,23 @@ describe('aflt dashboard', () => {
       assert.equal(archivedBody.archived[0].id, child.id);
       assert.ok(archivedBody.state.sessions.find((s) => s.id === child.id).archived);
 
-      const hist = await httpGet(port, '/api/history?session=' + encodeURIComponent(child.id));
+      const hist = await httpGet(port, withSpace('/api/history?session=' + encodeURIComponent(child.id)));
       assert.equal(hist.status, 404);
 
       const histOk = await httpGet(
         port,
-        '/api/history?session=' + encodeURIComponent(child.id) + '&includeArchived=1'
+        withSpace('/api/history?session=' + encodeURIComponent(child.id) + '&includeArchived=1')
       );
       assert.equal(histOk.status, 200);
 
-      const un = await httpRequest(port, '/api/session/unarchive', {
+      const un = await httpRequest(port, withSpace('/api/session/unarchive'), {
         method: 'POST',
         headers,
         body: { id: child.id },
       });
       assert.equal(un.status, 200, un.body);
 
-      const idle = await httpRequest(port, '/api/project/archive-idle', {
+      const idle = await httpRequest(port, withSpace('/api/project/archive-idle'), {
         method: 'POST',
         headers,
         body: { project: 'archui' },
@@ -2018,7 +2022,7 @@ describe('aflt dashboard', () => {
         return out;
       };
       assert.ok(withSpaceRegistry((reg) => reg.findExact(child.id).archived));
-      const del = await httpRequest(port, '/api/session/delete', {
+      const del = await httpRequest(port, withSpace('/api/session/delete'), {
         method: 'POST',
         headers,
         body: { id: child.id },
@@ -2037,7 +2041,7 @@ describe('aflt dashboard', () => {
       process.env.HOME = fleetHomeEnv;
       process.env.AGENTFLEET_HOME = fleetAfEnv;
       clearDashboardModules();
-      const delParent = await httpRequest(port, '/api/session/delete', {
+      const delParent = await httpRequest(port, withSpace('/api/session/delete'), {
         method: 'POST',
         headers,
         body: { id: parent.id },
@@ -2785,7 +2789,7 @@ describe('aflt dashboard', () => {
     await new Promise((resolve) => handle.server.listen(0, '127.0.0.1', resolve));
     const { port } = handle.server.address();
     try {
-      const res = await httpGet(port, '/api/history?session=hist-sess');
+      const res = await httpGet(port, withSpace('/api/history?session=hist-sess'));
       assert.equal(res.status, 200);
       const body = JSON.parse(res.body);
       assert.equal(body.scope.type, 'session');
@@ -2800,13 +2804,13 @@ describe('aflt dashboard', () => {
       assert.equal(body.messages.deferred, false);
       assert.ok(Array.isArray(body.messages.items));
 
-      const proj = await httpGet(port, '/api/history?project=alpha');
+      const proj = await httpGet(port, withSpace('/api/history?project=alpha'));
       assert.equal(proj.status, 200);
       const projBody = JSON.parse(proj.body);
       assert.ok(projBody.history.some((e) => e.type === 'status-note'));
       assert.ok(projBody.leftOff.statusNote);
 
-      const bad = await httpGet(port, '/api/history');
+      const bad = await httpGet(port, withSpace('/api/history'));
       assert.equal(bad.status, 400);
     } finally {
       await handle.close();

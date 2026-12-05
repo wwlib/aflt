@@ -19,7 +19,7 @@
 AI coding agents are powerful but hard to keep track of. aflt addresses the pain points that show up once you run more than one:
 
 1. **Lost sessions** — chat IDs live in engine-local stores and terminals die on reboot. aflt keeps one registry (title, folder, branch, engine) and `aflt resume` reopens the right chat in the right place.
-2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, `aflt ls`, and optional `aflt --interactive` TUI ([docs/interactive-tui.md](docs/interactive-tui.md); requires `neo-blessed`; project wizards: [docs/wizard-recipes.md](docs/wizard-recipes.md)) answer that in one place.
+2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, `aflt ls`, and optional `aflt --interactive` TUI ([docs/interactive-tui.md](docs/interactive-tui.md); requires `neo-blessed`; project wizards: [docs/wizard-recipes.md](docs/wizard-recipes.md) — try `aflt wizard quick-example` for a short built-in loop) answer that in one place.
 3. **Reliable delegation** — `spawn` / `wait` / `result` / `send` give master → worker orchestration with structured handoffs, freshness checks, and honest outcomes (exit 0 is not proof of success).
 4. **Long, unattended builds** — loops add milestones, real test/eval checks, fix retries, approval gates, budgets, and protected evaluator files, so an agent can work for hours with guardrails.
 5. **Cost transparency** — recorded credits, dollars, and tokens per call, phase, and loop, shown at approval gates and in the making-of page.
@@ -94,7 +94,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 - **Loop containers + headless guard** — `loop-<name>` rows are non-chat containers (`kind: "loop"`); resume refuses them and live headless runs instead of starting a second engine on the same chat.
 - **`aflt guide [<name>]`** — list or print the guides shipped with this install (`start`, `loop-guide`, `agents`, `setup`, `tutorial/09-loops`, `how-to/…`, …); `--path` / `--url` / `--json`. To onboard a fresh agent, tell it to run `aflt guide start` (short primer that points to the rest).
 - **`aflt init` + `aflt loop init`** — start a looped project from `SPEC.md` / `AGENTS.md`: optional `aflt init --guidance FILE` copies human eval briefs into `docs/guidance/`; the engine drafts `.agentfleet/loop.json` and prompts, checked against [templates/loop-guide.md](templates/loop-guide.md) (tests + eval, eval-contract fields including `eval.coverage` tier probe minimums before protected paths lock, `live-eval` immediately after the eval milestone with the approval gate after it, when a live-eval phase is present, budget caps). `--isolated` overrides a conflicting `AGENTFLEET_HOME` to the project space with a warning. Tutorial: [docs/tutorial/14-new-project.md](docs/tutorial/14-new-project.md).
-- **Named spaces + dashboard (issues #20–#25)** — creators and several reads refuse the fleet root (`FLEET_SPACE_REQUIRED`); `dashboard --serve` applies project `space` or auto-picks the first named space (prefer `--space` for the scheduler); one server can read/write other spaces via the Space dropdown / `?space=` and runs their loops after a start/resume/approve there; `space rehome` / `archive` / `retire`; Herdr **aflt sessions** space picker lists named spaces only (no default row).
+- **Named spaces + dashboard (issues #20–#25)** — creators and several reads refuse the fleet root (`FLEET_SPACE_REQUIRED`); `dashboard --serve` starts with **no space bound** (UI picker / `?space=`; `--space` only preselects); one server reads/writes **and schedules loops for** every named space (lease-guarded); `space rehome` / `archive` / `retire`; Herdr **aflt sessions** space picker lists named spaces only (no default row).
 - **Gate cost so far**, **`improveModel`**, **`workdir.mode: "project"`**, prompt/check-script snapshots in the loop state, and isolation checks (`--isolated`). Details in [CHANGELOG.md](CHANGELOG.md).
 
 ## What's new (2026-11-24)
@@ -118,7 +118,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 ## What's new (2026-11-30)
 
-- **Dashboard space switcher** — one `aflt dashboard --serve` keeps SSE on the **serving** space. The header **Space** dropdown and `?space=<name>` can read and mutate another named space (archive/purge, loop control, Herdr focus) without a second server. Loop start/resume/approve in a viewed space attach a scheduler for that space; its loops run as child `aflt loop resume` processes with that space's fleet home (log `<space home>/logs/loop-<name>.log`), so it no longer matters which space the dashboard was started with.
+- **Dashboard space switcher (no default space)** — `aflt dashboard --serve` starts unbound; choose a space in the header dropdown or open `?space=<name>` (deep links / making-of keep working). One process schedules loops for **every** named space it can lease (`scheduler.lease` per home; skips spaces another live dashboard already owns, including older per-space dashboards with a live `dashboard-serve.json`). `--scheduler-dry-run` attaches leases and reports would-resume without starting loops. Viewed-space loop runners are detached `aflt loop resume` children (log `<space home>/logs/loop-<name>.log`).
 
 ## What's new (2026-11-22)
 
@@ -128,7 +128,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 ## What's new (2026-11-21)
 
 - **Token usage** — per-turn `usage` on `runs/<id>/turns.jsonl` + `usage-summary.json`; headless Cursor/OpenCode capture tokens when `--output-format` is omitted (stdout stays text); dashboard History shows compact counts + chart; memory timeline includes a rollup. Never invents USD from tokens.
-- **Always use named spaces (breaking)** — `~/.agentfleet` is the **fleet root** (holds `spaces/`), not a selectable space. `aflt init` always creates a project space. `aflt new`, `aflt run`, `aflt loop init`, and `aflt loop run` refuse the fleet root unless you pass `--space` / `AFLT_SPACE` or the project records `space` in `.agentfleet.json`. `aflt service install` requires a named space the same way; `aflt dashboard --serve` auto-picks the **alphabetically** first named space when none is set (refuses only when there are zero spaces); `aflt dashboard --snapshot` stays read-only. Prefer one `dashboard --serve` (or `--space NAME`) and the **Space** dropdown or `?space=` before opening extra ports. `aflt doctor` warns when the fleet root mixes unrelated projects; `aflt doctor --strict` fails.
+- **Always use named spaces (breaking)** — `~/.agentfleet` is the **fleet root** (holds `spaces/`), not a selectable space. `aflt init` always creates a project space. `aflt new`, `aflt run`, `aflt loop init`, and `aflt loop run` refuse the fleet root unless you pass `--space` / `AFLT_SPACE` or the project records `space` in `.agentfleet.json`. `aflt service install` requires a named space the same way; `aflt dashboard --serve` starts with **no space bound** (picker / `?space=`; `--space` preselects only) and one process can drive every space’s loops; `aflt dashboard --snapshot` stays read-only. Prefer one shared dashboard before opening extra ports. `aflt doctor` warns when the fleet root mixes unrelated projects; `aflt doctor --strict` fails.
 - **Named spaces** — `--space NAME` / `AFLT_SPACE` isolate a fleet under `~/.agentfleet/spaces/<name>` when `AGENTFLEET_HOME` is unset. If both are set and conflict, aflt warns and uses `AGENTFLEET_HOME` for paths while keeping the tracked space name. `aflt space list|create|current|remove|archive|retire|rehome`; new spaces get a unique dashboard port (8788+, never 8787/8792 or a port already in use on this machine), notify off, isolated memory, and LaunchAgent `dev.aflt.dashboard.<space>` (default unchanged). Common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`) refuse the unnamed fleet root and list available spaces (`FLEET_SPACE_REQUIRED`). **`space rehome`** copies matching sessions, runs, loops, and message logs into another space (project/cwd/loop groups) without moving project folders; manifest + `--undo` for rollback. **`space archive` / `space retire`** zip then checked-delete a space (prefer one shared dashboard + space switcher; per-space dashboard/LaunchAgent is a stray — see [docs/how-to/retire-a-space.md](docs/how-to/retire-a-space.md)). Note: `aflt space remove --force` deletes the whole space directory including the default memory git repo (`<space>/memory`) and does not check for remaining sessions, a live dashboard, or the LaunchAgent; `AGENTFLEET_REGISTRY`, `COPILOT_HOME`, `AGENTFLEET_COPILOT_HOME`, and `AGENTFLEET_CURSOR_HOME` redirect where purge looks.
 - **`aflt eval` self-improve (milestone E3)** — `examples/loops/self-improve.json`: preflight → measure → score + baseline → plan-next one fix → build → `aflt eval gate --improve`; stop on plateau / max rounds (`aflt eval plateau`). The current example permits local commits with observe-mode verification stamps; merge and push remain disabled.
 - **`aflt eval measure` (milestone E1)** — hermetic self-measurement: suite summary + flake rerun, best-effort coverage, sandboxed CLI smoke, dashboard `/api` contracts; writes `eval/results/<timestamp>.json`.
@@ -331,21 +331,15 @@ Each session stores identity (`id`, `title`, `chatId`, `cwd`, `branch`, `model`,
 | `aflt orphans` | Scan orphan/stale sessions & chats; selective `--purge --ids … [--apply]` |
 | `aflt export` / `aflt import-file` | Backup / merge registry JSON |
 
-**Dashboard space and execution:** `aflt dashboard --serve` uses `--space` /
-`AFLT_SPACE` / project `.agentfleet.json` `space` when set; otherwise it
-auto-picks the alphabetically first named space (and prints which one). It
-refuses only when there are zero named spaces. Prefer `--space` when you care
-which home the in-process loop scheduler binds to. `aflt service install` still
-requires an explicit named space; it does not auto-pick. With `AGENTFLEET_HOME`
-unset, open the printed URL. Use the header **Space** dropdown or `?space=`
-on the URL to **read or write** another fleet home without starting another
-server (mutations target the viewed space). Starting, resuming or approving a
-loop in a viewed space also schedules that space's loops from this server (child
-`aflt loop resume`, log `<space home>/logs/loop-<name>.log`). Named spaces still record their
-own dashboard port when a dedicated serve is listening.
-The server starts a scheduler that can run registered active loops and write
-their state/configured memory notes; it is not always a passive viewer.
-Snapshots start no scheduler.
+**Dashboard space and execution:** `aflt dashboard --serve` starts with **no
+space bound**. Choose a space in the header dropdown or open `?space=` (API
+calls without a space return `needsSpace` + the space list — never a silent
+default). `--space` / `AFLT_SPACE` / project `space` only **preselect** the UI
+(redirect `/` → `/?space=X`). One process leases and schedules loops for every
+named space it can own (`scheduler.lease`; skips spaces another live dashboard
+already holds). Viewed-space runners are child `aflt loop resume` processes
+(log `<space home>/logs/loop-<name>.log`). `aflt service install` still requires
+an explicit named space. Snapshots start no scheduler.
 
 <details>
 <summary><code>aflt new</code> / <code>aflt add</code> / <code>aflt resume</code> / <code>aflt run</code> options</summary>
@@ -584,6 +578,8 @@ aflt making-of <name>                       # every AI call, commit, diff and ar
 aflt loop stop <name>
 aflt loop resume <name>                     # launch saved-state runner; wait in this terminal
 aflt loop approve <name>                    # release gate: "approve"
+aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume]
+aflt loop retry <name> [--phase id]         # reset a failed phase, then resume
 
 # Portable Copilot-friendly example (empty git repo cwd; set AGENTFLEET_ENGINE=copilot once)
 # export AGENTFLEET_ENGINE=copilot
@@ -622,6 +618,7 @@ aflt space rehome --undo ~/.agentfleet/rehome/<timestamp>.manifest.json
 - **`--fresh`:** without it, a completed loop returns `loop already completed` and does no work (and no longer mutates state when the file gained phases — use `aflt loop continue` instead). With `--fresh`, start a new state (0 of N) in the **same** fleethome (prefer over a new space so the default Loops view still shows the run). Fresh runs mint new planner / loop-root sessions.
 - **`aflt loop start` on completed:** refuses unless `--fresh` (no silent scheduler reset). The dashboard **Start** button and `POST /api/loops/start` return an error with the same `aflt loop continue` / `--fresh` hint. Completed loops disable **Resume** in the Loops detail panel (`aflt loop continue` or `--fresh` instead).
 - **`aflt loop continue`:** append new phase ids (or revise goal/acceptance) on a completed loop without wiping history. Passed phases are skipped; `acceptanceEval` re-runs at the end. `maxRuns` / `maxHours` / `maxTokens` apply per continuation; `maxPhases` counts total phases. Nothing-to-do (no pending phases and unchanged goal/acceptance) exits non-zero without mutating.
+- **When a loop fails:** `loop status` / Loops detail show a diagnosis (budget exceeded, dead runner, approval gate, phase failed) with exact CLI next steps. `aflt loop budget` updates every known definition copy; `aflt loop retry` resets a failed phase. Dashboard buttons call `POST /api/loops/:name/budget|retry` (confirm for raise/remove budget and force-resume). See [docs/tutorial/09-loops.md](docs/tutorial/09-loops.md#when-a-loop-fails).
 - **Loop root session:** `loop-<name>` groups the phase sessions (History / Graph / usage). It is a container with no engine chat: `aflt resume` / `run` / `send` refuse it and the Herdr panel shows `aflt loop status` instead. Review with `aflt loop status <name>` or `aflt making-of <name>`.
 - **Semantics / definition of done:** run phase prompt → run eval → on fail send failing output back to the same session as a fix prompt (up to `maxFixAttempts`) → `onPass` commit/merge/push (a failed `onPass` commit/merge/push fails the phase; escalation can land at `needs_human`) → mark phase passed/failed. With `gate: "approve"`, the runner pauses (`status=waiting`) before the phase work until `aflt loop approve` or the dashboard/API. A phase is done when the agent exits cleanly, eval passes, any gate is approved, and onPass succeeds. Prompts are argv data (no shell interpolation). Phase `eval` may set `minOverall` / `minTiers` / `noRegress`, `coverage` (≥3 cases per tier by default, `minUpdateChains` for update tiers), and script phases `infraRetries`.
 - **Plan-next (M4):** `type: "plan-next"` gives the configured engine the goal, history, and status notes and requires JSON at `$AGENTFLEET_HOME/loops/<name>/plan-next.json`. Copilot runs get a scoped write grant for that one file (plus loop state dir add-dir), not blanket path access. `{ "done": true }` ends planning (then optional `acceptanceEval` + completion); `{ "phases": [ … ] }` validates and inserts phases before the plan-next sentinel (default gate from `plannedPhaseGate`). Cap with `budget.maxPhases`. When `goal`/`acceptance` are set, completion writes an acceptance-summary status note.
@@ -812,7 +809,7 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | Variable | Purpose |
 |----------|---------|
 | `AGENTFLEET_HOME` | Registry dir (default `~/.agentfleet`, or `~/.agentfleet/spaces/<name>` when a space is selected and this is unset) |
-| `AFLT_SPACE` | Named space (overridden by `--space`); required for `aflt new` / `run` / `loop init` / `loop run` and `service install` unless `.agentfleet.json` records a `space` or `AGENTFLEET_HOME` points at a named space home. `dashboard --serve` also honors this; otherwise it auto-picks the alphabetically first named space |
+| `AFLT_SPACE` | Named space (overridden by `--space`); required for `aflt new` / `run` / `loop init` / `loop run` and `service install` unless `.agentfleet.json` records a `space` or `AGENTFLEET_HOME` points at a named space home. `dashboard --serve` honors this as a UI preselect only |
 | `AGENTFLEET_REGISTRY` | Override `sessions.json` path |
 | `AGENTFLEET_ENGINE` | Default engine for **new** sessions |
 | `AFLT_PROJECT` | Default project for **new** sessions (after `--project` / parent; before `.agentfleet.json` / config / basename). No git required. |

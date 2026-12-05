@@ -117,6 +117,40 @@ describe('protected-paths git helpers', () => {
     assert.deepEqual(pp.findViolations(repo, pp.headSha(repo), []), []);
   });
 
+  it('ignores budget-only changes to .agentfleet/loop.json under protected globs', () => {
+    fs.mkdirSync(path.join(repo, '.agentfleet'), { recursive: true });
+    const loopFile = path.join(repo, '.agentfleet', 'loop.json');
+    const baseBody = {
+      name: 'demo',
+      cwd: '.',
+      budget: { maxRuns: 3, maxHours: 1 },
+      phases: [{ id: 'm0', prompt: 'x', eval: { command: 'true' } }],
+    };
+    fs.writeFileSync(loopFile, JSON.stringify(baseBody, null, 2) + '\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'add loop.json']);
+    const base = pp.headSha(repo);
+
+    const raised = {
+      ...baseBody,
+      budget: { maxRuns: 30, maxHours: 1, maxTokens: 5000 },
+    };
+    fs.writeFileSync(loopFile, JSON.stringify(raised, null, 2) + '\n');
+    assert.deepEqual(
+      pp.findViolations(repo, base, ['.agentfleet/**']),
+      [],
+      'budget-only edit must not violate'
+    );
+    assert.equal(pp.isAfltManagedLoopJsonOnlyChange(repo, base, '.agentfleet/loop.json'), true);
+
+    const other = { ...raised, goal: 'changed goal' };
+    fs.writeFileSync(loopFile, JSON.stringify(other, null, 2) + '\n');
+    assert.deepEqual(pp.findViolations(repo, base, ['.agentfleet/**']), [
+      '.agentfleet/loop.json',
+    ]);
+    assert.equal(pp.isAfltManagedLoopJsonOnlyChange(repo, base, '.agentfleet/loop.json'), false);
+  });
+
   it('materializeBaseTree checks out the base commit and cleans up', () => {
     const base = pp.headSha(repo);
     fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'bot.js'), 'tampered\n');
@@ -230,6 +264,38 @@ describe('aflt loop protected paths', () => {
     fs.writeFileSync(file, JSON.stringify(body));
     return file;
   }
+
+  it('allows a phase when only .agentfleet/loop.json budget changed under protected globs', async () => {
+    const loop = mod('../lib/loop');
+    fs.mkdirSync(path.join(repo, '.agentfleet'), { recursive: true });
+    const loopFile = path.join(repo, '.agentfleet', 'loop.json');
+    const body = {
+      name: 'prot-budget',
+      cwd: repo,
+      budget: { maxRuns: 5 },
+      phases: [{ id: 'build', prompt: 'x', eval: { command: ['true'], exitCode: 0 } }],
+    };
+    fs.writeFileSync(loopFile, JSON.stringify(body, null, 2) + '\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'seed loop.json']);
+    const { opts: o, calls } = opts(() => {
+      const raised = { ...body, budget: { maxRuns: 50, maxTokens: 9999 } };
+      fs.writeFileSync(loopFile, JSON.stringify(raised, null, 2) + '\n');
+    });
+    const r = await loop.runFromFile(
+      writeDef(
+        def({
+          name: 'prot-budget',
+          protected: { paths: ['.agentfleet/**'] },
+        })
+      ),
+      o
+    );
+    assert.equal(r.ok, true, r.error || r.status);
+    assert.equal(r.status, 'completed');
+    assert.equal(calls.prompts, 1);
+    assert.equal(calls.evals, 1);
+  });
 
   it('fails a phase that edits a protected file with no fix attempts', async () => {
     const loop = mod('../lib/loop');

@@ -10,6 +10,29 @@ describe('budget.maxTokens', () => {
     const b = loop._test.normalizeBudget({ maxRuns: 5, maxHours: 1, maxTokens: 1000 });
     assert.equal(b.maxTokens, 1000);
     assert.equal(loop._test.normalizeBudget({ maxTokens: 0 }).maxTokens, null);
+    assert.equal(loop._test.normalizeBudget({ maxTokens: 'unlimited' }).maxTokens, null);
+    assert.equal(loop._test.normalizeBudget({ maxTokens: 'none' }).maxTokens, null);
+    assert.equal(loop._test.normalizeBudget({ maxTokens: '' }).maxTokens, null);
+    assert.equal(loop._test.normalizeBudget({}).maxTokens, null);
+  });
+
+  it('unlimited / omitted maxTokens never trips the token budget', () => {
+    const state = {
+      definition: { budget: { maxRuns: 99, maxHours: 99 } },
+      runsUsed: 0,
+      startedAt: new Date().toISOString(),
+      runSegmentStartedAt: new Date().toISOString(),
+      usage: { totalTokens: 50_000_000, accuracy: 'reported' },
+    };
+    assert.equal(loop._test.budgetExceeded(state), null);
+    state.definition.budget.maxTokens = 'unlimited';
+    // normalizeBudget is applied at load time; raw string on state still —
+    // budgetExceeded checks != null, so pin/delete is the wizard path.
+    // After normalize, unlimited becomes null:
+    const norm = loop._test.normalizeBudget(state.definition.budget);
+    state.definition.budget = { ...state.definition.budget, ...norm };
+    assert.equal(state.definition.budget.maxTokens, null);
+    assert.equal(loop._test.budgetExceeded(state), null);
   });
 
   it('fails loop when token usage meets cap', () => {

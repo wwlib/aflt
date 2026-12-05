@@ -9,7 +9,7 @@ Multi-step project wizards for `aflt --interactive` (Wizard view: `4` or `w`) an
 | Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
 | User | `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/` |
 
-A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not crash the TUI).
+Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build phases for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not crash the TUI).
 
 ## Recipe shape
 
@@ -41,23 +41,33 @@ A user recipe with the **same `name`** replaces the built-in entry in listings (
 
 ### Variable types
 
-`path`, `string`, `port`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
+`path`, `string`, `port`, `tokenBudget`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
+
+`tokenBudget` accepts `unlimited` (default for recipes that offer it) or a positive integer; it is meant for `budget.maxTokens`. With `unlimited`, omit the field (no token cap).
 
 `model` variables use per-engine pick lists (from `lib/loop-init` defaults plus fallbacks) with free-text override in the TUI (`/` or `e` on the model field). Changing `engine` keeps a custom model or list selection when it still applies; otherwise the default for that engine is used (Cursor and the built-in recipe default to `auto`).
 
 Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}` is filled from the project/space name).
 
+Optional top-level **`loopInitVars`**: array of variable names to pass through to every resolved `aflt loop init` command as repeatable `--var k=v` flags (generic; the core does not special-case any name). When omitted, all `variables[].name` values are passed. When the recipe has no variables (or `loopInitVars` is empty), loop-init commands are unchanged.
+
+`aflt init` commands that include a resolved `{project}` always get an explicit `--space {project}` at resolve time when missing, so a Wizard/TUI started under another ambient space still creates and binds the project's own space.
+
+`config-edit` patches may use dotted paths (e.g. `budget.maxTokens`) and `patchTypes` of `numberOrUnset` / `tokens` (value `unlimited` / empty / `0` **deletes** the key so a kickoff-invented cap cannot stick). Optional `normalizePhaseGates: "{plannedPhaseGate}"` clears phase-level `gate: "approve"` (including on `type: "plan-next"` planner phases) when the resolved value is `none`, so an unattended / Do-not-disturb choice cannot sit at `loop.gate.waiting`. When the value is `approve`, phase gates are left alone.
+
+Choice variables may set `choiceLabels` (map of stored value → UI label). The built-in default for `plannedPhaseGate` is `none`, shown as **Do not disturb (never wait for approval)**; token budget defaults to `unlimited`.
+
 ### Step kinds
 
 | Kind | Purpose |
 |------|---------|
-| `edit-file` | Optional `seedFrom` (copy if missing only), then `$EDITOR` |
+| `edit-file` | Optional `seedFrom` (copy if missing only; warn if an existing file differs from the seed), then `$EDITOR` |
 | `command` | Shell command(s); `commits: true` needs `y` before `git commit` |
 | `aflt` | Same as `command` but `aflt …` is rewritten to `node <installed-package>/bin/af.js …` at resolve time (TUI and dry-run preview) |
-| `config-edit` | JSON patch (`patchTypes` for booleans); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
+| `config-edit` | JSON patch (dotted paths; `patchTypes` for `bool` / `numberOrUnset`); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
 | `review-gate` | Checklist + `checks` (see below) + optional file paths |
 | `choice` | User picks one of several `options[].command` |
-| `ensure-dashboard` | Start or verify a detached `aflt dashboard --serve` for `{space}` (loop scheduler); prints the dashboard URL (space port, not the game port) |
+| `ensure-dashboard` | Reuse any live `aflt dashboard --serve` with `?space={space}` (or start one unbound serve if none is running); prints the dashboard URL |
 
 `git push` is refused unless the step sets `allowPush: true` and is confirmed.
 
@@ -90,6 +100,8 @@ Resume data: `$AGENTFLEET_HOME/wizard-state/<recipe>-<hash>.json` (atomic write)
 
 ```bash
 aflt wizard --list
+aflt wizard quick-example --dry-run --print
+aflt wizard quick-example --set project=my-cli --print --json
 aflt wizard retro-rpg-example --dry-run --print
 aflt wizard retro-rpg-example --set project=my-game --print --json
 ```

@@ -874,6 +874,15 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   font-weight: 600;
   font-size: 0.9rem;
 }
+.loops-row-diagnosis {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 11px;
+  opacity: 0.85;
+  color: var(--state-failed, #c44);
+  text-align: left;
+  margin-top: 2px;
+}
 .loops-row-meta {
   grid-column: 1 / -1;
   font-size: 0.72rem;
@@ -1761,6 +1770,67 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   border-radius: 6px;
   background: color-mix(in srgb, var(--state-waiting, #d9a400) 12%, transparent);
   font-size: 13px;
+}
+
+/* Loop diagnosis / recovery banner (budget, dead runner, phase failed, …). */
+.loops-diagnosis-banner {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--cp-border, #444);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.loops-diagnosis-error {
+  border-color: var(--state-failed, #c44);
+  background: color-mix(in srgb, var(--state-failed, #c44) 12%, transparent);
+}
+.loops-diagnosis-warning {
+  border-color: var(--state-waiting, #d9a400);
+  background: color-mix(in srgb, var(--state-waiting, #d9a400) 12%, transparent);
+}
+.loops-diagnosis-info {
+  border-color: var(--cp-border, #666);
+  background: color-mix(in srgb, var(--cp-surface-soft, #333) 40%, transparent);
+}
+.loops-diagnosis-reason {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.loops-diagnosis-details {
+  opacity: 0.9;
+  margin-bottom: 6px;
+}
+.loops-diagnosis-eval {
+  margin: 6px 0;
+  padding: 6px 8px;
+  max-height: 8em;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  background: color-mix(in srgb, var(--cp-surface, #111) 80%, transparent);
+  border-radius: 4px;
+}
+.loops-diagnosis-banner .loops-diagnosis-warning {
+  margin: 6px 0;
+  font-size: 12px;
+  opacity: 0.95;
+}
+.loops-diagnosis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+.loops-diagnosis-cli {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.loops-diagnosis-cli-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  opacity: 0.7;
 }
 .loops-phase-kind {
   grid-column: 1 / -1;

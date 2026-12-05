@@ -9,6 +9,12 @@ const NO_SPACES_EMPTY_HTML =
   '<p>Create one with <code>aflt space create &lt;name&gt;</code>, then reload this dashboard.</p>' +
   '</div>';
 
+const CHOOSE_SPACE_HTML =
+  '<div class="empty choose-space-empty" role="status">' +
+  '<p><strong>Choose a space</strong> to view sessions, loops, and history.</p>' +
+  '<p>Use the Space dropdown above, or open <code>?space=NAME</code>.</p>' +
+  '</div>';
+
 function withDashboardSpaceQuery(href) {
   if (!dashboardViewSpaceName) return href;
   const join = href.indexOf('?') >= 0 ? '&' : '?';
@@ -38,29 +44,39 @@ function namedSpaceRows(rows) {
  * pickViewSpaceName(spaces, { preferred, serveName, preferServe }).
  *
  * When preferServe is set and serveName is still listed, the serve space wins
- * (used when the URL has no ?space= so per-space dashboards keep their home).
- * Else preferred (e.g. localStorage) if listed; else the first named space.
+ * (legacy per-space dashboards). Else preferred (localStorage / preselect) if
+ * listed. fallbackFirst (default true for back-compat helpers) picks the first
+ * named space; the live UI passes fallbackFirst:false so absent ?space= shows
+ * the picker instead of silently choosing one.
  */
 function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
   let preferred;
   let serveName;
   let preferServe = false;
+  let fallbackFirst = true;
   if (
     preferredOrOpts &&
     typeof preferredOrOpts === 'object' &&
     !Array.isArray(preferredOrOpts) &&
     (Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferred') ||
       Object.prototype.hasOwnProperty.call(preferredOrOpts, 'serveName') ||
-      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferServe'))
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'preferServe') ||
+      Object.prototype.hasOwnProperty.call(preferredOrOpts, 'fallbackFirst'))
   ) {
     preferred = preferredOrOpts.preferred;
     serveName = preferredOrOpts.serveName;
     preferServe = Boolean(preferredOrOpts.preferServe);
+    if (Object.prototype.hasOwnProperty.call(preferredOrOpts, 'fallbackFirst')) {
+      fallbackFirst = Boolean(preferredOrOpts.fallbackFirst);
+    }
   } else {
     preferred = preferredOrOpts;
     if (maybeOpts && typeof maybeOpts === 'object') {
       serveName = maybeOpts.serveName;
       preferServe = Boolean(maybeOpts.preferServe);
+      if (Object.prototype.hasOwnProperty.call(maybeOpts, 'fallbackFirst')) {
+        fallbackFirst = Boolean(maybeOpts.fallbackFirst);
+      }
     }
   }
   // Alphabetical by name — "first" fallback must not depend on API/dir order.
@@ -82,6 +98,7 @@ function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
     const want = String(preferred).trim();
     if (names[want]) return want;
   }
+  if (!fallbackFirst) return null;
   return list[0].name != null ? String(list[0].name) : null;
 }
 
@@ -1348,6 +1365,9 @@ function renderLoopsListHtml(loops, selectedName) {
       '<span class="loops-row-meta">' +
       escapeHtml(meta) +
       '</span>' +
+      (loop.diagnosis && loop.diagnosis.reason
+        ? '<span class="loops-row-diagnosis">' + escapeHtml(loop.diagnosis.reason) + '</span>'
+        : '') +
       '</button>';
   }
   return html;
@@ -1635,14 +1655,26 @@ function loopIsFinished(loop) {
 
 /**
  * Resume is only meaningful for statuses `aflt loop resume` accepts
- * (paused / stopped / failed / needs_human). Completed loops stay disabled;
- * running / pending / waiting use Pause/Approve instead.
+ * (paused / stopped / failed / needs_human), plus a dead-runner diagnosis
+ * while status still says running/pending. Completed loops stay disabled;
+ * healthy running / pending / waiting use Pause/Approve instead.
  */
 function loopCanResume(loop) {
   if (!loop || typeof loop !== 'object') return false;
   if (loop.runnerPid || loop.schedulerRunning) return false;
   const s = String(loop.status || '').toLowerCase();
-  return s === 'paused' || s === 'stopped' || s === 'failed' || s === 'needs_human';
+  if (s === 'paused' || s === 'stopped' || s === 'failed' || s === 'needs_human') return true;
+  const d = loop.diagnosis;
+  if (d && d.kind === 'runner-dead' && (s === 'running' || s === 'pending')) return true;
+  return false;
+}
+
+/** Whether Resume should send force (failed / stopped / needs_human / runner-dead). */
+function loopResumeNeedsForce(loop) {
+  if (!loop || typeof loop !== 'object') return false;
+  const s = String(loop.status || '').toLowerCase();
+  if (s === 'failed' || s === 'stopped' || s === 'needs_human') return true;
+  return Boolean(loop.diagnosis && loop.diagnosis.kind === 'runner-dead');
 }
 
 /**
@@ -1690,6 +1722,114 @@ function renderLoopGateBanner(detail) {
   if (cost && cost.text) text += ' Cost so far: ' + cost.text + '.';
   text += ' Approve to continue, or Stop.';
   return '<p class="loops-gate-banner" role="status">' + escapeHtml(text) + '</p>';
+}
+
+/**
+ * Prominent diagnosis banner with recovery buttons (each names the CLI equivalent).
+ */
+function renderLoopDiagnosisBanner(detail) {
+  const d = detail && detail.diagnosis;
+  if (!d || !d.reason) return '';
+  const sev = d.severity === 'error' ? 'error' : d.severity === 'warning' ? 'warning' : 'info';
+  let html =
+    '<div class="loops-diagnosis-banner loops-diagnosis-' +
+    sev +
+    '" role="status" data-diagnosis-kind="' +
+    escapeHtml(d.kind || '') +
+    '">';
+  html += '<div class="loops-diagnosis-reason">' + escapeHtml(d.reason) + '</div>';
+  if (d.details && d.details.used != null && d.details.limit != null) {
+    html +=
+      '<div class="loops-diagnosis-details">used/limit: ' +
+      escapeHtml(String(d.details.used)) +
+      '/' +
+      escapeHtml(String(d.details.limit)) +
+      '</div>';
+  }
+  if (d.details && d.details.evalTail) {
+    const tail = String(d.details.evalTail)
+      .trim()
+      .split('\n')
+      .slice(-4)
+      .join('\n');
+    html += '<pre class="loops-diagnosis-eval">' + escapeHtml(tail) + '</pre>';
+  }
+  if (Array.isArray(d.warnings)) {
+    for (let i = 0; i < d.warnings.length; i++) {
+      html +=
+        '<p class="loops-diagnosis-warning">' + escapeHtml(String(d.warnings[i])) + '</p>';
+    }
+  }
+  const steps = Array.isArray(d.nextSteps) ? d.nextSteps : [];
+  if (steps.length) {
+    html += '<div class="loops-diagnosis-actions">';
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i] || {};
+      const title = s.cli ? ' title="' + escapeHtml(s.cli) + '"' : '';
+      if (s.action === 'making-of') {
+        const moHref =
+          (d.details && (d.details.makingOfPath || d.details.logPath)) ||
+          makingOfHref(detail.name);
+        html +=
+          '<a class="loops-btn subtle" href="' +
+          escapeHtml(moHref) +
+          '" target="_blank" rel="noopener"' +
+          title +
+          '>' +
+          escapeHtml(s.label || 'Making of') +
+          '</a>';
+        continue;
+      }
+      if (!s.action) {
+        if (s.cli) {
+          html +=
+            '<span class="loops-diagnosis-cli"' +
+            title +
+            '>' +
+            escapeHtml(s.label || 'CLI') +
+            ': <code>' +
+            escapeHtml(s.cli) +
+            '</code></span>';
+        }
+        continue;
+      }
+      const disabled = !actionsAllowedForDiagnosis()
+        ? ' disabled aria-disabled="true" title="Only on the local dashboard (127.0.0.1)"'
+        : '';
+      html +=
+        '<button type="button" class="loops-btn' +
+        (s.action === 'approve' ? '' : ' subtle') +
+        '" data-loop-action="' +
+        escapeHtml(s.action) +
+        '" data-loop-name="' +
+        escapeHtml(detail.name) +
+        '"' +
+        (s.confirm ? ' data-confirm="1"' : '') +
+        (s.inputs && s.inputs[0] && s.inputs[0].name
+          ? ' data-input-field="' + escapeHtml(s.inputs[0].name) + '"'
+          : '') +
+        title +
+        disabled +
+        '>' +
+        escapeHtml(s.label || s.action) +
+        '</button>';
+    }
+    html += '</div>';
+    html += '<p class="loops-diagnosis-cli-hint">Each button runs the same recovery as its CLI tooltip.</p>';
+  }
+  html += '</div>';
+  return html;
+}
+
+/** Pure helper: diagnosis actions require a local (loopback) dashboard. */
+function actionsAllowedForDiagnosis() {
+  if (typeof window === 'undefined') return true;
+  try {
+    const h = String(window.location && window.location.hostname || '');
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+  } catch (_) {
+    return false;
+  }
 }
 
 /**
@@ -1754,7 +1894,8 @@ function renderLoopDetailHtml(detail) {
     '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this loop">Making of</a>';
   html += '</div></div>';
 
-  if (waitingGate) html += renderLoopGateBanner(detail);
+  if (detail.diagnosis) html += renderLoopDiagnosisBanner(detail);
+  else if (waitingGate) html += renderLoopGateBanner(detail);
 
   html += '<div class="loops-stats">';
   const stats = [
@@ -1987,15 +2128,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
     GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET, GRAPH_LABEL_CHAR_WIDTH, GRAPH_LABEL_LINE_HEIGHT,
     makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption,
-    isDefaultLikeSpaceName, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, graphNodeBounds,
+    isDefaultLikeSpaceName, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, CHOOSE_SPACE_HTML, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
     formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, loopRowMetaExtras, renderLoopStepPipeline,
     formatUsageCost, formatLoopRowUsage, formatLoopUsageNote,
-    loopIsFinished, loopCanResume, formatLoopPhaseLabel,
+    loopIsFinished, loopCanResume, loopResumeNeedsForce, formatLoopPhaseLabel,
     loopSyncSignature, loopDetailNeedsSync,
-    renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, mergeEditedLoopPhase,
+    renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, renderLoopDiagnosisBanner, mergeEditedLoopPhase,
     emptyLoopPhaseForm, escapeHtml, pluralCount,
     sparkAxisModel, sparkChartHtml,
   };
@@ -2429,6 +2570,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       return false;
     }
 
+    function needsSpacePick(data) {
+      if (!data || hasNoSpaces(data)) return false;
+      if (data.needsSpace || (data.dashboard && data.dashboard.needsSpace)) return true;
+      if (viewSpaceName) return false;
+      return Boolean(data.chooseSpace || (data.dashboard && data.dashboard.chooseSpace));
+    }
+
     function renderSpaceSelect(spaces) {
       if (!spaceSelect) return;
       const rows = ensureViewedSpaceOption(
@@ -2450,20 +2598,25 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       spaceSelect.disabled = false;
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = viewSpaceName ? '—' : 'Choose a space…';
+      spaceSelect.appendChild(placeholder);
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i] || {};
         const opt = document.createElement('option');
         opt.value = String(row.name);
         let label = row.label || row.name;
         if (row.serve) label += ' · serving';
+        if (row.scheduler && row.scheduler.heldHere) label += ' · scheduling';
         opt.textContent = label;
         spaceSelect.appendChild(opt);
       }
       const want = viewSpaceName == null ? '' : String(viewSpaceName);
       if ([].some.call(spaceSelect.options, function (o) { return o.value === want; })) {
         spaceSelect.value = want;
-      } else if (rows[0] && rows[0].name) {
-        spaceSelect.value = String(rows[0].name);
+      } else {
+        spaceSelect.value = '';
       }
     }
 
@@ -2478,8 +2631,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         spaceSelect.dataset.bound = '1';
         spaceSelect.addEventListener('change', function () {
           const next = spaceSelect.value ? String(spaceSelect.value).trim() : null;
-          if (!next || next === viewSpaceName) return;
-          viewSpaceName = next;
+          if (next === (viewSpaceName || null)) return;
+          viewSpaceName = next || null;
           dashboardViewSpaceName = viewSpaceName;
           reloadViewState().catch(function (err) {
             setActionMessage(String(err && err.message ? err.message : err), true);
@@ -2532,12 +2685,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     function formatViewWriteNotice(result) {
       const vw = result && result.viewWrite ? result.viewWrite : null;
       if (!vw) return null;
-      if (vw.schedulerHere) return null;
-      let text = vw.schedulerNotice || 'Saved in the viewed space.';
+      // Scheduler status is per-space now; no "not running for this space" notice.
+      if (vw.schedulerHere || (vw.schedulerStatus && vw.schedulerStatus.heldHere)) return null;
       if (vw.dashboardUrl && !vw.sameServer) {
-        text += ' Dashboard: ' + vw.dashboardUrl;
+        return 'Saved in the viewed space. Dashboard: ' + vw.dashboardUrl;
       }
-      return text;
+      return null;
     }
 
     function setActionMessage(text, isError) {
@@ -3001,9 +3154,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       let viewNote = '';
       if (state.noSpaces || (state.dashboard && state.dashboard.noSpaces)) {
         viewNote = 'no spaces · ';
-      } else if (viewOnly && !schedulerHere) {
-        // Viewing another named space than the serve process — avoid implying a fleet-root space.
-        viewNote = 'writes here; scheduler not running for this space · ';
+      } else if (state.needsSpace || (state.dashboard && state.dashboard.needsSpace)) {
+        viewNote = 'choose a space · ';
+      } else if (schedulerHere) {
+        viewNote = 'scheduling here · ';
       }
       metaEl.textContent =
         spacePrefix() +
@@ -4308,10 +4462,28 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (spark7) spark7.innerHTML = '';
     }
 
+    function renderChooseSpaceEmpty() {
+      setNoSpacesPanelChrome(true);
+      if (historyTreeEl) historyTreeEl.innerHTML = CHOOSE_SPACE_HTML;
+      if (svg) {
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+      }
+      if (loopsListEl) loopsListEl.innerHTML = CHOOSE_SPACE_HTML;
+      if (loopsDetailEl) loopsDetailEl.innerHTML = CHOOSE_SPACE_HTML;
+      if (detailEl) detailEl.innerHTML = '';
+      if (eventsEl) eventsEl.innerHTML = '';
+      if (spark24) spark24.innerHTML = '';
+      if (spark7) spark7.innerHTML = '';
+    }
+
     function renderHistoryTree() {
       if (!state || !historyTreeEl) return;
       if (hasNoSpaces(state)) {
         historyTreeEl.innerHTML = NO_SPACES_EMPTY_HTML;
+        return;
+      }
+      if (needsSpacePick(state)) {
+        historyTreeEl.innerHTML = CHOOSE_SPACE_HTML;
         return;
       }
       markerPayload.clear();
@@ -5706,15 +5878,144 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
             });
           return;
         }
-        postLoopAction('/api/loops/' + encodeURIComponent(name) + '/' + action, {})
-          .then(function () {
-            setActionMessage(action + ' · ' + name, false);
+        handleLoopRecoveryAction(action, name, btn)
+          .then(function (did) {
+            if (!did) return;
             return refreshLoopsData();
           })
           .catch(function (err) {
             setActionMessage(String(err.message || err), true);
           });
       });
+    }
+
+    async function handleLoopRecoveryAction(action, name, btn) {
+      const cliHint = btn && btn.getAttribute('title') ? String(btn.getAttribute('title')) : '';
+      const needsConfirm = btn && btn.getAttribute('data-confirm') === '1';
+      const inputField = btn && btn.getAttribute('data-input-field');
+
+      if (action === 'budget-raise') {
+        const field = inputField || 'maxRuns';
+        let raw = '';
+        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          raw = String(
+            window.prompt(
+              'New ' + field + ' limit (positive number).\nCLI: aflt loop budget ' + name + ' --' +
+                field.replace(/([A-Z])/g, '-$1').toLowerCase().replace(/^-/, '') +
+                ' N --resume',
+              ''
+            ) || ''
+          ).trim();
+        }
+        if (!raw) {
+          setActionMessage('Budget raise cancelled.', true);
+          return false;
+        }
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) {
+          setActionMessage('Budget limit must be a positive number.', true);
+          return false;
+        }
+        const ok = await confirmAction({
+          title: 'Raise budget and resume?',
+          body:
+            'Set ' +
+            field +
+            ' to ' +
+            n +
+            ' and resume loop "' +
+            name +
+            '".' +
+            (cliHint ? '\n\nCLI: ' + cliHint.replace(/ N /, ' ' + n + ' ') : ''),
+          okLabel: 'Raise & resume',
+        });
+        if (!ok) return false;
+        const body = { resume: true };
+        body[field] = n;
+        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/budget', body);
+        setActionMessage('Budget updated · ' + name, false);
+        return true;
+      }
+
+      if (action === 'budget-unlimited') {
+        const field = inputField || (loopDetailCache && loopDetailCache.diagnosis &&
+          loopDetailCache.diagnosis.details && loopDetailCache.diagnosis.details.field) || 'maxRuns';
+        const ok = await confirmAction({
+          title: 'Remove budget limit?',
+          body:
+            'Remove the ' +
+            field +
+            ' cap on "' +
+            name +
+            '" and resume.' +
+            (cliHint ? '\n\nCLI: ' + cliHint : ''),
+          okLabel: 'Remove & resume',
+        });
+        if (!ok) return false;
+        const body = { resume: true };
+        body[field === 'budget' ? 'maxRuns' : field] = null;
+        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/budget', body);
+        setActionMessage('Budget limit removed · ' + name, false);
+        return true;
+      }
+
+      if (action === 'retry-phase') {
+        const phaseId =
+          (loopDetailCache && loopDetailCache.diagnosis &&
+            loopDetailCache.diagnosis.details &&
+            loopDetailCache.diagnosis.details.phaseId) ||
+          (loopDetailCache && loopDetailCache.phaseId) ||
+          null;
+        const ok = await confirmAction({
+          title: 'Retry failed phase?',
+          body:
+            'Reset phase ' +
+            (phaseId || '?') +
+            ' on "' +
+            name +
+            '" to pending and resume.' +
+            (cliHint ? '\n\nCLI: ' + cliHint : ''),
+          okLabel: 'Retry phase',
+        });
+        if (!ok) return false;
+        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/retry', {
+          phaseId: phaseId || undefined,
+          resume: true,
+        });
+        setActionMessage('Retry phase · ' + name, false);
+        return true;
+      }
+
+      if (action === 'resume-force' || action === 'resume') {
+        const force = action === 'resume-force' || loopResumeNeedsForce(loopDetailCache);
+        if (needsConfirm || force) {
+          const ok = await confirmAction({
+            title: force ? 'Force resume loop?' : 'Resume loop?',
+            body:
+              (force ? 'Force-resume' : 'Resume') +
+              ' "' +
+              name +
+              '".' +
+              (cliHint ? '\n\nCLI: ' + cliHint : ''),
+            okLabel: force ? 'Resume (force)' : 'Resume',
+          });
+          if (!ok) return false;
+        }
+        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/resume', {
+          force: Boolean(force),
+        });
+        setActionMessage((force ? 'resume-force' : 'resume') + ' · ' + name, false);
+        return true;
+      }
+
+      if (action === 'approve' || action === 'pause' || action === 'stop') {
+        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/' + action, {});
+        setActionMessage(action + ' · ' + name, false);
+        return true;
+      }
+
+      setActionMessage('Unknown loop action: ' + action, true);
+      return false;
     }
     if (hideDormantEl) {
       hideDormantEl.addEventListener('change', function () {
@@ -5985,6 +6286,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         renderNoSpacesEmpty();
         return;
       }
+      if (needsSpacePick(state)) {
+        lastUpdatedAt = Date.now();
+        tickMeta();
+        renderChooseSpaceEmpty();
+        return;
+      }
       setNoSpacesPanelChrome(false);
       if (!selectedId) {
         const first = (state.projects || []).find(function (p) {
@@ -6164,15 +6471,21 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
       const serveName = data && data.dashboard ? data.dashboard.serveSpace : null;
       const serverView = data && data.dashboard ? data.dashboard.viewSpace : null;
+      const preselected = data && data.dashboard ? data.dashboard.preselectedSpace : null;
       let picked;
       if (urlHasNamedSpace) {
-        picked = pickViewSpaceName(spaces, viewSpaceName != null ? viewSpaceName : serverView);
-      } else {
-        // No ?space=: named serve wins over localStorage; else saved; else first/server.
         picked = pickViewSpaceName(spaces, {
-          preferServe: true,
+          preferred: viewSpaceName != null ? viewSpaceName : serverView,
+          fallbackFirst: false,
+        });
+      } else {
+        // No ?space=: prefer preselect / saved / legacy named serve — never the
+        // alphabetically first space (show the picker instead).
+        picked = pickViewSpaceName(spaces, {
+          preferServe: Boolean(serveName),
           serveName: serveName,
-          preferred: readSavedViewSpace() || serverView,
+          preferred: preselected || readSavedViewSpace() || serverView,
+          fallbackFirst: false,
         });
       }
       if (picked !== viewSpaceName) {
@@ -6205,9 +6518,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
                 return data2;
               });
           }
-          if (!resolved && !hasNoSpaces(data) && responded) {
-            viewSpaceName = responded;
-            dashboardViewSpaceName = responded;
+          if (resolved && !responded && !hasNoSpaces(data)) {
+            return fetch('/api/state?' + VIEW_SPACE_QUERY + '=' + encodeURIComponent(resolved))
+              .then(function (r2) {
+                return r2.json();
+              })
+              .then(function (data2) {
+                finalizeViewSpaceFromState(data2);
+                return data2;
+              });
           }
           return data;
         });

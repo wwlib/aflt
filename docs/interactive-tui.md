@@ -31,7 +31,7 @@ aflt --space myspace --interactive
 
 ## Wizard
 
-Project wizards walk through data-driven recipes (built-in under `lib/interactive/recipes/`, plus user recipes in `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/`). See [wizard-recipes.md](wizard-recipes.md).
+Project wizards walk through data-driven recipes (built-in under `lib/interactive/recipes/`, plus user recipes in `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/`). Built-ins include `quick-example` (short CLI loop) and `retro-rpg-example`. See [wizard-recipes.md](wizard-recipes.md).
 
 Flow:
 
@@ -43,7 +43,7 @@ State persists under `$AGENTFLEET_HOME/wizard-state/` (atomic write; declining r
 
 `aflt` step kinds spawn `node <package>/bin/af.js …` (same CLI as your install).
 
-Non-TTY: `aflt wizard --list`, `aflt wizard <recipe> --dry-run --print [--json]`.
+Non-TTY: `aflt wizard --list`, `aflt wizard quick-example --dry-run --print [--json]` (or any recipe id).
 
 ### Wizard keybindings (by phase)
 

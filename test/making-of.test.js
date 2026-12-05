@@ -575,7 +575,9 @@ cat "${stubDir}/stream.jsonl"
 
   it('dashboard serves /making-of/<loop>, commit diffs and artifacts only', async () => {
     seedLoop();
-    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
+    const named = require('./_named-space-view');
+    const space = named.promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
+    process.env.AGENTFLEET_HOME = space.home;
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
     handle.server.listen(0, '127.0.0.1');
@@ -584,7 +586,7 @@ cat "${stubDir}/stream.jsonl"
     const get = (p) =>
       new Promise((resolve, reject) => {
         http
-          .get({ host: '127.0.0.1', port, path: p }, (res) => {
+          .get({ host: '127.0.0.1', port, path: named.withSpace(p, space.name) }, (res) => {
             let body = '';
             res.on('data', (c) => (body += c));
             res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
@@ -827,7 +829,9 @@ cat "${stubDir}/stream.jsonl"
   it('dashboard serves /making-of/session/<id> without colliding with loop routes', async () => {
     const sessionId = seedStandaloneSession();
     seedLoop();
-    require('./_named-space-view').promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
+    const named = require('./_named-space-view');
+    const space = named.promoteFleetRootToNamedSpace(process.env.AGENTFLEET_HOME || home);
+    process.env.AGENTFLEET_HOME = space.home;
     const dash = require('../lib/dashboard');
     const handle = dash.createDashboardServer({ collect: () => dash.aggregateDashboard({ sessions: [] }) });
     handle.server.listen(0, '127.0.0.1');
@@ -836,7 +840,7 @@ cat "${stubDir}/stream.jsonl"
     const get = (p) =>
       new Promise((resolve, reject) => {
         http
-          .get({ host: '127.0.0.1', port, path: p }, (res) => {
+          .get({ host: '127.0.0.1', port, path: named.withSpace(p, space.name) }, (res) => {
             let body = '';
             res.on('data', (c) => (body += c));
             res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
