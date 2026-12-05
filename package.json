@@ -1,6 +1,6 @@
 {
   "name": "aflt",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Track, resume, and headlessly run Cursor, Copilot, and OpenCode CLI sessions",
   "bin": {
     "agentfleet": "bin/af.js",
@@ -50,5 +50,8 @@
   "homepage": "https://aflt.dev",
   "bugs": {
     "url": "https://github.com/wwlib/aflt/issues"
+  },
+  "optionalDependencies": {
+    "neo-blessed": "^0.2.0"
   }
 }

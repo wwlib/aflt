@@ -1,0 +1,7 @@
+{
+  "plannedPhaseGate": "none",
+  "allow": { "push": false },
+  "protected": { "paths": [".agentfleet/**"] },
+  "budget": { "maxPhases": 14, "maxRuns": 48 },
+  "phases": [{ "id": "m0", "eval": { "command": "npm test" } }]
+}

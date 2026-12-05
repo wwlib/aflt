@@ -1,0 +1,6 @@
+{
+  "phases": [
+    { "id": "m0", "eval": { "command": "" } },
+    { "id": "m1", "eval": { "command": "npm test" } }
+  ]
+}

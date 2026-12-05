@@ -67,7 +67,9 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
 
 - Split the spec into 3 to 6 milestones after `m0` (`m1`, `m2`, ...). Each one
   is a coherent slice that leaves the tests green. Prefer fewer, larger
-  milestones: every phase re-reads context and costs tokens.
+  milestones: every phase re-reads context and costs tokens. When a brief lists
+  numbered milestones, write **one build phase per milestone** (do not merge
+  them); eval / plan-next are separate and are not build phases.
 - Put each milestone's prompt in its own file under the prompts folder you
   are told about, and point the phase at it with `promptFile` (path relative
   to the loop JSON). A prompt says what to build, which tests to add, what the
@@ -174,7 +176,7 @@ real backend exists:
 - **Mock gate** — every feature milestone after the eval milestone runs
   `node scripts/eval/eval.js --json` (mock) in its check.
 - **Freeze eval assets** — after the eval milestone, set loop-level
-  `"protected": { "paths": ["eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
+  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
   so only that milestone (and earlier phases) could write those paths; later
   phases and improve rounds must not edit them.
 - **Live eval script phase** — add `"type": "script"` with
@@ -223,7 +225,7 @@ real backend exists:
   "acceptance": "<how we know it works, from SPEC.md>",
   "plannedPhaseGate": "none",
   "workdir": { "mode": "project" },
-  "protected": { "paths": ["eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval" },
+  "protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval" },
   "allow": { "commit": true, "merge": false, "push": false },
   "budget": { "maxRuns": 30, "maxHours": 4, "maxPhases": 12, "maxTokens": 5000000 },
   "phases": [

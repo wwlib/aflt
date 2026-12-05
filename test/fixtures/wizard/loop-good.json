@@ -1,0 +1,21 @@
+{
+  "name": "retro-rpg",
+  "plannedPhaseGate": "approve",
+  "allow": { "commit": true, "merge": false, "push": false },
+  "protected": {
+    "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"]
+  },
+  "budget": { "maxPhases": 14, "maxRuns": 48, "maxHours": 8 },
+  "phases": [
+    { "id": "m0", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m1", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m2", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m3", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m4", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m5", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m6", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "m7", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "eval", "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
+    { "id": "plan-next", "type": "plan-next", "eval": { "command": "npm test" } }
+  ]
+}

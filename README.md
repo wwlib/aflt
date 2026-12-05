@@ -19,7 +19,7 @@
 AI coding agents are powerful but hard to keep track of. aflt addresses the pain points that show up once you run more than one:
 
 1. **Lost sessions** — chat IDs live in engine-local stores and terminals die on reboot. aflt keeps one registry (title, folder, branch, engine) and `aflt resume` reopens the right chat in the right place.
-2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, and `aflt ls` answer that in one place.
+2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, `aflt ls`, and optional `aflt --interactive` TUI ([docs/interactive-tui.md](docs/interactive-tui.md); requires `neo-blessed`; project wizards: [docs/wizard-recipes.md](docs/wizard-recipes.md)) answer that in one place.
 3. **Reliable delegation** — `spawn` / `wait` / `result` / `send` give master → worker orchestration with structured handoffs, freshness checks, and honest outcomes (exit 0 is not proof of success).
 4. **Long, unattended builds** — loops add milestones, real test/eval checks, fix retries, approval gates, budgets, and protected evaluator files, so an agent can work for hours with guardrails.
 5. **Cost transparency** — recorded credits, dollars, and tokens per call, phase, and loop, shown at approval gates and in the making-of page.
@@ -822,7 +822,7 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `AFLT_NOTIFY_KEY` | Optional notify webhook secret (else `notify.key`) |
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` → `Bearer <key>`) |
 | `AFLT_LOOP_HEARTBEAT_SECONDS` | Opt-in `loop.heartbeat` interval (else `config.json` `loop.heartbeatSeconds`; default off) |
-| `AFLT_LOOP_IDLE_TIMEOUT_SEC` | Loop engine idle timeout when phase/definition `idleTimeoutSec` is unset (default 1200 seconds; `0` disables) |
+| `AFLT_LOOP_IDLE_TIMEOUT_SEC` | Loop engine idle timeout when phase/definition/`budget.idleTimeoutSec` is unset (default 900 seconds / 15 min; `0` disables) |
 | `AFLT_LOOP_WORKER_OK` | Reason a loop phase starts AI workers with `aflt spawn`; replaces the stderr warning with a one-line note, stored on the worker and in `loop.worker.spawned` history |
 | `AGENTFLEET_CURSOR_BIN` | Override `cursor-agent` |
 | `AGENTFLEET_COPILOT_BIN` | Override `copilot` |

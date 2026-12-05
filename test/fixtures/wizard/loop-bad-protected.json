@@ -1,0 +1,6 @@
+{
+  "plannedPhaseGate": "approve",
+  "allow": { "push": false },
+  "protected": { "paths": ["README.md"] },
+  "phases": [{ "id": "m0", "eval": { "command": "npm test" } }]
+}
