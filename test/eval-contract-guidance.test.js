@@ -59,6 +59,27 @@ describe('eval contract: evalPassed', () => {
   });
 });
 
+describe('eval contract: tier entries as objects', () => {
+  const spec = { exitCode: 0, minOverall: 60, minTiers: { crash_free: 80, solvability: 80 } };
+  const run = (payload) => ({ code: 0, timedOut: false, stdout: JSON.stringify(payload), stderr: '' });
+  const tier = (score) => ({ weight: 0.2, score, passed: 1, total: 1 });
+
+  it('reads the score from { score, ... } tier objects', () => {
+    const good = { overall: 95.3, mode: 'mock', tiers: { crash_free: tier(100), solvability: tier(100), other: tier(10) } };
+    assert.equal(evalPassed(spec, run(good)), true);
+  });
+
+  it('fails when an object tier is below its floor or has no usable score', () => {
+    assert.equal(evalPassed(spec, run({ overall: 95, tiers: { crash_free: tier(70), solvability: tier(100) } })), false);
+    assert.equal(evalPassed(spec, run({ overall: 95, tiers: { crash_free: { weight: 1 }, solvability: tier(100) } })), false);
+    assert.equal(evalPassed(spec, run({ overall: 95, tiers: { crash_free: tier(100) } })), false);
+  });
+
+  it('still accepts bare numeric tiers', () => {
+    assert.equal(evalPassed(spec, run({ overall: 95, tiers: { crash_free: 90, solvability: 85 } })), true);
+  });
+});
+
 describe('protected fromPhase', () => {
   const definition = {
     protected: { paths: ['eval/**'], fromPhase: 'eval' },
