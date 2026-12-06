@@ -18,7 +18,6 @@ const {
   firstActionableStepIndex,
 } = require('../lib/interactive/wizard/machine');
 const { writeStateAtomic, progressFilePath, readState } = require('../lib/interactive/wizard/state');
-const { normalizeKey } = require('../lib/interactive/keys');
 const { formatGeneratedAtLocal } = require('../lib/interactive/viewmodel');
 
 function tmpEnv() {
@@ -126,12 +125,5 @@ describe('viewmodel time', () => {
     const expected = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
     assert.equal(want, expected);
     assert.doesNotMatch(want, /Z/);
-  });
-});
-
-describe('key dispatcher tab', () => {
-  it('normalize page and tab keys', () => {
-    assert.equal(normalizeKey('\t', { name: 'tab' }), 'tab');
-    assert.equal(normalizeKey('', { name: 'pageup' }), 'pageup');
   });
 });

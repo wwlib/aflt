@@ -19,7 +19,7 @@
 AI coding agents are powerful but hard to keep track of. aflt addresses the pain points that show up once you run more than one:
 
 1. **Lost sessions** — chat IDs live in engine-local stores and terminals die on reboot. aflt keeps one registry (title, folder, branch, engine) and `aflt resume` reopens the right chat in the right place.
-2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, `aflt ls`, and optional `aflt --interactive` TUI ([docs/interactive-tui.md](docs/interactive-tui.md); requires `neo-blessed`; project wizards: [docs/wizard-recipes.md](docs/wizard-recipes.md) — try `aflt wizard quick-example` for a short built-in loop) answer that in one place.
+2. **Fleet visibility** — with several agents running it's hard to tell who is working, waiting for input, idle, or done. The live dashboard, Herdr panel, `aflt ls`, and optional `aflt --interactive` live view ([docs/interactive-tui.md](docs/interactive-tui.md); requires `ink` and `react`; project wizards: [docs/wizard-recipes.md](docs/wizard-recipes.md) — try `aflt wizard quick-example` for a short built-in loop) answer that in one place.
 3. **Reliable delegation** — `spawn` / `wait` / `result` / `send` give master → worker orchestration with structured handoffs, freshness checks, and honest outcomes (exit 0 is not proof of success).
 4. **Long, unattended builds** — loops add milestones, real test/eval checks, fix retries, approval gates, budgets, and protected evaluator files, so an agent can work for hours with guardrails.
 5. **Cost transparency** — recorded credits, dollars, and tokens per call, phase, and loop, shown at approval gates and in the making-of page.

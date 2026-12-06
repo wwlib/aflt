@@ -791,11 +791,13 @@ Usage:
                             75 critical registry write failed after a run
 
 Global flags:
-  --interactive           Terminal UI for fleet status, sessions, loops, alerts
-                            and actions (requires a TTY and optional neo-blessed).
-                            --view fleet|loops|alerts picks the first view;
-                            --select NAME selects that loop. n starts something
-                            new. Does not use -i (reserved for resume/import picker).
+  --interactive           Live view: loops with their steps, other sessions,
+                            details, and the keys that act on them (requires a
+                            TTY and the optional ink + react packages).
+                            --select NAME selects that loop; --view loops picks
+                            the first loop, --view alerts the first row needing
+                            you. n starts something new; ? lists every key.
+                            Does not use -i (reserved for resume/import picker).
   aflt wizard [<recipe>] [--set name=value ...]
                             On a terminal: asks which recipe and which model,
                             shows every other setting, then starts the loop and

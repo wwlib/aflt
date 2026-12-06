@@ -1,39 +1,98 @@
-# `aflt --interactive` terminal UI
+# `aflt --interactive` live view
 
-Optional terminal UI built with [neo-blessed](https://www.npmjs.com/package/neo-blessed) (optional dependency).
+One screen that answers three questions: what is running, does anything need me, and what should I do about it. It is built with [Ink](https://www.npmjs.com/package/ink) and React (both optional dependencies, loaded only when you open the live view).
 
 ## Install
 
 From the aflt package directory:
 
 ```bash
-npm i neo-blessed
+npm i ink react
 ```
+
+Without them, `aflt --interactive` prints that install hint and exits `1`.
 
 ## Launch
 
-Requires a TTY and a named space (same rules as other commands):
+Requires a TTY (without one it exits `1` with a message and never hangs) and a project (a named space, same rules as other commands):
 
 ```bash
-aflt --space myspace --interactive
-aflt --space myspace --interactive --view loops --select my-loop
+aflt --space myproject --interactive
+aflt --space myproject --interactive --select my-loop    # select that loop
+aflt --space myproject --interactive --view loops        # select the first loop
+aflt --space myproject --interactive --view alerts       # select the first row that needs you
 ```
 
-`--view fleet|loops|alerts` picks the first view; `--select NAME` selects that loop in the Loops view. `-i` is **not** the TUI flag (it remains the resume/import picker).
+`-i` is **not** the live view flag (it remains the resume/import picker).
 
-## Views
+## Layout
 
-| Key | View |
-|-----|------|
-| `Tab` (cycles) or `1` | Fleet (sessions) |
-| `2` | Loops |
-| `3` | Alerts |
+```
+ aflt · project quick-cli                                            3 needs you · updated 14:12:31
+┌──────────────────────────────────────┐┌──────────────────────────────────────────────────────────┐
+│ Loops                                ││ quick-cli                                                │
+│ ▾ quick-cli       loop · running     ││ Running · step 2 of 4 · m1-count                         │
+│     m0-init        finished          ││ Started 14:00 · 12m 0s so far                            │
+│   ● m1-count       running           ││ AI: Cursor · claude-opus-5-5-high                        │
+│     eval           not started       ││ Limits: none · 41k tokens · 6 runs                       │
+│ ▾ quick-cli-2   ! loop · waiting fo… ││ Cost so far: 41k tokens                                  │
+│     m2-json        waiting for you   ││                                                          │
+│ ▸ old-loop        loop · finished    ││ Now: m1-count, working (try 1)                           │
+│ Other sessions                       ││ Last: m0-init passed                                     │
+│   ! fix-tests      waiting for you   ││                                                          │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 
-There is no Wizard tab any more. **`n`** (also `w` or `4`) starts something new: the terminal is handed to the start flow (below), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt; a loop opens the Loops view with the new loop selected (in the new project's space, the live view reopens there).
+ ↑↓ move  enter fold  p pause  x stop  m model  l log  ! next needing you  n new  ? help  q quit
+```
 
-## Starting a loop (`aflt wizard`)
+- **List (left).** Loops first, each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
+- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step, the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail.
+- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. When the terminal is narrow, the less common keys drop out of the footer first (they still appear in `?` help).
+- **Header.** Project name, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
-`aflt wizard [recipe]` on a terminal runs a short question flow built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
+Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
+
+## Keys
+
+| Key | Where | What it does |
+|-----|-------|--------------|
+| `↑` `↓` / `j` `k` | anywhere | Move |
+| `enter` | loop | Fold / unfold its steps |
+| `!` | anywhere | Jump to the next row that needs you |
+| `a` | loop or step waiting for approval | Approve and continue |
+| `f` | loop with a problem | Do the suggested fix: start it now, start it again, try the failed step again, raise or remove the limit that stopped it |
+| `p` | running loop | Pause after the current step |
+| `r` | paused or stopped loop | Start it again |
+| `x` | loop or busy session | Stop (asks first) |
+| `c` | finished loop | Continue with new steps from its loop file (asks first) |
+| `m` | loop | Change the model (applies from the next step) |
+| `L` | loop | Change a limit (tokens, runs, hours, steps) |
+| `M` | loop | Open the making-of page |
+| `t` | failed step | Try that step again (asks first) |
+| `l` | loop, step, session | Log (follows new lines; `F` stops following) |
+| `o` | session with a Herdr pane | Open it in Herdr |
+| `r` | session | Resume in Herdr (asks first) |
+| `s` | session | Send a message |
+| `d` | anywhere | Open the dashboard, only shown when one is already running |
+| `n` | anywhere | Start a loop from a recipe or a one-off task |
+| `P` | anywhere | Switch project (when you have more than one) |
+| `?` | anywhere | Help and settings |
+| `q` / `Ctrl-C` | anywhere | Quit |
+
+Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard.
+
+### Overlays
+
+- **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
+- **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
+- **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
+- **Help (`?`).** Every key, plus two settings: `b` bell when more rows need you, `h` highlight rows that need you. Each shows on or off.
+
+## Starting something new (`n`, `aflt wizard`)
+
+`n` closes the live view and runs the start flow, which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt; a loop reopens the live view with the new loop selected (in the new project, if it made one).
+
+`aflt wizard [recipe]` on a terminal runs the same flow, built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 
 ```bash
 npm i @clack/prompts
@@ -56,29 +115,19 @@ The start flow never pushes unless a recipe step sets `allowPush: true` (the sum
 
 Non-TTY (unchanged): `aflt wizard --list [--json]`, `aflt wizard quick-example --dry-run --print [--json]`, `--set name=value`.
 
-## Fleet / other views
+## Colors
 
-| Key | Action |
-|-----|--------|
-| `j` / `k` or arrows | Move selection |
-| `Enter` | Session detail (Fleet) |
-| `Esc` / `Backspace` | Back to list |
-| `f` | Toggle log follow (detail) |
-| `o` | Focus session in Herdr (background) |
-| `n` / `w` / `4` | Start something new (a loop from a recipe, or a one-off task) |
-| `m` | Send follow-up message (confirm) |
-| `r` | Resume in Herdr (confirm) |
-| `x` | Stop session (confirm) |
-| `y` | Confirm pending action |
-| `n` / `N` | Cancel confirm |
-| `R` | Refresh snapshot now |
-| `a` | Acknowledge selected alert |
-| `A` | Clear all alerts |
-| Status bar | Local **`HH:MM:SS`** time from snapshot `generatedAt` |
-| `b` / `h` / `H` | Toggle bell / alert highlight / alert count (flash confirms) |
-| `h` | Toggle alert row highlight |
-| `H` | Toggle alert count in status bar |
-| `?` | Help overlay |
-| `q` / `Ctrl-C` | Quit |
+The terminal's own foreground and background everywhere; no background colors. The selected row is inverse video. Color appears only on status words and dots (green running or finished, yellow waiting, red failed or stopped, dim not started). `NO_COLOR` turns color off (bold, dim and inverse stay).
 
-State collection runs in a worker thread so key handling stays responsive. Herdr is re-probed at most every 10 seconds inside the worker.
+## Under the hood
+
+Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js`), so keys stay responsive; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
+
+Print a frame from built-in example data, without a terminal or any real loops:
+
+```bash
+node scripts/aflti-live-snapshot.js
+node scripts/aflti-live-snapshot.js --select quick-cli-2 --keys "?" --columns 100 --rows 24
+```
+
+Tests: `test/interactive-live.test.js` (frame snapshot in `test/fixtures/aflti-live-frame.txt`; refresh with `UPDATE_SNAPSHOTS=1`), `test/interactive.test.js`.
