@@ -60,16 +60,15 @@ Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--
 
 ### Dashboard shows the wrong space
 
-`aflt dashboard --serve` applies the project's `.agentfleet.json` `space` when
-you launch it from that project (or when `AFLT_SPACE` / `--space` is set);
-otherwise it auto-picks the alphabetically first named space. If the wrong home
-is served, pass `--space <name>` explicitly — auto-pick may not match what you
-want for the in-process scheduler. Port **8787** is the default bind when you do
+`aflt dashboard` serves every named space; the project's `.agentfleet.json`
+`space` (or `AFLT_SPACE` / `--space`) only preselects which one the UI opens on.
+If the wrong space is shown, pick it in the header **Space** dropdown, open
+`?space=<name>`, or pass `--space <name>`. Port **8787** is the default bind when you do
 not pass `--port`; it is not a special "default space" dashboard.
 
 ```bash
 unset AGENTFLEET_HOME
-aflt --space tutorial dashboard --serve
+aflt --space tutorial dashboard
 ```
 
 `loop pause` and `loop stop` auto-apply the project space from `.agentfleet.json` like `loop run`; pass `--space <name>` or `AFLT_SPACE` when you need to override.
@@ -96,7 +95,7 @@ Answer with `aflt send <id> "1"`.
 Prefer exact id or title. Agents and `--json` / non-TTY never get interactive pickers — exact-only with a did-you-mean hint.
 
 **Dashboard vs memory dashboard?**  
-The live activity UI is `aflt dashboard --serve`. Regenerating memory-repo `DASHBOARD.md` only is `aflt memory dashboard`.
+The live activity UI is `aflt dashboard`. Regenerating memory-repo `DASHBOARD.md` only is `aflt memory dashboard`.
 
 **Notify firing from a lab space?**  
 New spaces start with notify off. Do not set `AFLT_NOTIFY_URL` globally while using a tutorial space unless you intend webhooks there.

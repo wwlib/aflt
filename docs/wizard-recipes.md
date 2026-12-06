@@ -67,7 +67,7 @@ Choice variables may set `choiceLabels` (map of stored value → UI label). The 
 | `config-edit` | JSON patch (dotted paths; `patchTypes` for `bool` / `numberOrUnset`); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
 | `review-gate` | Checklist + `checks` (see below) + optional file paths |
 | `choice` | User picks one of several `options[].command` |
-| `ensure-dashboard` | Reuse any live `aflt dashboard --serve` with `?space={space}` (or start one unbound serve if none is running); prints the dashboard URL |
+| `ensure-dashboard` | Reuse any live `aflt dashboard` with `?space={space}` (or start one if none is running); prints the dashboard URL |
 
 `git push` is refused unless the step sets `allowPush: true` and is confirmed.
 

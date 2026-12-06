@@ -86,7 +86,7 @@ parent. A chat started outside aflt can be registered later with
 aflt --space S ls --json              # workerStatus, headlessRunning, project, parent
 aflt --space S tail <id> -n 80        # recent output (-f to follow)
 aflt --space S timeline               # read-only session tree for this project
-aflt --space S dashboard --serve      # live UI for the human
+aflt --space S dashboard      # live UI for the human
 ```
 
 ### Build something bigger with a loop

@@ -139,13 +139,12 @@ The dashboard (Loops → Saved definitions) shows the
 same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
 
-Serving applies the project `space` recorded by `aflt init` when you run
-`dashboard --serve` from that folder (or honor `AFLT_SPACE` / `--space`).
-`--space tile-dungeon` is still the explicit, safe choice when you want to be
-sure which home the scheduler binds to:
+`aflt dashboard` serves every space and schedules their loops. Run from the
+project folder, it opens on the project `space` recorded by `aflt init` (or
+`AFLT_SPACE` / `--space`); `--space tile-dungeon` preselects it explicitly:
 
 ```bash
-aflt --space tile-dungeon dashboard --serve
+aflt --space tile-dungeon dashboard
 ```
 
 ## 5. The gate after live-eval (or M0)

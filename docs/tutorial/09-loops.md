@@ -165,7 +165,7 @@ During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `
 
 ## Dashboard scheduler / Loops UI
 
-`aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard --serve` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
+`aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
 
 When a loop's `cwd` is missing or refused, the scheduler marks it `failed`,
 emits `loop.scheduler.blocked`, and sets `active: false` instead of retrying
@@ -223,7 +223,7 @@ After (or during) a real loop run, `aflt making-of <name>` writes one self-conta
 - every commit in the loop's repo with its phase, files and diff;
 - artifacts: seed files, files changed per phase, eval outputs, the final tree, and an optional `--build-url` link to the playable build.
 
-`--serve [--port 8797]` serves it live; `aflt dashboard --serve` (with `--space` or project `space`; see [03 — Dashboard](03-dashboard.md)) also serves it at `/making-of/<name>`. `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
+`--serve [--port 8797]` serves it live; `aflt dashboard` also serves it at `/making-of/<name>` (with `?space=`; see [03 — Dashboard](03-dashboard.md)). `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
 
 ```bash
 aflt --space tutorial making-of hello-eval --json   # after a real hello-eval run in this space

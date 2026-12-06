@@ -76,7 +76,7 @@ Use `AFLT_SPACE=self-improve` on every command. The runner uses the worktree as 
 ### Watch progress
 
 ```bash
-AFLT_SPACE=self-improve aflt dashboard --serve --port 8789
+AFLT_SPACE=self-improve aflt dashboard --port 8789
 ```
 
 Open `http://127.0.0.1:8789/` (Loops view). Avoid 8787 if another dashboard already uses it. **Making of** on the loop (or `http://127.0.0.1:8789/making-of/self-improve`) shows every AI call, commit, diff and artifact.
@@ -94,7 +94,7 @@ Each phase archives its engine record under `runs/<session>/engine/` and writes 
 
 ```bash
 AFLT_SPACE=self-improve aflt loop start ~/github/wwlib/aflt/examples/loops/self-improve.json
-AFLT_SPACE=self-improve aflt dashboard --serve --port 8789
+AFLT_SPACE=self-improve aflt dashboard --port 8789
 ```
 
 ## 6. needs_human and recovery

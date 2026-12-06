@@ -103,7 +103,7 @@ Prefer this or **tmux** for unattended runs — not `nohup`.
 
 ```bash
 aflt loop start .agentfleet/loop.json --json
-aflt --space td-copilot dashboard --serve --port 8787
+aflt --space td-copilot dashboard --port 8787
 ```
 
 Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from
@@ -120,10 +120,10 @@ empty `git init` repo (M0 = `seed-m0.js`, no AI call).
 ## 6. Watch the dashboard
 
 ```bash
-AFLT_SPACE=td-copilot aflt dashboard --serve --port 8787
+AFLT_SPACE=td-copilot aflt dashboard --port 8787
 ```
 
-Open `http://127.0.0.1:8787/` → Loops tab. Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
+Open `http://127.0.0.1:8787/` → Loops tab. Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). One dashboard serves every named space (switch with the header **Space** dropdown or `?space=`), so a second one is rarely needed; if something else already listens on 8787, pass a free `--port`.
 
 ![Loops tab: hello-aflt completed with eval scores per phase](images/dashboard-loops.png)
 
@@ -193,7 +193,7 @@ export AFLT_SPACE=td-copilot AGENTFLEET_ENGINE=copilot
 # optional: export COPILOT_MODEL=...
 aflt loop run .agentfleet/loop.json
 # another terminal:
-AFLT_SPACE=td-copilot aflt dashboard --serve --port 8787
+AFLT_SPACE=td-copilot aflt dashboard --port 8787
 ```
 
 ## Cursor one block
@@ -210,5 +210,5 @@ git init -b main && git add -A && git commit -m "Seed hello-aflt"
 export AFLT_SPACE=td-cursor AGENTFLEET_ENGINE=cursor
 aflt loop run .agentfleet/loop.json
 # another terminal:
-AFLT_SPACE=td-cursor aflt dashboard --serve --port 8787
+AFLT_SPACE=td-cursor aflt dashboard --port 8787
 ```

@@ -74,7 +74,7 @@ Expect a soft warn if Cursor is missing (`cursor_bin` does not fail the command)
 A live hello-aflt run writes sessions under `$AGENTFLEET_HOME`. Use a **named space** so you do not touch the default `~/.agentfleet` home:
 
 ```bash
-aflt space create copilot-live   # once; picks a free dashboard port (8788+)
+aflt space create copilot-live   # once
 aflt space current               # or: aflt --space copilot-live space current
 ```
 
@@ -86,12 +86,7 @@ export AFLT_SPACE=copilot-live
 
 or pass `--space copilot-live` on every `aflt` command (flag wins over `AFLT_SPACE`). Explicit `AGENTFLEET_HOME` always wins over spaces.
 
-Default dashboard bind port is **8787** when a space has no recorded `dashboard.port`. A new space records its own port in that space’s `config.json`. Inspect with:
-
-```bash
-aflt --space copilot-live space current --json
-# or read ~/.agentfleet/spaces/copilot-live/config.json → dashboard.port
-```
+The space does not need its own dashboard port: one `aflt dashboard` (default `127.0.0.1:8787`) shows every space, and `--space copilot-live` just opens it on that space (`?space=copilot-live`).
 
 ---
 
@@ -195,12 +190,12 @@ aflt loop run .agentfleet/loop.json --fresh
 
 `aflt loop run` spawns a detached runner (you can close the launching shell), but
 for a long unattended run prefer **tmux** or **`aflt loop start`** + **`aflt
-dashboard --serve`** — do not use `nohup`.
+dashboard`** — do not use `nohup`.
 
 ```bash
 # Option A: dashboard scheduler (recommended)
 aflt loop start .agentfleet/loop.json
-aflt --space copilot-live dashboard --serve
+aflt --space copilot-live dashboard
 # later: aflt --space copilot-live loop status hello-aflt
 # pause/stop need --space:
 aflt --space copilot-live loop stop hello-aflt
@@ -228,14 +223,14 @@ What this does (see example README):
 
 Budget (from the definition): `maxRuns` 40, `maxHours` 8, `maxPhases` 16. This can take a long time — leave the process running; do not `pkill`/`killall`. To stop: `aflt --space copilot-live loop stop hello-aflt` (exact name).
 
-Optional second terminal — live UI (requires `--space` / `AFLT_SPACE`; port from the space config, else 8787):
+Optional second terminal — live UI (`--space` / `AFLT_SPACE` only preselects the view):
 
 ```bash
-aflt --space copilot-live dashboard --serve
-# open http://127.0.0.1:<port>/  → Loops view
+aflt --space copilot-live dashboard
+# open the printed URL (default http://127.0.0.1:8787/?space=copilot-live) → Loops view
 ```
 
-`--port N` overrides. Bind defaults to `127.0.0.1`.
+`--port N` overrides when 8787 is taken. Bind defaults to `127.0.0.1`.
 
 ---
 
@@ -262,7 +257,7 @@ Prefer **`--json`** for metrics. Human text is a short summary; JSON includes (f
 
 ### Dashboard Loops view
 
-With `aflt dashboard --serve` on the space’s port:
+With `aflt dashboard` running and the space selected:
 
 - **List row:** name, status, current phase, attempt, elapsed, budget (`N/M runs · H/h`), tokens and recorded cost (`6.1m tok · 278.8 credits · $2.79`)
 - **Detail:** Started / Updated (local time), step pipeline, phase tree with **eval scores**, eval output tails, History session links, **Tokens** rollup (`formatLoopUsage`: e.g. `6.1m tok · 9 turns · reported · 278.8 credits · $2.79`; `cost unknown` only when the engine recorded no cost, e.g. Cursor), plus a note when totals were recomputed from per-session records
@@ -424,7 +419,7 @@ aflt loop run "$DEF" --fresh
 
 # observe
 aflt loop status hello-aflt --json
-aflt dashboard --serve   # Loops view @ space dashboard.port
+aflt dashboard   # Loops view (default http://127.0.0.1:8787/)
 ```
 
 Stop a runaway runner with `aflt loop stop hello-aflt` only (exact name). Never use `pkill` / `killall` or pattern-matched kills.
