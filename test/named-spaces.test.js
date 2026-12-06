@@ -171,7 +171,7 @@ describe('named spaces', () => {
     assert.equal(j.name, 'lab');
     assert.equal(j.path, path.join(home, '.agentfleet', 'spaces', 'lab'));
     assert.equal(j.notifyEnabled, false);
-    assert.ok(j.port >= 8788, `expected port >= 8788, got ${j.port}`);
+    assert.equal(j.port, null);
     assert.equal(j.serviceLabel, 'dev.aflt.dashboard.lab');
     assert.ok(fs.existsSync(path.join(j.path, 'config.json')));
     assert.ok(fs.existsSync(j.memoryRepo));
@@ -179,7 +179,7 @@ describe('named spaces', () => {
 
     const cfg = JSON.parse(fs.readFileSync(path.join(j.path, 'config.json'), 'utf8'));
     assert.equal(cfg.notify.enabled, false);
-    assert.equal(cfg.dashboard.port, j.port);
+    assert.equal(cfg.dashboard, undefined);
     assert.equal(cfg.memoryRepo, j.memoryRepo);
     assert.equal(cfg.service.label, 'dev.aflt.dashboard.lab');
 
@@ -239,12 +239,16 @@ describe('named spaces', () => {
     assert.ok(fs.existsSync(path.join(defaultHome, 'config.json')));
   });
 
-  it('new spaces get unique ports and isolated memory; second space increments', () => {
+  it('new spaces get isolated memory and no dashboard port', () => {
     const a = spaceLib.createSpace('alpha');
     const b = spaceLib.createSpace('beta');
-    assert.notEqual(a.port, b.port);
-    assert.equal(a.port, 8788);
-    assert.equal(b.port, 8789);
+    assert.equal(a.port, null);
+    assert.equal(b.port, null);
+    for (const s of [a, b]) {
+      const cfg = JSON.parse(fs.readFileSync(path.join(s.path, 'config.json'), 'utf8'));
+      assert.equal(cfg.dashboard, undefined);
+      assert.equal(cfg.port, undefined);
+    }
     assert.notEqual(a.memoryRepo, b.memoryRepo);
     assert.ok(a.memoryRepo.includes(`${path.sep}spaces${path.sep}alpha${path.sep}`));
     assert.ok(b.memoryRepo.includes(`${path.sep}spaces${path.sep}beta${path.sep}`));
@@ -332,10 +336,37 @@ describe('named spaces', () => {
     assert.equal(j.space, 'mid');
   });
 
-  it('dashboard port defaults from space config when --port omitted', () => {
+  it('dashboard port defaults to 8787 for a new space; legacy config port and --port still win', () => {
     const created = spaceLib.createSpace('ports');
     util.applySpaceSelection({ sawSpace: true, spaceFlag: 'ports', env: process.env });
-    assert.equal(spaceLib.resolveDashboardPort({}), created.port);
+    assert.equal(spaceLib.resolveDashboardPort({}), spaceLib.DEFAULT_DASHBOARD_PORT);
+    const cfgPath = path.join(created.path, 'config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    fs.writeFileSync(cfgPath, JSON.stringify({ ...cfg, dashboard: { port: 8811 } }, null, 2) + '\n');
+    assert.equal(spaceLib.resolveDashboardPort({}), 8811);
+    assert.equal(spaceLib.resolveDashboardPort({ port: '8812' }), 8812);
+  });
+
+  it('createSpace records a dashboard port only when one is passed explicitly', () => {
+    const created = spaceLib.createSpace('pinned', { port: 8813 });
+    assert.equal(created.port, 8813);
+    const cfg = JSON.parse(fs.readFileSync(path.join(created.path, 'config.json'), 'utf8'));
+    assert.deepEqual(cfg.dashboard, { port: 8813 });
+    assert.throws(() => spaceLib.createSpace('bad-port', { port: 70000 }), /invalid dashboard port/);
+  });
+
+  it('aflt space create does not write dashboard.port into config.json', () => {
+    const r = af(['space', 'create', 'cli-space', '--json'], { AGENTFLEET_HOME: null });
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.equal(j.port, null);
+    const cfg = JSON.parse(
+      fs.readFileSync(path.join(home, '.agentfleet', 'spaces', 'cli-space', 'config.json'), 'utf8')
+    );
+    assert.equal(cfg.dashboard, undefined);
+    const text = af(['space', 'create', 'cli-space-2'], { AGENTFLEET_HOME: null });
+    assert.equal(text.status, 0, text.stderr);
+    assert.doesNotMatch(text.stdout, /port:/);
   });
 
   it('listNamedSpaceDirs includes a symlink to a directory; skips broken links and files', () => {

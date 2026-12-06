@@ -177,9 +177,10 @@ Usage:
                             config.json repositories. Shows validation problems
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
-  aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
+  aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
                             [--scheduler-dry-run]
-                            Starts with no space bound; choose via UI / ?space=.
+                            Serves by default (--serve is an optional alias).
+                            Switch spaces in the UI or with ?space=;
                             --space / AFLT_SPACE preselects only. One process
                             schedules loops for every space (lease-guarded;
                             skips legacy per-space dashboards). --scheduler-dry-run
@@ -204,7 +205,7 @@ Usage:
                             (seed files, files per phase, eval outputs, final build).
                             Self-contained HTML (default <space>/loops/<loop>/making-of.html).
                             --serve serves it live (also at /making-of/<loop> under
-                            aflt dashboard --serve). --seed defaults to seed* / *-seed
+                            aflt dashboard). --seed defaults to seed* / *-seed
                             files next to the loop definition. --with-files also writes
                             <out>-files/ (all commit diffs, seed/eval/tracked files as HTML) and
                             links them, for hosting the page without aflt.
@@ -781,9 +782,8 @@ Global flags:
                             aflt new, aflt run, aflt loop init, aflt loop run,
                             and service install unless the project records a
                             space in .agentfleet.json or AGENTFLEET_HOME points
-                            at a non-root home. dashboard --serve starts with no
-                            space bound (UI picker / ?space=); --space only
-                            preselects.
+                            at a non-root home. For aflt dashboard, --space only
+                            preselects the UI view.
 
 Environment:
   AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
@@ -794,7 +794,7 @@ Environment:
                             directory.
   AFLT_SPACE              Named space (overridden by --space). Select a fleet
                             before aflt new / run / loop init / loop run /
-                            service install. dashboard --serve honors this as a
+                            service install. aflt dashboard honors this as a
                             UI preselect only (does not bind the process).
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
@@ -863,6 +863,11 @@ const SPACE_USAGE =
   '  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
+
+const DASHBOARD_USAGE =
+  'usage: aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
+  '                      [--scheduler-dry-run]\n' +
+  '       aflt dashboard --snapshot <file.svg|html>';
 
 const SERVICE_USAGE =
   'usage: aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]';
@@ -1357,7 +1362,7 @@ async function cmdInit(argv) {
   out.push(`project ${result.project} in ${result.dir}${result.createdDir ? ' (new folder)' : ''}`);
   out.push(`  git: ${result.git === 'initialized' ? 'initialized' : 'existing repo'}`);
   if (result.space) {
-    out.push(`  space: ${result.space.name}${result.space.created ? ` (created, dashboard port ${result.space.port})` : ' (existing)'}`);
+    out.push(`  space: ${result.space.name}${result.space.created ? ' (created)' : ' (existing)'}`);
   } else {
     out.push('  space: (none)');
   }
@@ -2426,30 +2431,13 @@ async function cmdMakingOf(argv) {
 async function cmdDashboard(argv) {
   const { args, flags } = parseArgs(argv);
   const asJson = recoverBoolFlag(flags, 'json', args);
-  const serve = Boolean(flags.serve);
+  const mode = dashboard.parseDashboardMode(args, flags);
+  if (mode.error) fail(`${mode.error}\n${DASHBOARD_USAGE}`, { json: asJson });
+  const snapshot = mode.snapshot;
   const captureCompletions = Boolean(flags['capture-completions']);
-  const snapshot =
-    flags.snapshot != null && flags.snapshot !== true
-      ? String(flags.snapshot)
-      : args[0] && !serve
-        ? String(args[0])
-        : null;
 
-  if (!serve && !snapshot) {
-    fail(
-      'usage: aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
-        '                            [--scheduler-dry-run]\n' +
-        '       aflt dashboard --snapshot <file.svg|html>',
-      { json: asJson }
-    );
-  }
-
-  if (serve && snapshot) {
-    fail('aflt dashboard: use either --serve or --snapshot, not both', { json: asJson });
-  }
-
-  if (captureCompletions && !serve) {
-    fail('--capture-completions requires --serve; snapshots never write completion notes', { json: asJson });
+  if (captureCompletions && snapshot) {
+    fail('--capture-completions does not apply to --snapshot; snapshots never write completion notes', { json: asJson });
   }
   if (captureCompletions && !memory.resolveMemoryRepo()) {
     fail('--capture-completions requires a memory repo; run `aflt memory init <path>` first', { json: asJson });
@@ -2458,8 +2446,8 @@ async function cmdDashboard(argv) {
     Boolean(flags['scheduler-dry-run']) ||
     process.env.AFLT_SCHEDULER_DRY_RUN === '1' ||
     String(process.env.AFLT_SCHEDULER_DRY_RUN || '').toLowerCase() === 'true';
-  if (schedulerDryRun && !serve) {
-    fail('--scheduler-dry-run requires --serve', { json: asJson });
+  if (flags['scheduler-dry-run'] && snapshot) {
+    fail('--scheduler-dry-run does not apply to --snapshot', { json: asJson });
   }
 
   if (snapshot) {
@@ -9741,7 +9729,7 @@ async function cmdSpace(argv) {
     process.stdout.write(
       `created space ${result.name}\n` +
         `  path: ${result.path}\n` +
-        `  port: ${result.port}\n` +
+        (result.port != null ? `  port: ${result.port}\n` : '') +
         `  memoryRepo: ${result.memoryRepo}\n` +
         `  service: ${result.serviceLabel}\n` +
         `  notify: off\n`

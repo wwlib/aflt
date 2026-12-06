@@ -70,11 +70,17 @@ describe('dashboard port allocation avoids ports in use', () => {
     assert.equal(port, 8793);
   });
 
-  it('createSpace never hands out a listening port', () => {
-    const created = spaceLib.createSpace('busy-ports', { isPortBusy: (p) => p === 8788 || p === 8798 });
-    assert.equal(created.port, 8789);
-    const second = spaceLib.createSpace('busy-ports-2', { isPortBusy: (p) => p === 8788 });
-    assert.equal(second.port, 8790);
+  it('createSpace does not allocate a dashboard port', () => {
+    const created = spaceLib.createSpace('busy-ports', { isPortBusy: () => assert.fail('no probe expected') });
+    assert.equal(created.port, null);
+    assert.equal(created.config.dashboard, undefined);
+  });
+
+  it('allocation skips a legacy space config port', () => {
+    const legacy = path.join(home, '.agentfleet', 'spaces', 'legacy');
+    fs.mkdirSync(legacy, { recursive: true });
+    fs.writeFileSync(path.join(legacy, 'config.json'), JSON.stringify({ dashboard: { port: 8788 } }) + '\n');
+    assert.equal(spaceLib.allocateDashboardPort({ probe: false }), 8789);
   });
 
   it('probeBusyPorts sees a real listener, and allocation skips it', async () => {
@@ -104,8 +110,7 @@ describe('dashboard port allocation avoids ports in use', () => {
     assert.equal(spaceLib.servedPortFromHome(bare), 8788);
     const used = spaceLib.collectRecordedPorts ? spaceLib.collectRecordedPorts() : null;
     if (used) assert.ok(used.has(8788));
-    const created = spaceLib.createSpace('after-bare', { probe: false });
-    assert.equal(created.port, 8789);
+    assert.equal(spaceLib.allocateDashboardPort({ probe: false }), 8789);
   });
 
   it('ignores a served port whose process is gone', () => {
@@ -113,8 +118,7 @@ describe('dashboard port allocation avoids ports in use', () => {
     fs.mkdirSync(bare, { recursive: true });
     spaceLib.recordServedPort(bare, { port: 8788, pid: 1 });
     assert.equal(spaceLib.servedPortFromHome(bare, { pidAlive: () => false }), null);
-    const created = spaceLib.createSpace('after-stale', { probe: false, pidAlive: () => false });
-    assert.equal(created.port, 8788);
+    assert.equal(spaceLib.allocateDashboardPort({ probe: false, pidAlive: () => false }), 8788);
   });
 
   it('dashboard --serve records its port for the space', async () => {

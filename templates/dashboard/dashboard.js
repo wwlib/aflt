@@ -5161,7 +5161,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       let feedHtml = '';
       if (loaded.offline) {
         feedHtml += '<p class="empty">Full prompt history requires the live dashboard server ' +
-          '(aflt dashboard --serve). This snapshot only includes the latest completion and status note.</p>';
+          '(aflt dashboard). This snapshot only includes the latest completion and status note.</p>';
       } else if (loaded.error) {
         feedHtml += '<p class="memory-error">' + esc(loaded.error) + '</p>';
       } else if (loaded.loading && !data) {
