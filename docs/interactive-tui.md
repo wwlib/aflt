@@ -16,9 +16,10 @@ Requires a TTY and a named space (same rules as other commands):
 
 ```bash
 aflt --space myspace --interactive
+aflt --space myspace --interactive --view loops --select my-loop
 ```
 
-`-i` is **not** the TUI flag (it remains the resume/import picker).
+`--view fleet|loops|alerts` picks the first view; `--select NAME` selects that loop in the Loops view. `-i` is **not** the TUI flag (it remains the resume/import picker).
 
 ## Views
 
@@ -27,42 +28,33 @@ aflt --space myspace --interactive
 | `Tab` (cycles) or `1` | Fleet (sessions) |
 | `2` | Loops |
 | `3` | Alerts |
-| `4` or `w` | Wizard (multi-step project recipes) |
 
-## Wizard
+There is no Wizard tab any more. **`n`** (also `w` or `4`) starts something new: the terminal is handed to the start flow (below), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt; a loop opens the Loops view with the new loop selected (in the new project's space, the live view reopens there).
 
-Project wizards walk through data-driven recipes (built-in under `lib/interactive/recipes/`, plus user recipes in `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/`). Built-ins include `quick-example` (short CLI loop) and `retro-rpg-example`. See [wizard-recipes.md](wizard-recipes.md).
+## Starting a loop (`aflt wizard`)
 
-Flow:
+`aflt wizard [recipe]` on a terminal runs a short question flow built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 
-1. **Picker** — choose a recipe (`j`/`k`, `Enter`). `q` exits the interactive UI.
-2. **Variables** — split layout: scrollable variable list (label, current value, type) with `>` on the selected row; field hints or model/engine pick lists in the side pane when open; resolved JSON preview in the bottom pane (sized to the pane; box title only, no duplicate heading). Text entry: type literally, **`Enter`** save, **`Esc`** cancel, **`Backspace`** deletes. If a saved state file exists for this recipe + variables, you are asked **Resume previous progress? (`y`/`n`)** before continuing. `r` continues to steps when everything validates.
-3. **Steps** — split view: step list, detail (commands with variables substituted, review gate, commit preview), and an **output** pane. `r` runs the selected step (not necessarily the machine cursor). Failed steps show **`r` retry** (failed step, even if selection moved), **`s` skip**, **`a` abort**; moving to another step clears the failure prompt. Empty Fleet/Loops/Alerts views show a short dim placeholder line.
+```bash
+npm i @clack/prompts
+aflt wizard                      # pick a recipe
+aflt wizard quick-example        # skip the recipe question
+aflt wizard quick-example --set model=gpt-5
+```
 
-State persists under `$AGENTFLEET_HOME/wizard-state/` (atomic write; declining resume keeps the old file until a new run overwrites it). The wizard never runs `git push` unless a step sets `allowPush: true` and you confirm. Steps with `commits: true` show the exact `git` command(s) and cwd; press **`y`** to run once.
+1. **Which recipe?** — skipped when you name one. Built-ins: `quick-example`, `retro-rpg-example`; your own in `~/.agentfleet/recipes/` (see [wizard-recipes.md](wizard-recipes.md)).
+2. **Which model?** — the one question asked by default. The list comes from the recipe's engine (`cursor-agent models` / `opencode models`, or Copilot's known ids). Type to filter (`opus 5.5` finds `claude-opus-5-5-high`); *All N models…* shows the full list; a typed id that is not listed can be used as is and is checked with the engine first. A rejected id is shown with the engine's message and a *did you mean* suggestion; it is never accepted or swapped silently. *Use Copilot or OpenCode instead…* switches the engine.
+3. **Summary** — every other setting as a plain line (folder, AI, approvals, tools, limits, git, brief) with **Start** / **Change a setting…** / **Cancel**. Changing a setting returns to the summary.
+4. **Progress** — one line per step while the steps run in the background (no per-step keys). The plan check runs by itself; when it finds a problem you get *Write the plan again* / *Start anyway* / *Open the plan in your editor* / *Show the full log* / *Stop here*. Problems that could push code or let the AI change its own tests cannot be skipped.
+5. **Live view** — `aflt --interactive --view loops --select <loop>` opens with the new loop selected.
 
-`aflt` step kinds spawn `node <package>/bin/af.js …` (same CLI as your install).
+Every question is a visible prompt; `Esc` goes back one question (from the first one it cancels). Recipes may add questions with `"ask": true` on a variable.
 
-Non-TTY: `aflt wizard --list`, `aflt wizard quick-example --dry-run --print [--json]` (or any recipe id).
+**Rerunning.** Progress is saved per recipe and project folder under `~/.agentfleet/wizard-state/` and keeps step results only, never answers. Run `aflt wizard` again with the same recipe and folder and it picks up from the step that failed; finished steps are never repeated (the project folder, commits, the loop file and the loop itself). Answers always come from the current summary; if a changed answer affects a finished step, the summary says it runs again with the new settings. When the folder already holds a finished project the flow offers *Watch it*, *Start a new one as <name>-2*, or *Change a setting…*.
 
-### Wizard keybindings (by phase)
+The start flow never pushes unless a recipe step sets `allowPush: true` (the summary's git line says so). Local commits are covered by the summary's *Makes local commits; never pushes* line. `aflt` steps run `node <package>/bin/af.js …` (same CLI as your install) in the project's own space.
 
-Press **`?`** in Wizard view for phase-specific help in the overlay.
-
-| Phase | Keys |
-|-------|------|
-| Picker | `j`/`k` move · `Enter` select · `q` quit interactive |
-| Variables | `j`/`k` move field · `Space`/`t` toggle bool · `Enter` open model/engine list or edit string/path/port · `e` edit text · `/` or `e` model free text when on **model** · `r` continue · `Esc`/`q` back to picker |
-| Model list | Label: *Which model should the loop use?* · `j`/`k` · `Enter` accept · `/`/`e` free text · `Esc` cancel |
-| Engine list | `j`/`k` · `Enter` accept (refreshes model list; keeps custom model or resets to default if invalid) |
-| Steps | `Tab` cycle views · `j`/`k` · `r` run · `s` skip · `e` edit command (this run only) · `f` output **follow:on/off** (tail when on) · `PageUp`/`PageDown` or `{`/`}` scroll Detail · `x` cancel child · `Esc`/`q` picker |
-| Choice step | `j`/`k` option · `Enter` run |
-| Review gate (pending) | `j`/`k` checklist · `[`/`]` prev/next step · `Space`/`t` toggle · `v` file pane · `r` run checks (passes when all ticked) · `y` override once checks failed (**one `r`, then one `y`**) |
-| Review gate (done) | `j`/`k` move step like any other step |
-| Commit confirm | `y` run · `Esc`/`N` cancel |
-| Failure | `r` retry · `s` skip · `a` abort |
-
-`Ctrl-C` quits immediately and sends **SIGTERM** to any child started by the wizard.
+Non-TTY (unchanged): `aflt wizard --list [--json]`, `aflt wizard quick-example --dry-run --print [--json]`, `--set name=value`.
 
 ## Fleet / other views
 
@@ -73,12 +65,12 @@ Press **`?`** in Wizard view for phase-specific help in the overlay.
 | `Esc` / `Backspace` | Back to list |
 | `f` | Toggle log follow (detail) |
 | `o` | Focus session in Herdr (background) |
-| `n` | New headless `aflt run` (editor prompt) |
+| `n` / `w` / `4` | Start something new (a loop from a recipe, or a one-off task) |
 | `m` | Send follow-up message (confirm) |
 | `r` | Resume in Herdr (confirm) |
 | `x` | Stop session (confirm) |
 | `y` | Confirm pending action |
-| `N` | Cancel confirm |
+| `n` / `N` | Cancel confirm |
 | `R` | Refresh snapshot now |
 | `a` | Acknowledge selected alert |
 | `A` | Clear all alerts |

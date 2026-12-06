@@ -791,14 +791,17 @@ Usage:
                             75 critical registry write failed after a run
 
 Global flags:
-  --interactive           Terminal UI for fleet status, sessions, loops, wizard,
+  --interactive           Terminal UI for fleet status, sessions, loops, alerts
                             and actions (requires a TTY and optional neo-blessed).
-                            --view wizard opens the Wizard tab. Does not use -i
-                            (reserved for resume/import picker).
-  aflt wizard [--list] [<recipe>] [--set name=value ...] [--dry-run] [--print]
-                            [--no-check] [--json]   List or preview multi-step
-                            project recipes (no execution). TTY aflt wizard alone
-                            opens --interactive on the Wizard view. --set model=ID
+                            --view fleet|loops|alerts picks the first view;
+                            --select NAME selects that loop. n starts something
+                            new. Does not use -i (reserved for resume/import picker).
+  aflt wizard [<recipe>] [--set name=value ...]
+                            On a terminal: asks which recipe and which model,
+                            shows every other setting, then starts the loop and
+                            opens the live view (needs optional @clack/prompts).
+  aflt wizard --list [--json] | <recipe> [--set ...] --dry-run|--print [--json]
+                            List or preview recipes (no execution). --set model=ID
                             is checked with the engine (--no-check skips).
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
@@ -1004,7 +1007,8 @@ function earlyHelpUsage(argv) {
       return 'usage: aflt notify test [--json]';
     case 'wizard':
       return (
-        'usage: aflt wizard --list [--json]\n' +
+        'usage: aflt wizard [<recipe>] [--set name=value ...]   # on a terminal: a few questions, then the loop starts\n' +
+        '       aflt wizard --list [--json]\n' +
         '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--no-check] [--json]'
       );
     case 'models':
@@ -1102,7 +1106,7 @@ async function main() {
   const interactiveArgs = require('../lib/interactive/args');
   const ia = interactiveArgs.parseInteractiveArgv(argv);
   if (ia.interactive && ia.argv.length === 0) {
-    await require('../lib/interactive').run({ initialView: ia.view || 'fleet' });
+    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, baseEnv: { ...ORIGINAL_PROCESS_ENV } });
     return;
   }
   if (hasHelpFlag(argv)) {
@@ -1511,6 +1515,12 @@ async function cmdLoopInit(argvRest) {
     process.stdout.write(
       `dry-run: would ask ${result.engine} (build model ${result.models.build || 'default'}, plan model ${result.models.plan || 'default'}) to write ${result.outRel} and prompts in ${path.relative(result.cwd, result.promptsDir)}/\n` +
         `prompt (${result.promptChars} chars):\n\n${result.prompt}\n`
+    );
+    return;
+  }
+  if (result.skipped) {
+    process.stdout.write(
+      `${result.outRel} was already written from these same answers; nothing to do. Pass --force to write a new one.\n`
     );
     return;
   }
@@ -2187,9 +2197,18 @@ function headlessRunningMessage(session) {
 }
 
 async function cmdWizard(argv) {
-  const { cmdWizardChecked } = require('../lib/interactive/wizard/cli');
-  if (!argv.length && process.stdin.isTTY && process.stdout.isTTY) {
-    await require('../lib/interactive').run({ initialView: 'wizard' });
+  const { cmdWizardChecked, startFlowRequest } = require('../lib/interactive/wizard/cli');
+  const start = startFlowRequest(argv, { tty: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+  if (start) {
+    const { runStartFlow, openLiveView } = require('../lib/interactive/wizard/start');
+    const baseEnv = { ...(ORIGINAL_PROCESS_ENV || process.env) };
+    const r = await runStartFlow({ recipeId: start.recipeId, sets: start.sets, fromLive: start.fromLive, env: process.env, baseEnv });
+    if (start.resultFile) {
+      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null }));
+      return;
+    }
+    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv });
+    else if (r.missing || r.stopped) process.exitCode = 1;
     return;
   }
   const result = await cmdWizardChecked(argv);

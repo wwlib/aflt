@@ -52,6 +52,7 @@
     "url": "https://github.com/wwlib/aflt/issues"
   },
   "optionalDependencies": {
+    "@clack/prompts": "^1.9.0",
     "neo-blessed": "^0.2.0"
   }
 }

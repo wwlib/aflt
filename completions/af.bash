@@ -345,7 +345,7 @@ _af() {
       COMPREPLY=( $(compgen -W "test --json" -- "${cur}") )
       ;;
     wizard)
-      COMPREPLY=( $(compgen -W "--list --set --dry-run --print --no-check --json retro-rpg-example" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--list --set --dry-run --print --no-check --json quick-example retro-rpg-example" -- "${cur}") )
       ;;
     models)
       COMPREPLY=( $(compgen -W "--engine --refresh --json cursor copilot opencode" -- "${cur}") )

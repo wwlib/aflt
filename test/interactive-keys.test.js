@@ -4,9 +4,9 @@ const { describe, it, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { PassThrough } = require('stream');
 
-const { normalizeKey, createKeyDispatcher } = require('../lib/interactive/keys');
-const { createWizardUiState, reduceWizardKey } = require('../lib/interactive/wizard/tui-model');
-const { attachWizardTui } = require('../lib/interactive/wizard/tui');
+const { normalizeKey, createKeyDispatcher, VIEW_ORDER } = require('../lib/interactive/keys');
+const { composeStatusExtra, loopRowIndex } = require('../lib/interactive/index');
+const { parseInteractiveArgv } = require('../lib/interactive/args');
 const { loadBlessed } = require('../lib/interactive/blessed-load');
 const { createUi } = require('../lib/interactive/ui');
 const { statusBarText } = require('../lib/interactive/viewmodel');
@@ -73,79 +73,74 @@ describe('key dispatcher (fleet)', () => {
     assert.deepEqual(actions.pop(), { name: 'confirm', data: { yes: false } });
   });
 
-  it('Tab cycles fleet → loops → alerts → wizard → fleet', () => {
+  it('Tab cycles fleet → loops → alerts → fleet (no Wizard tab)', () => {
+    assert.deepEqual(VIEW_ORDER, ['fleet', 'loops', 'alerts']);
     let view = 'fleet';
     const views = [];
     const d = createKeyDispatcher({
-      getContext: () => ({
-        view,
-        textCapture: false,
-        pendingConfirm: false,
-        helpOpen: false,
-      }),
+      getContext: () => ({ view, pendingConfirm: false, helpOpen: false }),
       emit: (name) => {
         if (name === 'view-cycle') {
-          const order = ['fleet', 'loops', 'alerts', 'wizard'];
-          view = order[(order.indexOf(view) + 1) % order.length];
+          view = VIEW_ORDER[(VIEW_ORDER.indexOf(view) + 1) % VIEW_ORDER.length];
           views.push(view);
         }
       },
     });
-    for (let i = 0; i < 4; i += 1) {
-      d.dispatch('\t', keyObj('tab'));
+    for (let i = 0; i < 3; i += 1) d.dispatch('\t', keyObj('tab'));
+    assert.deepEqual(views, ['loops', 'alerts', 'fleet']);
+  });
+
+  it('n, w and 4 start something new; n still means no in a confirm', () => {
+    let ctx = { view: 'fleet', mode: 'list', pendingConfirm: false, helpOpen: false };
+    const { dispatch, actions } = recordDispatcher(() => ctx);
+    for (const k of ['n', 'w', '4']) {
+      actions.length = 0;
+      dispatch(k, keyObj(k));
+      assert.deepEqual(actions, [{ name: 'new-loop', data: {} }], k);
     }
-    assert.deepEqual(views, ['loops', 'alerts', 'wizard', 'fleet']);
-  });
-});
-
-describe('key dispatcher (text capture)', () => {
-  const captureCtx = () => ({
-    view: 'wizard',
-    textCapture: true,
-    pendingConfirm: false,
-    helpOpen: false,
-  });
-
-  it('typing action letters emits single wizard-char only', () => {
-    for (const ch of ['x', 'f', 'a', 'q', '1', 'w', 'j', '?', 'R', 'N', 'H']) {
-      const { dispatch, actions } = recordDispatcher(captureCtx);
-      dispatch(ch, keyObj(ch));
-      assert.equal(actions.length, 1);
-      assert.deepEqual(actions[0], { name: 'wizard-char', data: { ch } });
-    }
-  });
-
-  it('backspace is wizard-key backspace not back', () => {
-    const { dispatch, actions } = recordDispatcher(captureCtx);
-    dispatch('\x7f', keyObj('backspace'));
-    assert.deepEqual(actions, [{ name: 'wizard-key', data: { key: 'backspace' } }]);
-  });
-
-  it('escape and enter pass through', () => {
-    const { dispatch, actions } = recordDispatcher(captureCtx);
-    dispatch('', keyObj('escape'));
-    assert.deepEqual(actions[0], { name: 'wizard-key', data: { key: 'escape' } });
+    ctx = { ...ctx, view: 'loops' };
     actions.length = 0;
-    dispatch('\r', keyObj('enter'));
-    assert.deepEqual(actions[0], { name: 'wizard-key', data: { key: 'enter' } });
+    dispatch('n', keyObj('n'));
+    assert.deepEqual(actions, [{ name: 'new-loop', data: {} }]);
+    ctx = { ...ctx, pendingConfirm: true };
+    actions.length = 0;
+    dispatch('n', keyObj('n'));
+    assert.deepEqual(actions, [{ name: 'confirm', data: { yes: false } }]);
   });
 });
 
-describe('key dispatcher (wizard view)', () => {
-  const wizardCtx = () => ({
-    view: 'wizard',
-    textCapture: false,
-    pendingConfirm: false,
-    helpOpen: false,
+describe('status bar messages stay visible', () => {
+  it('a flash is never hidden by other status text', () => {
+    assert.equal(composeStatusExtra({ flash: 'model: bad id' }), 'model: bad id');
+    const both = composeStatusExtra({ extra: 'step 2', flash: 'model: bad id' });
+    assert.match(both, /step 2/);
+    assert.match(both, /model: bad id/);
+    const confirm = composeStatusExtra({ flash: 'Stopped x', pendingConfirm: { preview: 'Stop "y"' } });
+    assert.match(confirm, /Stopped x/);
+    assert.match(confirm, /Stop "y" — y confirm/);
+    assert.equal(composeStatusExtra({}), '');
+  });
+});
+
+describe('--view loops --select NAME', () => {
+  it('parses --select only for the terminal UI', () => {
+    const a = parseInteractiveArgv(['--interactive', '--view', 'loops', '--select', 'demo']);
+    assert.equal(a.interactive, true);
+    assert.equal(a.view, 'loops');
+    assert.equal(a.select, 'demo');
+    assert.deepEqual(a.argv, []);
+    const b = parseInteractiveArgv(['--select=demo', '--interactive']);
+    assert.equal(b.select, 'demo');
+    const c = parseInteractiveArgv(['loop', 'status', '--select', 'demo']);
+    assert.equal(c.select, null);
+    assert.deepEqual(c.argv, ['loop', 'status', '--select', 'demo']);
   });
 
-  it('wizard step keys emit one wizard-key each', () => {
-    for (const letter of ['s', 'e', 't', 'v', 'a', 'f']) {
-      const { dispatch, actions } = recordDispatcher(wizardCtx);
-      dispatch(letter, keyObj(letter));
-      assert.equal(actions.length, 1);
-      assert.deepEqual(actions[0], { name: 'wizard-key', data: { key: letter } });
-    }
+  it('finds the loop row by name', () => {
+    const rows = [{ name: 'a' }, { name: 'demo' }];
+    assert.equal(loopRowIndex(rows, 'demo'), 1);
+    assert.equal(loopRowIndex(rows, 'nope'), -1);
+    assert.equal(loopRowIndex(rows, null), -1);
   });
 });
 
@@ -155,118 +150,6 @@ describe('showAlertCount hides alerts in status bar', () => {
     assert.match(on, /alerts:3/);
     const off = statusBarText({ prefs: { showAlertCount: false }, alertCount: 3, view: 'fleet' });
     assert.doesNotMatch(off, /alerts:/);
-  });
-});
-
-function makeFakeRunner() {
-  return {
-    runner: {
-      runCommand: async (shell, opts = {}) => {
-        if (opts.onStdout) opts.onStdout(`run:${shell}\n`);
-        if (shell.includes('FAILME')) return { exitCode: 1, stdout: 'err\n', stderr: '' };
-        return { exitCode: 0, stdout: 'ok\n', stderr: '' };
-      },
-      cancel: () => true,
-      isRunning: () => false,
-    },
-  };
-}
-
-describe('wizard bridge integration via handleWizardKey', () => {
-  const miniRecipe = {
-    name: 'keys-mini',
-    title: 'Keys',
-    variables: [{ name: 'projectsDir', label: 'Dir', type: 'path', default: '/tmp' }],
-    steps: [
-      { id: 'run', title: 'Run', kind: 'command', command: 'echo ok' },
-      { id: 'bad', title: 'Bad', kind: 'command', command: 'echo FAILME' },
-    ],
-  };
-
-  it('variable path typing without doubled action letters', () => {
-    const indexState = { flash: '' };
-    const fake = makeFakeRunner();
-    const bridge = attachWizardTui(indexState, { runner: fake.runner });
-    bridge.wizard.state.recipe = miniRecipe;
-    bridge.wizard.state.recipeEntry = { valid: true, recipe: miniRecipe };
-    bridge.wizard.state.phase = 'vars';
-    bridge.wizard.state.values = { projectsDir: '/tmp' };
-    const path = '/tmp/aflt-x/projects';
-    const ui = bridge.ui;
-    ui.textInputPurpose = 'projectsDir';
-    ui.textInput = '';
-    for (const ch of path) {
-      const eff = reduceWizardKey(ui, 'vars', ch, {
-        currentVar: miniRecipe.variables[0],
-        values: bridge.wizard.state.values,
-      });
-      assert.equal(eff.length, 0);
-    }
-    assert.equal(ui.textInput, path);
-    const enterEff = reduceWizardKey(ui, 'vars', 'enter', {
-      currentVar: miniRecipe.variables[0],
-      values: bridge.wizard.state.values,
-    });
-    assert.ok(enterEff.some((e) => e.type === 'set-var'));
-    const set = enterEff.find((e) => e.type === 'set-var');
-    bridge.wizard.setVar(set.name, set.value);
-    assert.equal(bridge.wizard.state.values.projectsDir, path);
-    assert.equal(ui.textInput, '');
-  });
-
-  it('backspace deletes in text input', () => {
-    const ui = createWizardUiState();
-    ui.textInputPurpose = 'projectsDir';
-    ui.textInput = 'ab';
-    reduceWizardKey(ui, 'vars', 'backspace', { currentVar: { name: 'projectsDir', type: 'path' }, values: {} });
-    assert.equal(ui.textInput, 'a');
-  });
-
-  it('s skips failed step, e edit mode, v review toggle, a abort failure', async () => {
-    const indexState = { flash: '' };
-    const fake = makeFakeRunner();
-    const bridge = attachWizardTui(indexState, { runner: fake.runner });
-    bridge.wizard.state.recipe = miniRecipe;
-    bridge.wizard.state.recipeEntry = { valid: true, recipe: miniRecipe };
-    bridge.wizard.state.phase = 'steps';
-    bridge.wizard.state.values = { projectsDir: '/tmp' };
-    bridge.wizard.freshSteps();
-    bridge.ui.failurePrompt = true;
-    let eff = reduceWizardKey(bridge.ui, 'steps', 'a', {
-      resolvedStep: miniRecipe.steps[1],
-      rawStep: miniRecipe.steps[1],
-      running: false,
-    });
-    assert.ok(eff.some((e) => e.type === 'abort-wizard'));
-    bridge.ui.failurePrompt = true;
-    eff = reduceWizardKey(bridge.ui, 'steps', 's', {
-      resolvedStep: miniRecipe.steps[1],
-      rawStep: miniRecipe.steps[1],
-      running: false,
-    });
-    assert.ok(eff.some((e) => e.type === 'skip-step'));
-    bridge.wizard.skipStep();
-    bridge.ui.failurePrompt = false;
-
-    eff = reduceWizardKey(bridge.ui, 'steps', 'e', {
-      resolvedStep: miniRecipe.steps[0],
-      rawStep: miniRecipe.steps[0],
-      running: false,
-      commandPreview: 'echo ok',
-    });
-    assert.equal(bridge.ui.editCommandMode, true);
-  });
-
-  it('commit prompt N and n cancel without running', async () => {
-    const indexState = { flash: '' };
-    const bridge = attachWizardTui(indexState, { runner: makeFakeRunner().runner });
-    bridge.ui.commitConfirmShown = true;
-    for (const key of ['N', 'n']) {
-      bridge.ui.commitConfirmShown = true;
-      const eff = reduceWizardKey(bridge.ui, 'steps', key, { running: false });
-      assert.equal(eff.length, 0);
-      assert.equal(bridge.ui.commitConfirmShown, false);
-    }
   });
 });
 
@@ -332,75 +215,17 @@ blessedDescribe('blessed UI keypress integration', () => {
     });
     uis.push(ui);
     ui.render({
-      view: 'wizard',
-      mode: 'wizard-vars',
-      wizardCaptureText: true,
+      view: 'fleet',
+      mode: 'list',
+      listItems: ['a'],
       statusBar: 'test',
       prefs: {},
     });
     input.write('\r');
     await sleep(60);
-    const enters = actions.filter((a) => a.name === 'wizard-key' && a.data.key === 'enter');
+    const enters = actions.filter((a) => a.name === 'enter');
     assert.equal(enters.length, 1);
     assert.equal(actions.length, 1);
-  });
-
-  it('wizard steps layout: Output pane sits under a numeric band and is visible', () => {
-    const { input, output } = makeBlessedStreams();
-    const ui = createUi(blessed, {
-      screenOptions: { input, output, terminal: 'xterm-256color', smartCSR: false },
-      onAction: () => {},
-    });
-    uis.push(ui);
-    for (const band of ['14', '20']) {
-      ui.render({
-        view: 'wizard',
-        mode: 'wizard-steps',
-        wizardBandHeight: band,
-        listItems: ['a'],
-        detailContent: 'd',
-        outputContent: 'o',
-        statusBar: 'test',
-        prefs: {},
-      });
-      assert.equal(typeof ui.wizardOutput.top, 'number');
-      assert.ok(Number.isFinite(ui.wizardOutput.top));
-      assert.equal(ui.wizardOutput.top, 3 + Number(band));
-      assert.ok(ui.wizardOutput.height >= 4);
-      assert.equal(ui.wizardOutput.hidden, false);
-    }
-  });
-
-  it('wizardCaptureText: x once and backspace wizard-key', async () => {
-    const actions = [];
-    const { input, output } = makeBlessedStreams();
-    const ui = createUi(blessed, {
-      screenOptions: { input, output, terminal: 'xterm-256color', smartCSR: false },
-      onAction: (name, data) => actions.push({ name, data }),
-    });
-    uis.push(ui);
-    ui.render({
-      view: 'wizard',
-      mode: 'wizard-vars',
-      wizardCaptureText: true,
-      statusBar: 'input',
-      prefs: {},
-    });
-
-    input.write('x');
-    await sleep(50);
-    const chars = actions.filter((a) => a.name === 'wizard-char');
-    assert.equal(chars.length, 1);
-    assert.equal(chars[0].data.ch, 'x');
-
-    actions.length = 0;
-    input.write('\x7f');
-    await sleep(50);
-    assert.deepEqual(
-      actions.filter((a) => a.name === 'wizard-key' && a.data.key === 'backspace'),
-      [{ name: 'wizard-key', data: { key: 'backspace' } }]
-    );
-    assert.ok(!actions.some((a) => a.name === 'back'));
   });
 
   it('pending confirm N via shift+n', async () => {

@@ -290,7 +290,6 @@ describe('wizard config-edit', () => {
 
 describe('wizard pin-loop-policy phase gates', () => {
   const { normalizePhaseGatesForPlannedPhaseGate } = require('../lib/interactive/wizard/loop-policy-pin');
-  const { choiceDisplayValue, variableRow, variableFormPanes } = require('../lib/interactive/wizard/panes');
 
   it('clears plan-next and other approve gates when plannedPhaseGate is none', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wiz-gate-clear-'));
@@ -358,30 +357,23 @@ describe('wizard pin-loop-policy phase gates', () => {
     fs.rmSync(d, { recursive: true, force: true });
   });
 
-  it('choiceLabels show Do not disturb for none', () => {
-    const v = {
-      name: 'plannedPhaseGate',
-      type: 'choice',
-      choiceLabels: {
-        none: 'Do not disturb (never wait for approval)',
-        approve: 'Ask for approval on planned / gated phases',
-      },
-    };
-    assert.match(choiceDisplayValue(v, 'none'), /Do not disturb/);
-    assert.match(choiceDisplayValue(v, 'approve'), /Ask for approval/);
-  });
-
-  it('TUI shows budget limits as no limits and a budgets summary', () => {
-    const token = { name: 'maxTokens', label: 'Token budget (maxTokens)', type: 'tokenBudget' };
-    const phases = { name: 'maxPhases', label: 'Phase budget (maxPhases)', type: 'budgetLimit' };
-    assert.match(variableRow(token, 'unlimited', false, null), /\[no limits\]/);
-    assert.match(variableRow(phases, 'unlimited', false, null), /\[no limits\]/);
-    assert.match(variableRow(phases, '20', false, null), /\[20\]/);
-    const recipe = { variables: [token, phases] };
-    const panes = variableFormPanes(recipe, { maxTokens: 'unlimited', maxPhases: 'unlimited' }, 0);
-    const lines = panes.listLines || panes.varLines || panes.lines || panes.left || [];
-    const text = Array.isArray(lines) ? lines.join('\n') : JSON.stringify(panes);
-    assert.match(text, /Budgets: no limits/);
+  it('the start summary shows approvals and limits in plain words', () => {
+    const flow = require('../lib/interactive/wizard/start-flow');
+    const env = tmpEnv();
+    const recipes = require('../lib/interactive/wizard/loader').listRecipes({ env });
+    let st = flow.createStartFlow({ recipes, recipeId: 'quick-example', sets: { model: 'auto' }, env });
+    st = flow.withFacts(flow.takeEffects(st).state, {});
+    const rows = Object.fromEntries(flow.summaryRows(st).map((r) => [r.id, r.value]));
+    assert.equal(rows.approvals, 'Never stops to ask you');
+    assert.equal(rows.limits, 'None; stops when the plan is done');
+    st.answers.plannedPhaseGate = 'approve';
+    st.answers.maxHours = '2';
+    st.answers.maxRuns = '20';
+    const rows2 = Object.fromEntries(flow.summaryRows(st).map((r) => [r.id, r.value]));
+    assert.equal(rows2.approvals, 'Asks before each new planned step');
+    assert.match(rows2.limits, /2 hours/);
+    assert.match(rows2.limits, /20 agent runs/);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });
 

@@ -4,9 +4,9 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { modelsForEngine, validateModelId, listEngines } = require('../lib/interactive/wizard/models');
 const { getRecipe } = require('../lib/interactive/wizard/loader');
-const { createWizardController } = require('../lib/interactive/wizard/controller');
 const { defaultsFromRecipe, validateVariableInContext, engineFromContext } = require('../lib/interactive/wizard/vars');
-const { buildVarContext } = require('../lib/interactive/wizard/tui-model');
+const flow = require('../lib/interactive/wizard/start-flow');
+const { listRecipes } = require('../lib/interactive/wizard/loader');
 const { cmdWizardChecked } = require('../lib/interactive/wizard/cli');
 const engineModels = require('../lib/engine-models');
 const os = require('os');
@@ -103,21 +103,24 @@ describe('wizard model lists', () => {
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
-  it('engine change drops cursor-only free-text models for copilot', () => {
+  it('engine change drops a cursor-only model id for copilot', () => {
     const env = tmpEnv();
-    const entry = getRecipe('retro-rpg-example');
-    const ctrl = createWizardController({
+    let st = flow.createStartFlow({
+      recipes: listRecipes({ env }),
+      recipeId: 'retro-rpg-example',
+      sets: { engine: 'cursor', model: 'claude-opus-5-5-medium' },
       env,
-      runner: { runCommand: async () => ({ exitCode: 0, stdout: '', stderr: '' }), cancel: () => true },
     });
-    ctrl.selectRecipe('retro-rpg-example');
-    ctrl.state.values = { ...defaultsFromRecipe(entry.recipe), engine: 'cursor', model: 'claude-opus-5-5-medium' };
-    ctrl.state.modelFreeText = true;
-    ctrl.setVar('engine', 'copilot');
-    assert.equal(ctrl.state.values.engine, 'copilot');
-    assert.equal(ctrl.state.values.model, 'auto');
-    assert.equal(ctrl.state.modelFreeText, false);
-    const models = ctrl.modelsForEngine('copilot').models;
+    st = flow.withFacts(flow.takeEffects(st).state, { engineInstalled: { cursor: true, copilot: true, opencode: true } });
+    assert.equal(st.screen, 'summary');
+    st = flow.answer(st, flow.V.CHANGE);
+    st = flow.answer(st, 'ai');
+    assert.equal(st.screen, 'engine');
+    st = flow.answer(st, 'copilot');
+    assert.equal(flow.engineOf(st), 'copilot');
+    assert.equal(flow.modelOf(st), 'auto');
+    assert.equal(st.screen, 'model');
+    const models = modelsForEngine('copilot', null, { env }).models;
     assert.equal(models[0], 'auto');
     assert.ok(models.includes('claude-opus-5.5'));
     fs.rmSync(env.HOME, { recursive: true, force: true });
@@ -132,13 +135,11 @@ describe('wizard model validation uses the engine from current values', () => {
     assert.equal(engineFromContext({ recipe, values: { engine: 'nope' } }), 'copilot');
   });
 
-  it('buildVarContext, varFieldError and validateVariableInContext agree', () => {
+  it('validateVariableInContext and the start flow agree on a model the engine does not list', () => {
     const env = tmpEnv();
     engineModels.writeCache('cursor', CURSOR_LIST, env);
-    const entry = getRecipe('retro-rpg-example');
-    const recipe = entry.recipe;
+    const recipe = getRecipe('retro-rpg-example').recipe;
     const modelVar = recipe.variables.find((v) => v.type === 'model');
-    const modelIdx = recipe.variables.indexOf(modelVar);
 
     const cursorBad = { ...defaultsFromRecipe(recipe), engine: 'cursor', model: 'claude-opus-5.5' };
     const r = validateVariableInContext(recipe, modelVar, cursorBad, env);
@@ -146,23 +147,23 @@ describe('wizard model validation uses the engine from current values', () => {
     assert.match(r.error, /claude-opus-5\.5 isn't a Cursor model/);
     assert.match(r.error, /Did you mean claude-opus-5-5-high/);
 
-    const ctx = buildVarContext(recipe, cursorBad, modelIdx, null, null, env);
-    assert.ok(ctx.errors.some((e) => /isn't a Cursor model/.test(e)), ctx.errors.join('; '));
-    assert.deepEqual(ctx.engineModels, ['auto', 'claude-opus-5-5-high', 'gpt-5.6-sol-medium']);
-
-    const ctrl = createWizardController({
-      env,
-      runner: { runCommand: async () => ({ exitCode: 0, stdout: '', stderr: '' }), cancel: () => true },
-    });
-    ctrl.selectRecipe('retro-rpg-example');
-    ctrl.state.values = cursorBad;
-    assert.match(ctrl.varFieldError(modelVar), /isn't a Cursor model/);
-
     // The same id is a valid Copilot model.
-    ctrl.state.values = { ...cursorBad, engine: 'copilot' };
-    assert.equal(ctrl.varFieldError(modelVar), null);
-    const copCtx = buildVarContext(recipe, ctrl.state.values, modelIdx, null, null, env);
-    assert.ok(!copCtx.errors.some((e) => /model/.test(e)), copCtx.errors.join('; '));
+    assert.equal(validateVariableInContext(recipe, modelVar, { ...cursorBad, engine: 'copilot' }, env).ok, true);
+
+    // In the start flow a typed id is checked; a failed check is shown, never swapped.
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'retro-rpg-example', sets: { engine: 'cursor' }, env });
+    st = flow.withModels(flow.takeEffects(st).state, 'cursor', { source: 'cache', models: CURSOR_LIST });
+    st = flow.withFacts(st, {});
+    st = flow.answer(st, flow.V.CHANGE);
+    st = flow.answer(st, 'ai');
+    st = flow.answer(st, 'cursor');
+    st = flow.answer(st, `${flow.V.TYPED}claude-opus-5.5`);
+    const eff = flow.takeEffects(st);
+    assert.deepEqual(eff.effects, [{ type: 'check-model', engine: 'cursor', id: 'claude-opus-5.5' }]);
+    st = flow.withModelCheck(eff.state, 'claude-opus-5.5', { ok: false, message: r.error, suggestion: 'claude-opus-5-5-high' });
+    assert.equal(st.screen, 'model');
+    assert.notEqual(flow.modelOf(st), 'claude-opus-5.5');
+    assert.ok(st.notes.some((n) => /Did you mean claude-opus-5-5-high/.test(n.text)));
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });
