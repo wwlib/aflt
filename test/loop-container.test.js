@@ -118,3 +118,141 @@ describe('dashboard scanners skip loop containers', () => {
     fs.rmSync(home, { recursive: true, force: true });
   });
 });
+
+describe('loop root status truth (no live runner is never working)', () => {
+  function makeLoop(name, status, extra = {}) {
+    const def = {
+      name,
+      cwd: tmp,
+      project: 'demo',
+      engine: 'cursor',
+      allow: { commit: false, merge: false, push: false },
+      budget: { maxRuns: 5, maxHours: 1 },
+      phases: [
+        { id: 'm0', session: `${name}-m0`, prompt: 'x', maxFixAttempts: 1 },
+        { id: 'm1', session: `${name}-m1`, prompt: 'y', maxFixAttempts: 1 },
+      ],
+    };
+    const root = registry.add({
+      title: `loop-${name}`,
+      chatId: `chat-${name}`,
+      cwd: tmp,
+      engine: 'cursor',
+      status: 'active',
+      role: 'master',
+      tags: ['loop', 'demo', 'loop-root'],
+      lastUsed: '2026-01-01T00:00:00.000Z',
+    });
+    const state = loop.createInitialState(def);
+    state.status = status;
+    state.loopRootSessionId = root.id;
+    state.startedAt = '2026-12-02T04:05:15.353Z';
+    Object.assign(state, extra);
+    loop.saveState(state);
+    return root;
+  }
+
+  it('deriveLoopRootDisplayState: running/pending need a live runner to be working', () => {
+    const display = require('../lib/display-state');
+    for (const status of ['running', 'pending']) {
+      const dead = display.deriveLoopRootDisplayState(status, { runnerLive: false });
+      assert.equal(dead.activityState, 'idle');
+      assert.equal(dead.displayState, 'idle');
+      assert.equal(dead.notRunning, true);
+      assert.deepEqual(display.deriveLoopRootDisplayState(status), dead);
+      assert.deepEqual(display.deriveLoopRootDisplayState(status, { runnerLive: true }), {
+        displayState: 'running',
+        activityState: 'working',
+      });
+    }
+    // A stale live flag never beats a terminal status.
+    assert.equal(
+      display.deriveLoopRootDisplayState('completed', { runnerLive: true }).activityState,
+      'completed'
+    );
+    assert.equal(display.deriveLoopRootDisplayState('failed', { runnerLive: true }).displayState, 'failed');
+  });
+
+  it('collectLoopRootActivity: pending with no runner is not working; live runner is', () => {
+    const root = makeLoop('nr-act', 'pending', { active: true });
+    const idle = loop.collectLoopRootActivity()[root.id];
+    assert.notEqual(idle.activityState, 'working');
+    assert.notEqual(idle.displayState, 'running');
+
+    const lock = loop.acquireRunnerLock('nr-act');
+    try {
+      const st = loop.loadState('nr-act');
+      st.status = 'running';
+      loop.saveState(st);
+      const live = loop.collectLoopRootActivity()[root.id];
+      assert.equal(live.activityState, 'working');
+      assert.equal(live.displayState, 'running');
+    } finally {
+      loop.releaseRunnerLock(lock);
+    }
+    // Lock released, status still "running": the runner is gone, so not working.
+    const gone = loop.collectLoopRootActivity()[root.id];
+    assert.notEqual(gone.activityState, 'working');
+  });
+
+  it('dashboard graph row uses the fixed derivation', () => {
+    const dash = require('../lib/dashboard');
+    const root = makeLoop('nr-dash', 'running');
+    const view = (isAlive) =>
+      dash
+        .collectState({ enrichmentById: {}, isAlive, captureTurns: false })
+        .sessions.find((s) => s.id === root.id);
+    const before = view(() => false);
+    assert.ok(before);
+    assert.notEqual(before.activityState, 'working');
+    assert.notEqual(before.displayState, 'running');
+
+    const lock = loop.acquireRunnerLock('nr-dash');
+    try {
+      const during = view(() => false);
+      assert.equal(during.activityState, 'working');
+      assert.equal(during.displayState, 'running');
+    } finally {
+      loop.releaseRunnerLock(lock);
+    }
+  });
+
+  it('finished and failed loop roots keep their outcome with or without a runner', () => {
+    const done = makeLoop('nr-done', 'completed');
+    const failed = makeLoop('nr-failed', 'failed');
+    const act = loop.collectLoopRootActivity();
+    assert.equal(act[done.id].activityState, 'completed');
+    assert.equal(act[done.id].displayState, 'done');
+    assert.equal(act[failed.id].activityState, 'failed');
+    assert.equal(act[failed.id].displayState, 'failed');
+  });
+
+  it('statusReport diagnoses pending/running without a runner as not-running', () => {
+    makeLoop('nr-report', 'pending', { active: true });
+    const rep = loop.statusReport('nr-report');
+    assert.equal(rep.diagnosis.kind, 'not-running');
+    assert.match(rep.diagnosis.nextSteps[0].cli, /loop resume nr-report/);
+
+    const lock = loop.acquireRunnerLock('nr-report');
+    try {
+      const live = loop.statusReport('nr-report');
+      assert.equal(live.diagnosis, null);
+      const row = loop.statusReport().loops.find((l) => l.name === 'nr-report');
+      assert.equal(row.diagnosis, null);
+    } finally {
+      loop.releaseRunnerLock(lock);
+    }
+    const row = loop.statusReport().loops.find((l) => l.name === 'nr-report');
+    assert.equal(row.diagnosis.kind, 'not-running');
+  });
+
+  it('CLI loop status prints plain state and the start-it-now next step', () => {
+    makeLoop('nr-cli', 'pending', { active: true });
+    const r = runAf(['loop', 'status', 'nr-cli']);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^state: not running$/m);
+    assert.match(r.stdout, /Start it now: aflt loop resume nr-cli/);
+    const j = JSON.parse(runAf(['loop', 'status', 'nr-cli', '--json']).stdout);
+    assert.equal(j.diagnosis.kind, 'not-running');
+  });
+});

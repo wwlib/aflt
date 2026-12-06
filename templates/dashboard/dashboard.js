@@ -1730,7 +1730,9 @@ function loopCanResume(loop) {
   const s = String(loop.status || '').toLowerCase();
   if (s === 'paused' || s === 'stopped' || s === 'failed' || s === 'needs_human') return true;
   const d = loop.diagnosis;
-  if (d && d.kind === 'runner-dead' && (s === 'running' || s === 'pending')) return true;
+  if (d && (d.kind === 'runner-dead' || d.kind === 'not-running') && (s === 'running' || s === 'pending')) {
+    return true;
+  }
   return false;
 }
 

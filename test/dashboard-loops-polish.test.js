@@ -244,10 +244,22 @@ describe('dashboard loops polish', () => {
     assert.equal(outcomes[busy.id], undefined);
     assert.equal(outcomes[root.id], undefined);
 
-    const live = dash.collectState({ enrichmentById: {}, isAlive: () => false });
+    // No live runner: status says running but nothing is running the loop, so the
+    // container is not Working (status truth, spec section 7).
+    const orphan = dash.collectState({ enrichmentById: {}, isAlive: () => false });
+    assert.equal(orphan.stats.workingSessions, 0);
+    assert.notEqual(orphan.sessions.find((s) => s.id === root.id).activityState, 'working');
+
+    const lock = loop.acquireRunnerLock('polish');
+    let live;
+    try {
+      live = dash.collectState({ enrichmentById: {}, isAlive: () => false });
+    } finally {
+      loop.releaseRunnerLock(lock);
+    }
     assert.equal(live.stats.completed, 1);
     assert.equal(live.stats.failed, 1);
-    // Loop-root master is Working while the loop status is running (even without
+    // Loop-root master is Working while a live runner holds the loop (even without
     // a live session pid); the still-pending worker stays Idle.
     assert.equal(live.stats.workingSessions, 1);
     assert.equal(live.stats.idle, 1);

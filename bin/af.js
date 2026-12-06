@@ -9330,6 +9330,7 @@ async function cmdLoop(argv) {
         [
           `name: ${result.name}`,
           `status: ${result.status}`,
+          `state: ${diagnose.plainStatus(result, { diagnosis: result.diagnosis }).text}`,
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
           `runsUsed: ${result.runsUsed}`,
