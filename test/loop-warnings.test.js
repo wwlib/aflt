@@ -346,11 +346,11 @@ describe('recipes write "unlimited" and phaseCount accepts descriptive ids', () 
     assert.equal(wizardVars.coercePatchValue('budget.maxRuns', 12.7, t), 12);
   });
 
-  it('both built-in recipes pin every budget field with the explicit word', () => {
+  it('both built-in recipes write every budget field with the explicit word', () => {
     const { getRecipe } = require('../lib/interactive/wizard/loader');
     for (const id of ['quick-example', 'retro-rpg-example']) {
       const { recipe } = getRecipe(id);
-      const pin = recipe.steps.find((s) => s.id === 'pin-loop-policy');
+      const pin = recipe.steps.find((s) => s.id === 'apply-loop-settings');
       for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
         assert.equal(pin.patchTypes[key], 'numberOrUnlimited', `${recipe.id} ${key}`);
       }

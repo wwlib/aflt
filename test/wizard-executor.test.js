@@ -123,6 +123,7 @@ describe('wizard executor: headless run of a recipe', () => {
     const loopJson = JSON.parse(fs.readFileSync(path.join(values.projectDir, '.agentfleet', 'loop.json'), 'utf8'));
     assert.equal(loopJson.model, 'gpt-5');
     assert.equal(loopJson.plannedPhaseGate, 'none');
+    assert.deepEqual(loopJson.budget, { maxTokens: 'unlimited', maxPhases: 'unlimited', maxHours: 'unlimited', maxRuns: 'unlimited' });
     // Progress lines in plain words.
     const done = rec.events.filter((e) => e[0] === 'done').map((e) => e[1]);
     assert.ok(done.includes('Created project folder'));

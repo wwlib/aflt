@@ -11,15 +11,35 @@
 ## 0. Optional: try the wizard first
 
 For a short end-to-end walkthrough (few phases, a couple of minutes), run the
-built-in **`quick-example`** recipe — either in the interactive Wizard view
-(`aflt --interactive`, then `4` / `w`) or as a dry-run preview:
+built-in **`quick-example`** recipe on a terminal:
 
 ```bash
-aflt wizard quick-example --dry-run --print
+aflt wizard quick-example                    # asks for the model, shows a summary, then starts
+aflt wizard quick-example --dry-run --print  # preview the steps; runs nothing
 ```
 
-That seeds a tiny Node CLI brief and the same init → loop init → review → run
-path this chapter covers by hand. Longer example: `retro-rpg-example`. Details:
+It asks one question (the model), then shows every other setting with its
+default: folder, AI, approvals, tools, limits, git and brief. Pick **Start** or
+**Change a setting…**. The recipe then copies a tiny Node CLI brief and runs the same
+path this chapter covers by hand, one progress line per step:
+
+```
+◇  Brief is ready
+◇  Created project folder
+◇  Saved your AI settings
+◇  Saved starting docs (local commit)
+◇  Wrote the plan from the brief
+◇  Applied your approvals and limits
+◇  Checked the plan: 2 build steps, tests, planning step
+◇  Saved the loop (local commit)
+◇  Checked the loop file
+◇  Loop is running in the background
+```
+
+The loop keeps running in the background (no dashboard needed) and the live
+view opens with it selected. `n` in `aflt --interactive` starts the same flow.
+Running `aflt wizard quick-example` again after a failure picks up from the
+failed step. Longer example: `retro-rpg-example`. Details:
 [wizard-recipes.md](../wizard-recipes.md).
 
 ## 1. Pick a clean folder

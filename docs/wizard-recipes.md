@@ -9,7 +9,9 @@ Recipes drive `aflt wizard [recipe]`: on a terminal it asks a few questions (the
 | Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
 | User | `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/` |
 
-Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build phases for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not stop the wizard).
+Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build steps for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not stop the wizard).
+
+Both built-in recipes run the same ten steps: copy the brief, create the project (`aflt init`), save the AI settings to the space config, commit the starting docs, write the plan (`aflt loop init`), apply approvals and limits to `.agentfleet/loop.json`, check the plan, commit the loop, `aflt loop validate`, and `aflt loop start` (the loop then keeps running in the background; no dashboard is needed).
 
 ## Recipe shape
 
@@ -17,12 +19,13 @@ Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two buil
 {
   "name": "hello-example",
   "title": "Hello example",
-  "description": "What this wizard does",
+  "hint": "one step, a few seconds",
+  "description": "What this recipe does",
   "variables": [
-    { "name": "dir", "label": "Output dir", "type": "path", "default": "~/tmp/hello" },
-    { "name": "engine", "label": "Engine", "type": "engine", "default": "cursor" },
-    { "name": "model", "label": "Loop model", "type": "model", "default": "auto" },
-    { "name": "yes", "label": "Confirm", "type": "bool", "default": true }
+    { "name": "dir", "label": "Output folder", "type": "path", "default": "~/tmp/hello" },
+    { "name": "engine", "label": "AI", "type": "engine", "default": "cursor" },
+    { "name": "model", "label": "Model", "type": "model", "default": "auto", "ask": true },
+    { "name": "port", "label": "Dev server port", "type": "port", "default": 8812, "advanced": true }
   ],
   "derived": [
     { "name": "outFile", "template": "{dir}/SPEC.md" }
@@ -30,8 +33,9 @@ Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two buil
   "steps": [
     {
       "id": "write",
-      "title": "Write spec",
+      "title": "Write the spec",
       "kind": "command",
+      "progress": { "running": "Writing the spec", "done": "Wrote the spec" },
       "cwd": "{dir}",
       "command": "mkdir -p {dir} && echo '# Hello' > {dir}/SPEC.md"
     }
@@ -39,13 +43,22 @@ Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two buil
 }
 ```
 
+| Field | Where | Meaning |
+|-------|-------|---------|
+| `hint` | recipe | Short text beside the title in the recipe question (else a trailing `(…)` in `title` is used) |
+| `"ask": true` | variable | Asked before the summary. When no variable sets it, only the model is asked. The built-in recipes set it on `model` only |
+| `"advanced": true` | variable | Left off the summary screen and listed last under *Change a setting…* (for settings most people never touch, such as a dev server port). The summary's own rows (Folder, AI, Approvals, Tools, Limits, Git, Brief) always show |
+| `progress` | step | `{ "running": "…", "done": "…", "hint": "…" }` or a plain string: the progress line while the step runs and after it. Without it, older built-in step ids and common commands get a plain label, else the step `title` is shown |
+
+Titles, labels, choice labels, hints and progress text are what people read: write them in plain words (no loop.json field names such as `plannedPhaseGate`, `allowAll`, `maxPhases`). Variable `name`s stay the field names, since `--set` and `loopInitVars` use them.
+
 ### Variable types
 
 `path`, `string`, `port`, `tokenBudget`, `budgetLimit`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
 
 `tokenBudget` and `budgetLimit` both accept `unlimited` (the default for recipes that offer them) or a positive integer. They are meant for optional `budget` caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`). With `unlimited`, the recipe writes the word `"unlimited"` into loop.json (patch type `numberOrUnlimited`) so the choice is recorded rather than the field going missing. The summary shows `unlimited` as **None; stops when the plan is done**.
 
-`model` variables are the one question the start flow asks by default; any variable can opt in with `"ask": true` (then it is asked before the summary instead of only being changeable from it). There is one model value per recipe: it goes into `aflt loop init --model`, the space config and the loop file. The model question lists ids per engine and accepts a typed id after an engine check. The lists come from the engine (`lib/engine-models.js`: the saved `cursor-agent models` / `opencode models` list, or Copilot's known ids), never from the recipe. A recipe gives only a default model (the `model` variable's `default`, usually `auto`). Older recipes with a top-level `models: { <engine>: [...] }` map still load; the map is not used to accept or refuse ids (Copilot ids in it are offered as suggestions; for Cursor/OpenCode only ids the engine listed are offered). A model id is checked against the engine chosen in the current values, so `claude-opus-5.5` is accepted for Copilot and refused for Cursor with "Did you mean claude-opus-5-5-high?". `aflt wizard <recipe> --set model=<id>` checks the id with the engine before anything runs; `--no-check` skips that. Changing the engine in the start flow resets the model to `auto` (a model id from one engine never carries over to another).
+`model` variables are the one question the start flow asks by default (see `ask` above). There is one model value per recipe: it goes into `aflt loop init --model`, the space config and the loop file. The model question lists ids per engine and accepts a typed id after an engine check. The lists come from the engine (`lib/engine-models.js`: the saved `cursor-agent models` / `opencode models` list, or Copilot's known ids), never from the recipe. A recipe gives only a default model (the `model` variable's `default`, usually `auto`). Older recipes with a top-level `models: { <engine>: [...] }` map still load; the map is not used to accept or refuse ids (Copilot ids in it are offered as suggestions; for Cursor/OpenCode only ids the engine listed are offered). A model id is checked against the engine chosen in the current values, so `claude-opus-5.5` is accepted for Copilot and refused for Cursor with "Did you mean claude-opus-5-5-high?". `aflt wizard <recipe> --set model=<id>` checks the id with the engine before anything runs; `--no-check` skips that. Changing the engine in the start flow resets the model to `auto` (a model id from one engine never carries over to another).
 
 Derived variables are resolved from templates after prompts (e.g. `{spaceConfig}` is filled from the project/space name).
 
@@ -53,9 +66,9 @@ Optional top-level **`loopInitVars`**: array of variable names to pass through t
 
 `aflt init` commands that include a resolved `{project}` always get an explicit `--space {project}` at resolve time when missing, so a wizard started under another ambient space still creates and binds the project's own space.
 
-`config-edit` patches may use dotted paths (e.g. `budget.maxTokens`, `budget.maxPhases`) and `patchTypes` of `numberOrUnlimited` (value `unlimited` / empty / `0` writes the string `"unlimited"`, replacing any kickoff-invented cap; this is what the built-in recipes use), or the older `numberOrUnset` / `tokens` (same values **delete** the key). Optional `normalizePhaseGates: "{plannedPhaseGate}"` clears phase-level `gate: "approve"` (including on `type: "plan-next"` planner phases) when the resolved value is `none`, so an unattended / Do-not-disturb choice cannot sit at `loop.gate.waiting`. When the value is `approve`, phase gates are left alone.
+`config-edit` patches may use dotted paths (e.g. `budget.maxTokens`, `budget.maxPhases`) and `patchTypes` of `numberOrUnlimited` (value `unlimited` / empty / `0` writes the string `"unlimited"`, replacing any cap the drafted loop invented; this is what the built-in recipes use), or the older `numberOrUnset` / `tokens` (same values **delete** the key). Optional `normalizePhaseGates: "{plannedPhaseGate}"` clears phase-level `gate: "approve"` (including on `type: "plan-next"` planner phases) when the resolved value is `none`, so a *Never stops to ask you* choice cannot sit at `loop.gate.waiting`. When the value is `approve`, phase gates are left alone.
 
-Choice variables may set `choiceLabels` (map of stored value → UI label). The built-in default for `plannedPhaseGate` is `none`, shown as **Do not disturb (never wait for approval)**; budget caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`) default to `unlimited`, shown as **no limits**.
+Choice variables may set `choiceLabels` (map of stored value → label). The built-in default for `plannedPhaseGate` is `none`, shown as **Never stops to ask you** (`approve`: **Asks before each new planned step**); budget caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`) default to `unlimited`, shown as **None; stops when the plan is done**.
 
 ### Step kinds
 
@@ -67,15 +80,27 @@ How the start flow runs each kind (headless, no per-step keys):
 | `command` | Shell command(s). `commits: true` is covered by the summary's *Makes local commits* line. A `git commit` with nothing new to commit is skipped |
 | `aflt` | Same as `command` but `aflt …` is rewritten to `node <installed-package>/bin/af.js …`. Commands with `--dry-run` are previews and are left out. `aflt init` is skipped when the project folder already exists |
 | `config-edit` | JSON patch (dotted paths; `patchTypes` for `bool` / `numberOrUnlimited` / `numberOrUnset`); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys). A patch of `.agentfleet/loop.json` also gets the summary's model |
-| `review-gate` | Its `checks` (see below) run by themselves; a failed check opens the failure prompt (*Write the plan again* / *Start anyway* / editor / log / stop). `allowPushFalse` and `protectedPathsInclude` failures cannot be skipped |
-| `choice` | The option that runs `aflt loop start` is used (it starts a background runner and does nothing when the loop is already running). Other choices are asked as a question |
-| `ensure-dashboard` | Skipped: aflt starts its own loop runner |
+| `review-gate` | Its `checks` (see below) run by themselves; a failed check opens the failure prompt (*Write the plan again* / *Start anyway* / editor / log / stop). `allowPushFalse` and `protectedPathsInclude` failures cannot be skipped. Needs `checks` (an older `checklist` alone still loads; it is not shown) |
+| `choice` | Asked as a question (older run choices are mapped; see below) |
 
-A step may set `"progress": { "running": "…", "done": "…", "hint": "…" }` (or a plain string) for its progress line; built-in step ids and common commands already have plain labels.
+To start the loop, end the recipe with an `aflt` step running `aflt loop start .agentfleet/loop.json`. It starts a background runner and does nothing when the loop is already running, so a rerun never starts a second one. The summary then says the loop keeps running if you close the window.
 
 `git push` is refused unless the step sets `allowPush: true`; the summary's git line then says the recipe may push.
 
-## Review-gate check names
+### Older recipes
+
+Recipes written for the step-list wizard still load and run:
+
+| Older field | What happens now |
+|-------------|------------------|
+| `ensure-dashboard` step | Skipped: aflt starts its own loop runner |
+| `choice` between `aflt loop start` (dashboard) and `aflt loop run` (foreground) | Runs `aflt loop start` with no question. A choice with only a foreground `aflt loop run <file>` option runs `aflt loop start <file>` too |
+| `--dry-run` preview commands, `ls`, `git log` | Previews are left out; the rest run as before (output goes to the log only) |
+| `review-gate` with only a `checklist` | Loads; nothing to check, so it passes |
+| top-level `models: { <engine>: [...] }` | Not an allowlist (see the model section above) |
+| no `progress` / no `ask` | Plain labels for the old built-in step ids; only the model is asked |
+
+## Check names (`review-gate` steps)
 
 | Name | Params | Levels |
 |------|--------|--------|
