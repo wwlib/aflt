@@ -1665,7 +1665,7 @@ function renderLoopPhaseCards(pipeline) {
     }
     html += '</div>';
     const bits = [];
-    if (p.gate) bits.push('gate=' + p.gate + (p.gateApproved ? ' (approved)' : ''));
+    if (p.gate === 'approve') bits.push(p.gateApproved ? 'approved' : 'asks for your OK first');
     if (p.sessionId) {
       bits.push(
         'session <button type="button" class="loops-session-link" data-session-id="' +
@@ -2263,7 +2263,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     let viewSpaceName = undefined;
     let serveSpaceName = null;
     let viewOnly = false;
-    let schedulerHere = true;
     let viewPollTimer = null;
     let sseHandle = null;
     const hideDormantEl = document.getElementById('hide-dormant');
@@ -2676,7 +2675,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         opt.value = String(row.name);
         let label = row.label || row.name;
         if (row.serve) label += ' · serving';
-        if (row.scheduler && row.scheduler.heldHere) label += ' · scheduling';
         opt.textContent = label;
         spaceSelect.appendChild(opt);
       }
@@ -2692,7 +2690,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!data || !data.dashboard) return;
       serveSpaceName = data.dashboard.serveSpace;
       viewOnly = Boolean(data.dashboard.viewOnly);
-      schedulerHere = data.dashboard.schedulerHere !== false;
       dashboardViewSpaceName = viewSpaceName;
       renderSpaceSelect(data.dashboard.spaces);
       if (spaceSelect && !spaceSelect.dataset.bound) {
@@ -2753,8 +2750,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     function formatViewWriteNotice(result) {
       const vw = result && result.viewWrite ? result.viewWrite : null;
       if (!vw) return null;
-      // Scheduler status is per-space now; no "not running for this space" notice.
-      if (vw.schedulerHere || (vw.schedulerStatus && vw.schedulerStatus.heldHere)) return null;
       if (vw.dashboardUrl && !vw.sameServer) {
         return 'Saved in the viewed space. Dashboard: ' + vw.dashboardUrl;
       }
@@ -2846,7 +2841,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (!session) return;
       if (session.loopName) {
         setActionMessage(
-          session.title + ' is a loop container (no chat). See the Loops tab or Making of for loop ' + session.loopName + '.',
+          session.title + ' is a loop; it has no chat of its own. See the Loops tab or Making of for loop ' + session.loopName + '.',
           false
         );
         return;
@@ -3224,8 +3219,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         viewNote = 'no spaces · ';
       } else if (state.needsSpace || (state.dashboard && state.dashboard.needsSpace)) {
         viewNote = 'choose a space · ';
-      } else if (schedulerHere) {
-        viewNote = 'scheduling here · ';
       }
       metaEl.textContent =
         spacePrefix() +
@@ -4358,6 +4351,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         displayState: sess.displayState || node.displayState,
         status: sess.status || node.status,
         engine: sess.engine || node.engine,
+        loopName: sess.loopName || node.loopName || null,
+        group: sess.group || node.group || null,
         herdr: sess.herdr || node.herdr || null,
         title: sess.title || node.title,
       });
@@ -4413,6 +4408,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const enriched = enrichHistoryNode(node);
       const isGroup = enriched.kind === 'no-sessions-group';
       const isProject = enriched.kind === 'project';
+      const isLoopGroup = !isGroup && !isProject && enriched.group === 'loop';
       const kids = enriched.children || [];
       const collapsed = isCollapsed(enriched);
       const depth = Math.max(0, enriched.depth || 0);
@@ -4433,6 +4429,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         bits.push((enriched.sessionCount != null ? enriched.sessionCount : kids.length) + ' sessions');
         const wc = enriched.workingCount != null ? enriched.workingCount : enriched.runningCount;
         if (wc) bits.push(wc + ' Working');
+      } else if (isLoopGroup) {
+        // A loop is a group of steps; its state comes from them, not from an engine.
+        bits.push('loop' + (kids.length ? ' · ' + kids.length + (kids.length === 1 ? ' step' : ' steps') : ''));
       } else {
         bits.push(enriched.engine || '');
       }
@@ -4453,7 +4452,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const ariaState = isGroup ? 'no sessions' : activityLabel(enriched);
       const archivedClass = !isProject && !isGroup && enriched.archived ? ' archived' : '';
       let html = '<div class="history-row ' +
-        (isGroup ? 'group no-sessions' : isProject ? 'project' : 'session') +
+        (isGroup ? 'group no-sessions' : isProject ? 'project' : isLoopGroup ? 'session loop-group' : 'session') +
         ' ' + stateClass + archivedClass +
         (selectedId === enriched.id ? ' selected' : '') +
         '" role="treeitem" tabindex="0" data-id="' + esc(enriched.id) +
@@ -5424,13 +5423,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
             .join('') +
           '</select></label>';
         html +=
-          '<label>gate <select data-field="gate">' +
+          '<label>before it runs <select data-field="gate">' +
           '<option value=""' +
           (!p.gate ? ' selected' : '') +
-          '>none</option>' +
+          '>just run</option>' +
           '<option value="approve"' +
           (p.gate === 'approve' ? ' selected' : '') +
-          '>approve</option>' +
+          '>ask for my OK</option>' +
           '</select></label>';
         html +=
           '<label>mode <select data-field="mode">' +
@@ -5760,6 +5759,16 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       refreshLoopsData();
     }
 
+    /** Footer text after a loop action, including whether a runner could start. */
+    function loopActionMessage(label, name, result) {
+      const runner = result && result.runner;
+      if (runner && runner.ok === false) {
+        return { text: label + ' · ' + name + ' · could not start the loop: ' + (runner.error || 'unknown error'), error: true };
+      }
+      if (runner && runner.started) return { text: label + ' · ' + name + ' · running in the background', error: false };
+      return { text: label + ' · ' + name, error: false };
+    }
+
     async function postLoopAction(pathname, body) {
       if (!actionsAllowed()) {
         setActionMessage(
@@ -6046,11 +6055,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           okLabel: 'Retry phase',
         });
         if (!ok) return false;
-        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/retry', {
+        const retried = await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/retry', {
           phaseId: phaseId || undefined,
           resume: true,
         });
-        setActionMessage('Retry phase · ' + name, false);
+        const retryMsg = loopActionMessage('Retry phase', name, retried);
+        setActionMessage(retryMsg.text, retryMsg.error);
         return true;
       }
 
@@ -6069,16 +6079,18 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           });
           if (!ok) return false;
         }
-        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/resume', {
+        const resumed = await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/resume', {
           force: Boolean(force),
         });
-        setActionMessage((force ? 'resume-force' : 'resume') + ' · ' + name, false);
+        const resumeMsg = loopActionMessage(force ? 'resume-force' : 'resume', name, resumed);
+        setActionMessage(resumeMsg.text, resumeMsg.error);
         return true;
       }
 
       if (action === 'approve' || action === 'pause' || action === 'stop') {
-        await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/' + action, {});
-        setActionMessage(action + ' · ' + name, false);
+        const done = await postLoopAction('/api/loops/' + encodeURIComponent(name) + '/' + action, {});
+        const doneMsg = loopActionMessage(action, name, done);
+        setActionMessage(doneMsg.text, doneMsg.error);
         return true;
       }
 

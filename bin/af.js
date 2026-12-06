@@ -180,13 +180,16 @@ Usage:
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
   aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
-                            [--scheduler-dry-run]
+                            [--run-loops [--scheduler-dry-run]]
                             Starts with no space bound; choose via UI / ?space=.
-                            --space / AFLT_SPACE preselects only. One process
-                            schedules loops for every space (lease-guarded;
-                            skips legacy per-space dashboards). --scheduler-dry-run
-                            (or AFLT_SCHEDULER_DRY_RUN=1) attaches leases and
-                            reports would-resume without starting loops. Live
+                            --space / AFLT_SPACE preselects only. A viewer only:
+                            loops run without it (aflt loop start starts a
+                            background runner; the Loops buttons do the same as
+                            aflt loop approve|resume|retry). --run-loops
+                            (deprecated; removed in the next release) keeps the
+                            old in-process loop starter, which also restarts a
+                            crashed runner; --scheduler-dry-run reports what it
+                            would start without starting it. Live
                             local activity dashboard (read-only by default).
                             Bind 127.0.0.1:8787. History tree + Gantt by default;
                             Graph toggle for the star view. Blocks until
@@ -2533,7 +2536,7 @@ async function cmdDashboard(argv) {
   if (!serve && !snapshot) {
     fail(
       'usage: aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
-        '                            [--scheduler-dry-run]\n' +
+        '                            [--run-loops [--scheduler-dry-run]]\n' +
         '       aflt dashboard --snapshot <file.svg|html>',
       { json: asJson }
     );
@@ -2555,6 +2558,17 @@ async function cmdDashboard(argv) {
     String(process.env.AFLT_SCHEDULER_DRY_RUN || '').toLowerCase() === 'true';
   if (schedulerDryRun && !serve) {
     fail('--scheduler-dry-run requires --serve', { json: asJson });
+  }
+  const runLoops = Boolean(flags['run-loops']) || Boolean(flags['scheduler-dry-run']);
+  if (runLoops && !serve) {
+    fail('--run-loops requires --serve', { json: asJson });
+  }
+  if (runLoops) {
+    process.stderr.write(
+      'aflt dashboard: --run-loops is deprecated and will be removed in the next release. ' +
+        'Loops run on their own now: aflt loop start starts a background runner, and ' +
+        'aflt --interactive shows a loop that is not running (press f to start it).\n'
+    );
   }
 
   if (snapshot) {
@@ -2581,7 +2595,7 @@ async function cmdDashboard(argv) {
 
   // Dashboard starts with no space bound. --space / AFLT_SPACE / project
   // .agentfleet.json "space" only preselect the UI (via ?space=); they do not
-  // restrict reads, writes, or which spaces the loop scheduler can drive.
+  // restrict reads or writes.
   // Never auto-pick the alphabetically first named space.
   const util = require('../lib/util');
   let preselectedSpace = null;
@@ -2599,7 +2613,7 @@ async function cmdDashboard(argv) {
   }
 
   // Unbind any space selection applied by global --space / AFLT_SPACE so this
-  // process serves from the fleet root and can schedule every named space.
+  // process serves from the fleet root and can view every named space.
   // Explicit AGENTFLEET_HOME from the user's original env is preserved.
   const originalHome = ORIGINAL_PROCESS_ENV
     ? util.envNonEmpty(ORIGINAL_PROCESS_ENV, 'AGENTFLEET_HOME')
@@ -2643,7 +2657,8 @@ async function cmdDashboard(argv) {
       preselectedSpace,
       serveSpaceName: null,
       serveHome: util.defaultFleetDir(),
-      schedulerDryRun,
+      loopScheduler: runLoops,
+      schedulerDryRun: runLoops && schedulerDryRun,
     });
   } catch (err) {
     fail(err.message || String(err), { json: asJson });

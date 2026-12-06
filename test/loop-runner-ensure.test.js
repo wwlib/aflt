@@ -526,7 +526,7 @@ describe('CLI wiring (no real runner is ever started)', () => {
 
   it('help describes background start, not a dashboard scheduler', () => {
     const help = af(['help']).stdout;
-    const start = help.slice(help.indexOf('aflt loop start'), help.indexOf('aflt loop pause'));
+    const start = help.slice(help.indexOf('aflt loop start <file>'), help.indexOf('aflt loop pause'));
     assert.match(start, /background/);
     assert.match(start, /No dashboard needed/);
     assert.doesNotMatch(start, /scheduler/);

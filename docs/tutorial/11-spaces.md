@@ -141,8 +141,8 @@ win when set.
 The live dashboard you **start** is unbound (picker + SSE for the shell). Use the
 header **Space** dropdown or `?space=` to **read and write** another home in the
 same tab; `making-of` links follow that view. Cross-space loop start/resume lands
-state in the viewed home; run that space's own dashboard or LaunchAgent when you
-need its scheduler to execute active loops. Example separate serve when needed:
+state in the viewed home and starts that loop's background runner there; no
+dashboard is needed for loops to run. To serve one space on its own port:
 
 ```bash
 unset AGENTFLEET_HOME

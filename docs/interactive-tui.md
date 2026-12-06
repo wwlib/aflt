@@ -79,7 +79,7 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `?` | anywhere | Help and settings |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
-Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard.
+Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
 
 ### Overlays
 
@@ -121,7 +121,7 @@ The terminal's own foreground and background everywhere; no background colors. T
 
 ## Under the hood
 
-Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js`), so keys stay responsive; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
+Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js`, using the same read model as the dashboard, `lib/fleet-snapshot.js`; the live view never loads `lib/dashboard.js`), so keys stay responsive; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
 
 Print a frame from built-in example data, without a terminal or any real loops:
 

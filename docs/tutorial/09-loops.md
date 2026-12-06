@@ -3,7 +3,7 @@
 **Goals**
 
 - Validate and dry-run loop definitions without launching unattended work against a real fleet
-- Know CLI vs dashboard scheduler / Loops UI at a high level
+- Know how loops run in the background and what the dashboard Loops tab shows
 - Recognize approval gates and plan-next
 - Inspect the shipped examples under `examples/loops/`
 - Know `type: "script"` phases and how to review a run with `aflt making-of`
@@ -31,14 +31,15 @@ New project? [14 — New looped project](14-new-project.md) walks through `aflt 
 
 **Unattended runs:** use **`aflt loop start <file>`**. It registers the loop and starts a
 background runner (logging to `<home>/logs/loop-<name>.log`); no dashboard is needed, and
-running it again says "already running". `aflt dashboard --serve` is an optional viewer (Loops tab; pass `--space` or set `AFLT_SPACE`
-so the UI preselects that home — bare serve starts unbound (picker / `?space=`); one process schedules every space
-space alphabetically), or run the loop inside **tmux**
-so the session survives logout. Do not use `nohup` — use start/scheduler or tmux.
+running it again says "already running". Watch it with `aflt --interactive`, or
+`aflt dashboard --serve` as an optional viewer (Loops tab; pass `--space` or set `AFLT_SPACE`
+so the UI preselects that home — bare serve starts unbound (picker / `?space=`)), or run the loop inside **tmux**
+so the session survives logout. Do not use `nohup` — use `aflt loop start` or tmux.
 `loop approve`, `loop retry`, `loop budget --resume` and `loop resume --detach` start a
-background runner the same way when none is running. A dashboard that is serving the
-same space still has its own scheduler for now; it respects the runner lock (one process per loop), resumes dead locks on server
-start, and honors pause/stop from the API. Foreground `aflt loop run` / `resume`
+background runner the same way when none is running. The dashboard never starts or
+restarts loops on its own; its Start / Resume / Approve / Retry buttons start a
+background runner the same way. Nothing restarts a crashed runner by itself: press
+`f` on the loop in `aflt --interactive`, or run `aflt loop resume <name> --detach`. Foreground `aflt loop run` / `resume`
 spawn a **detached** runner child (survives closing the launching shell); stop it
 with `aflt loop stop <name>` (signals the recorded runner pid — do not
 pattern-kill processes). `loop pause` and `loop stop` auto-apply the project space like `run`/`start`; pass `--space` to override. Optional
@@ -177,13 +178,13 @@ An engine run that prints nothing and changes no file in the work folder for `id
 
 During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `round` in `/api/loops`) instead of plan-next, and the plan-next row reads "waiting · improve-r2 running".
 
-## Dashboard scheduler / Loops UI
+## Dashboard Loops UI
 
-`aflt loop start` registers a loop and starts its own background runner, so loops run with no dashboard. For now `aflt dashboard --serve` also hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
+`aflt loop start` registers a loop and starts its own background runner, so loops run with no dashboard. `aflt dashboard --serve` only shows them (the deprecated `--run-loops` flag, removed in the next release, brings back the old in-process loop starter). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop root in History is a group (`loop · N steps`): it shows Working or Waiting when one of its steps does, and is never Working without a live runner; Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
 
-When a loop's `cwd` is missing or refused, the scheduler marks it `failed`,
-emits `loop.scheduler.blocked`, and sets `active: false` instead of retrying
-every poll. The Loops UI shows runner lock state, cwd missing, and `lastError`;
+When a loop's `cwd` is missing or refused, the runner (or the deprecated
+`--run-loops` starter) marks it `failed`, records `loop.scheduler.blocked`, and
+sets `active: false` instead of retrying. The Loops UI shows runner lock state, cwd missing, and `lastError`;
 a stale `pending` row without a live lock is not styled as running.
 
 ![Loops view: a completed hello-aflt run with eval scores per phase](../images/dashboard-loops.png)

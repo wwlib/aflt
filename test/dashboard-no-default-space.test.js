@@ -418,51 +418,6 @@ describe('dead-runner recovery', () => {
   });
 });
 
-describe('ensure-dashboard reuses any live dashboard', () => {
-  let root;
-  let prevHome;
-
-  beforeEach(() => {
-    root = mkHome();
-    prevHome = process.env.HOME;
-    process.env.HOME = root;
-    fs.mkdirSync(path.join(root, '.agentfleet', 'spaces'), { recursive: true });
-  });
-
-  afterEach(() => {
-    if (prevHome === undefined) delete process.env.HOME;
-    else process.env.HOME = prevHome;
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  it('reuses fleet-root serve with ?space=', () => {
-    const spaceLib = require('../lib/space');
-    const ensure = require('../lib/dashboard-ensure');
-    spaceLib.createSpace('proj', { env: { HOME: root } });
-    const fleetRoot = path.join(root, '.agentfleet');
-    spaceLib.recordServedPort(fleetRoot, {
-      port: 18777,
-      host: '127.0.0.1',
-      pid: process.pid,
-      multiSpace: true,
-    });
-    let spawned = 0;
-    const r = ensure.ensureSpaceDashboardServe({
-      space: 'proj',
-      env: { HOME: root },
-      spawn: () => {
-        spawned += 1;
-        throw new Error('should not spawn');
-      },
-    });
-    assert.equal(r.ok, true);
-    assert.equal(r.alreadyRunning, true);
-    assert.equal(spawned, 0);
-    assert.equal(r.port, 18777);
-    assert.match(r.url, /space=proj/);
-  });
-});
-
 describe('legacy dashboard + lease release + dry-run + age gate', () => {
   let userHome;
   let prevHome;
@@ -718,15 +673,13 @@ describe('legacy dashboard + lease release + dry-run + age gate', () => {
       assert.equal(resumed.length, 0);
       assert.equal(JSON.parse(fs.readFileSync(path.join(homeA, 'loops', 'loop-dry', 'state.json'), 'utf8')).status, 'pending');
 
+      // The space picker never carries loop-starter state.
       const spaces = (await httpGet(port, '/api/spaces')).body;
-      assert.equal(spaces.schedulerDryRun, true);
+      assert.equal(spaces.schedulerDryRun, undefined);
       const dryRow = spaces.spaces.find((s) => s.name === 'dry-a');
       assert.ok(dryRow);
-      assert.equal(dryRow.scheduler.status, 'attached');
-      assert.equal(dryRow.scheduler.attachedHere, true);
-      assert.equal(dryRow.scheduler.dryRun, true);
+      assert.equal(dryRow.scheduler, undefined);
 
-      // /api/loops?space= must agree with /api/spaces (enabled/attached + dryRun).
       const loops = await httpGet(port, '/api/loops?space=dry-a');
       assert.equal(loops.status, 200);
       assert.equal(loops.body.scheduler.enabled, true);
@@ -810,7 +763,7 @@ describe('legacy dashboard + lease release + dry-run + age gate', () => {
     }
   });
 
-  it('/api/spaces reports attached / held-other / not-attached', async () => {
+  it('opt-in loop starter status: attached / held-other, never in /api/spaces', async () => {
     const homeA = seedSpace(userHome, 'stat-a');
     const homeB = seedSpace(userHome, 'stat-b');
     seedSpace(userHome, 'stat-c');
@@ -841,14 +794,15 @@ describe('legacy dashboard + lease release + dry-run + age gate', () => {
     const port = handle.server.address().port;
     try {
       await poll(() => schedulerLease.readLease(homeA) && schedulerLease.readLease(homeA).ownedByUs);
+      const snap = handle.schedulerStatusSnapshot().spaces;
+      assert.equal(snap['stat-a'].status, 'attached');
+      assert.equal(snap['stat-a'].attachedHere, true);
+      assert.equal(snap['stat-b'].status, 'held-other');
+      assert.equal(snap['stat-b'].holder.pid, holder.pid);
+      assert.equal(snap['stat-c'].status, 'attached');
       const body = (await httpGet(port, '/api/spaces')).body;
-      const byName = Object.fromEntries(body.spaces.map((s) => [s.name, s]));
-      assert.equal(byName['stat-a'].scheduler.status, 'attached');
-      assert.equal(byName['stat-a'].scheduler.attachedHere, true);
-      assert.equal(byName['stat-b'].scheduler.status, 'held-other');
-      assert.equal(byName['stat-b'].scheduler.holder.pid, holder.pid);
-      assert.equal(byName['stat-c'].scheduler.status, 'attached');
-      assert.ok(body.scheduler && body.scheduler.spaces);
+      assert.equal(body.scheduler, undefined);
+      for (const row of body.spaces) assert.equal(row.scheduler, undefined, row.name);
     } finally {
       await handle.close();
     }
