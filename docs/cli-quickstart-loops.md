@@ -97,14 +97,16 @@ The first phase, `seed-docs`, is a script phase (no AI call) that checks the rep
 holds only the seed. M0 is a real agent build from `SPEC.md`, checked by
 `.agentfleet/checks/m0-check.cjs`.
 
-### Background / scheduler (optional)
+### Background (no dashboard needed)
 
 Prefer this or **tmux** for unattended runs — not `nohup`.
 
 ```bash
-aflt loop start .agentfleet/loop.json --json
-aflt --space td-copilot dashboard --serve --port 8787
+aflt loop start .agentfleet/loop.json --json   # starts a background runner; safe to repeat
+aflt --space td-copilot --interactive           # watch it (optional)
 ```
+
+The runner logs to `<home>/logs/loop-<name>.log`.
 
 Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from
 the project dir (auto-space when `AGENTFLEET_HOME` is unset). **`loop pause`**

@@ -39,6 +39,7 @@ const purgeLib = require('../lib/purge');
 const turns = require('../lib/turns');
 const notify = require('../lib/notify');
 const loopLib = require('../lib/loop');
+const runnerEnsure = require('../lib/loop-runner-ensure');
 const doctorLib = require('../lib/doctor');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
@@ -635,11 +636,15 @@ Usage:
                             continuation; maxPhases counts total phases.
                             Nothing-to-do (no pending phases and unchanged
                             goal/acceptance) exits non-zero without mutating.
-  aflt loop start <file> [--json] [--fresh]
-                            Register a loop as active for the dashboard
-                            scheduler (does not run phases in this process).
-                            Refuses a completed loop unless --fresh (use
-                            \`aflt loop continue\` to append phases).
+  aflt loop start <file> [--json] [--fresh] [--no-run]
+                            Register the loop and start it in the background:
+                            a detached \`aflt loop resume\` logging to
+                            <home>/logs/loop-<name>.log. No dashboard needed.
+                            Safe to repeat: a loop that is already registered
+                            or running is left alone ("already running").
+                            --no-run only registers. Refuses a completed loop
+                            unless --fresh (use \`aflt loop continue\` to
+                            append phases).
   aflt loop pause <name> [--json]
                             Pause an active/running loop (runner yields; stays
                             registered until stop).
@@ -649,26 +654,28 @@ Usage:
                             $ when recorded, active time, tokens).
   aflt loop stop <name> [--json]
                             Request stop (sets stopRequested; signals live runner).
-  aflt loop resume <name> [--json]
+  aflt loop resume <name> [--detach] [--json] [--force]
                             Resume a paused/stopped/running loop from saved state
-                            (runs in this process). Dashboard API resume only
-                            re-activates for the scheduler. Completed loops hint
-                            at \`aflt loop continue\`.
-  aflt loop approve <name> [--json]
+                            (runs in this process). --detach starts a background
+                            runner and returns (does nothing when one is already
+                            running). Completed loops hint at
+                            \`aflt loop continue\`.
+  aflt loop approve <name> [--json] [--no-run]
                             Release an approval gate (phase gate: "approve";
-                            emits loop.gate.approved and re-activates for the
-                            dashboard scheduler). Then run \`aflt loop resume\`
-                            unless a dashboard is scheduling this space. A run
-                            or resume that stops at a gate prints WAITING FOR
-                            APPROVAL and exits 3.
+                            emits loop.gate.approved) and start a background
+                            runner when none is running (--no-run: only
+                            record the approval). A run or resume that stops at
+                            a gate prints WAITING FOR APPROVAL and exits 3.
   aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited]
-                            [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]
+                            [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]
                             Show or update budget caps across state + definition
                             copies. unlimited / omit removes a cap. --resume
-                            re-queues the loop after raising a limit.
-  aflt loop retry <name> [--phase id] [--json]
-                            Reset a failed phase to pending and resume (default:
-                            current / last failed phase).
+                            re-queues the loop after raising a limit and starts
+                            a background runner when none is running.
+  aflt loop retry <name> [--phase id] [--json] [--no-run]
+                            Reset a failed phase to pending and start a
+                            background runner (default phase: current / last
+                            failed phase; --no-run only resets it).
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
@@ -850,7 +857,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> | approve <name> | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--no-run] [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -950,18 +957,18 @@ function earlyHelpUsage(argv) {
         return 'usage: aflt loop run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]';
       if (sub === 'continue')
         return 'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]';
-      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh]';
+      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh] [--no-run]';
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
       if (sub === 'stop') return 'usage: aflt loop stop <name> [--json]';
-      if (sub === 'resume') return 'usage: aflt loop resume <name> [--json]';
-      if (sub === 'approve') return 'usage: aflt loop approve <name> [--json]';
+      if (sub === 'resume') return 'usage: aflt loop resume <name> [--detach] [--json] [--force]';
+      if (sub === 'approve') return 'usage: aflt loop approve <name> [--json] [--no-run]';
       if (sub === 'budget')
         return (
           'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] ' +
-          '[--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]'
+          '[--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]'
         );
-      if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json]';
+      if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json] [--no-run]';
       return LOOP_USAGE;
     case 'space':
       return SPACE_USAGE;
@@ -8753,6 +8760,47 @@ function runDetachedLoopRunner(loopArgv) {
   });
 }
 
+/** Where a detached runner for the current fleet home should be started. */
+function loopRunnerOpts() {
+  return { home: fleetDir(), space: currentSpaceName() || null };
+}
+
+/** One line describing what ensureLoopRunner did (resume --detach, retry, ...). */
+function loopRunnerLine(name, runner, lead) {
+  const flag = loopCliSpaceFlag();
+  const prefix = lead ? `${lead} ` : '';
+  if (runner.skipped === 'waiting') {
+    return `${prefix}Loop ${name} is waiting for your OK. Approve it: aflt${flag} loop approve ${name}`;
+  }
+  if (runner.skipped === 'completed') {
+    return `${prefix}Loop ${name} is finished. To add more work: aflt${flag} loop continue ${name}`;
+  }
+  if (runner.skipped === 'needs-help') {
+    return `${prefix}Loop ${name} needs your help. See: aflt${flag} loop status ${name}`;
+  }
+  const watch = `Watch it: aflt${flag} --interactive`;
+  if (runner.alreadyRunning) return `${prefix}Loop ${name} is already running. ${watch}`;
+  return `${prefix}Loop ${name} is running in the background. ${watch}`;
+}
+
+/** The one line `aflt loop start` prints. */
+function loopStartLine(name, result) {
+  const flag = loopCliSpaceFlag();
+  const watch = `Watch it: aflt${flag} --interactive`;
+  const runner = result.runner;
+  if (runner && runner.skipped === 'waiting') {
+    return `Loop ${name} is waiting for your OK. Approve it: aflt${flag} loop approve ${name}`;
+  }
+  if (runner && runner.skipped === 'needs-help') {
+    return `Loop ${name} needs your help. See: aflt${flag} loop status ${name}`;
+  }
+  if (!runner) {
+    return `Loop ${name} is saved (no runner started). Start it: aflt${flag} loop resume ${name} --detach`;
+  }
+  if (runner.alreadyRunning) return `Loop ${name} is already running. ${watch}`;
+  return `Loop ${name} is running in the background. ${watch}`;
+}
+
 /** `--space NAME` infix for CLI hints when a named space is selected. */
 function loopCliSpaceFlag() {
   try {
@@ -8943,6 +8991,29 @@ async function cmdLoop(argv) {
       }
     }
   }
+  if (sub === 'resume' && flags.detach) {
+    const name = args[1];
+    if (!name) fail('usage: aflt loop resume <name> [--detach] [--json] [--force]');
+    let runner;
+    try {
+      runner = runnerEnsure.ensureLoopRunner(name, {
+        ...loopRunnerOpts(),
+        force: Boolean(flags.force),
+      });
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+    if (asJson) {
+      emitJson({ ok: Boolean(runner.ok), name, runner, error: runner.error || null });
+    } else if (!runner.ok) {
+      process.stderr.write(`loop resume failed: ${runner.error || 'unknown error'}\n`);
+    } else {
+      process.stdout.write(`${loopRunnerLine(name, runner)}\n`);
+    }
+    process.exitCode = !runner.ok ? 1 : runner.skipped === 'waiting' ? 3 : 0;
+    return;
+  }
+
   if (
     (sub === 'run' || sub === 'resume' || sub === 'continue') &&
     !flags['dry-run'] &&
@@ -9207,22 +9278,34 @@ async function cmdLoop(argv) {
 
   if (sub === 'start') {
     const file = args[1];
-    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh]');
+    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh] [--no-run]');
     let result;
     try {
-      result = loopLib.startFromFile(file, { fresh: Boolean(flags.fresh) });
+      result = runnerEnsure.startLoopDetached(file, {
+        fresh: Boolean(flags.fresh),
+        run: !flags['no-run'],
+        ...loopRunnerOpts(),
+      });
     } catch (err) {
       fail(err.message, { json: asJson });
     }
+    const name = result.state ? result.state.name : null;
+    const runnerFailed = Boolean(result.ok && result.runner && !result.runner.ok);
     if (asJson) {
       emitJson({
-        ok: Boolean(result.ok),
+        ok: Boolean(result.ok) && !runnerFailed,
         path: result.path || null,
         status: result.status || null,
         message: result.message || null,
-        error: result.error || (result.errors && result.errors.join('; ')) || null,
+        alreadyRegistered: Boolean(result.alreadyRegistered),
+        error:
+          result.error ||
+          (result.errors && result.errors.join('; ')) ||
+          (runnerFailed ? result.runner.error : null) ||
+          null,
         errors: result.errors || null,
         warnings: result.warnings || null,
+        runner: result.runner || null,
         state: result.state
           ? {
               name: result.state.name,
@@ -9235,15 +9318,18 @@ async function cmdLoop(argv) {
     } else if (result.errors) {
       for (const e of result.errors) process.stderr.write(`error: ${e}\n`);
     } else if (result.ok) {
-      process.stdout.write(
-        `loop "${result.state.name}" registered active (status=${result.status})` +
-          (result.message ? ` — ${result.message}` : '') +
-          '\n'
-      );
+      process.stdout.write(`${loopStartLine(name, result)}\n`);
+      if (runnerFailed) {
+        process.stderr.write(
+          `The runner could not start: ${result.runner.error || 'unknown error'}` +
+            (result.runner.logPath ? ` (log: ${result.runner.logPath})` : '') +
+            '\n'
+        );
+      }
     } else {
       process.stderr.write(`loop start failed: ${result.error || 'unknown'}\n`);
     }
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = result.ok && !runnerFailed ? 0 : 1;
     return;
   }
 
@@ -9488,7 +9574,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'approve') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop approve <name> [--json]');
+    if (!name) fail('usage: aflt loop approve <name> [--json] [--no-run]');
     let result;
     try {
       result = loopLib.requestApprove(name, { force: Boolean(flags.force) });
@@ -9503,6 +9589,10 @@ async function cmdLoop(argv) {
       }
     }
     if (!result.ok) fail(result.error || 'loop approve failed', { json: asJson });
+    const approvedLead = result.phaseId ? `Approved ${result.phaseId}.` : 'Approved.';
+    const runner = flags['no-run']
+      ? null
+      : runnerEnsure.ensureLoopRunner(result.state.name, loopRunnerOpts());
     if (asJson) {
       emitJson({
         ok: true,
@@ -9511,15 +9601,20 @@ async function cmdLoop(argv) {
         phaseId: result.phaseId,
         active: result.active,
         gate: result.state && result.state.gate,
+        runner,
       });
+    } else if (runner && runner.ok) {
+      process.stdout.write(`${loopRunnerLine(result.state.name, runner, approvedLead)}\n`);
     } else {
       process.stdout.write(
-        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n` +
-          `Continue with: aflt${loopCliSpaceFlag()} loop resume ${result.state.name}\n` +
-          '(a dashboard that is already running loops for this space continues it on its own)\n'
+        `${approvedLead} Start it: aflt${loopCliSpaceFlag()} loop resume ${result.state.name} --detach\n`
       );
+      if (runner && !runner.ok) {
+        process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+      }
     }
     await notify.flushPendingNotifies();
+    if (runner && !runner.ok) process.exitCode = 1;
     return;
   }
 
@@ -9527,7 +9622,7 @@ async function cmdLoop(argv) {
     const name = args[1];
     if (!name) {
       fail(
-        'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]'
+        'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]'
       );
     }
     const hasPatch =
@@ -9579,11 +9674,15 @@ async function cmdLoop(argv) {
     }
     if (!result.ok) fail(result.error || 'loop budget update failed', { json: asJson });
     let resumed = null;
+    let runner = null;
     if (flags.resume) {
       try {
         resumed = loopLib.requestResume(name, { force: true });
       } catch (err) {
         fail(err.message, { json: asJson });
+      }
+      if (resumed && resumed.ok && !flags['no-run']) {
+        runner = runnerEnsure.ensureLoopRunner(result.name, loopRunnerOpts());
       }
     }
     if (asJson) {
@@ -9594,6 +9693,7 @@ async function cmdLoop(argv) {
         budget: result.budget,
         copies: result.copies,
         resume: resumed,
+        runner,
       });
     } else {
       const bits = Object.keys(result.changed || {}).map((k) => {
@@ -9605,8 +9705,14 @@ async function cmdLoop(argv) {
           (bits.length ? `: ${bits.join(', ')}` : ' (unchanged)') +
           '\n'
       );
-      if (resumed && resumed.ok) {
-        process.stdout.write(`resume queued (status=${resumed.status})\n`);
+      if (resumed && resumed.ok && runner) {
+        process.stdout.write(`${loopRunnerLine(result.name, runner)}\n`);
+        if (!runner.ok) {
+          process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+          process.exitCode = 1;
+        }
+      } else if (resumed && resumed.ok) {
+        process.stdout.write(`Limits saved. Start it: aflt${loopCliSpaceFlag()} loop resume ${result.name} --detach\n`);
       } else if (flags.resume && resumed && !resumed.ok) {
         process.stderr.write(`resume failed: ${resumed.error || resumed.status}\n`);
       }
@@ -9617,7 +9723,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'retry') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop retry <name> [--phase id] [--json]');
+    if (!name) fail('usage: aflt loop retry <name> [--phase id] [--json] [--no-run]');
     const phaseId =
       flags.phase != null && flags.phase !== true ? String(flags.phase) : null;
     let result;
@@ -9627,36 +9733,31 @@ async function cmdLoop(argv) {
       fail(err.message, { json: asJson });
     }
     if (!result.ok) fail(result.error || 'loop retry failed', { json: asJson });
-    // Detached runner path for resume (same as loop resume).
-    if (!flags['dry-run'] && process.env.AFLT_LOOP_RUNNER_CHILD !== '1') {
-      if (asJson) {
-        emitJson({
-          ok: true,
-          name: result.name,
-          phaseId: result.phaseId,
-          status: result.status,
-          message: 'phase reset; starting resume',
-        });
-      } else {
-        process.stdout.write(
-          `loop "${result.name}" phase ${result.phaseId} reset to pending — resuming\n`
-        );
-      }
-      await runDetachedLoopRunner(['resume', result.name, '--force']);
-      return;
-    }
+    const runner = flags['no-run']
+      ? null
+      : runnerEnsure.ensureLoopRunner(result.name, loopRunnerOpts());
     if (asJson) {
       emitJson({
         ok: true,
         name: result.name,
         phaseId: result.phaseId,
         status: result.status,
+        runner,
       });
+      if (runner && !runner.ok) process.exitCode = 1;
     } else {
-      process.stdout.write(
-        `loop "${result.name}" phase ${result.phaseId} reset (status=${result.status})\n` +
-          `Continue with: aflt${loopCliSpaceFlag()} loop resume ${result.name} --force\n`
-      );
+      const lead = `Phase ${result.phaseId} reset.`;
+      if (runner && runner.ok) {
+        process.stdout.write(`${loopRunnerLine(result.name, runner, lead)}\n`);
+      } else {
+        process.stdout.write(
+          `${lead} Start it: aflt${loopCliSpaceFlag()} loop resume ${result.name} --detach\n`
+        );
+        if (runner && !runner.ok) {
+          process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+          process.exitCode = 1;
+        }
+      }
     }
     return;
   }

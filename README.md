@@ -135,7 +135,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 - **`aflt eval score` / `report` / `gate` (milestone E2)** — deterministic 0–100 score from measure JSON + `eval/RUBRIC.md`; history in `eval/history.jsonl`; human report + trend; RUBRIC GUARD blocks improvement-loop edits to the rubric/scoring impl.
 - **`aflt loop` (milestone 4)** — multi-phase projects: `type: "plan-next"` planner appends phases (or `done: true`); `budget.maxPhases`; loop `goal` / `acceptance` / `plannedPhaseGate`; acceptance summary note. Example: `examples/loops/plan-next.json`.
 - **`aflt loop` (milestone 3)** — Loops view in `aflt dashboard --serve` (list, pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form; definitions only under allowed loops dirs). Phase `gate: "approve"` + `aflt loop approve`.
-- **`aflt loop` (milestone 2)** — unattended scheduler via `aflt loop start` + `dashboard --serve`; `aflt service` macOS LaunchAgent; opt-in `loop.heartbeat`.
+- **`aflt loop` (milestone 2)** — unattended runs via `aflt loop start` (a background runner; no dashboard needed); `aflt service` macOS LaunchAgent; opt-in `loop.heartbeat`.
 - **`aflt loop` (milestone 1)** — multi-phase plan→develop→eval→fix runner (`validate` / `run` / `status` / `stop` / `resume`). JSON definitions, persisted state + runner lock under `$AGENTFLEET_HOME/loops/`, opt-in `loop.*` notify events, memory timeline/status notes when configured. Example: `examples/loops/hello-eval.json`.
 
 ## What's new (2026-11-20)
@@ -269,8 +269,8 @@ aflt loop validate .agentfleet/loop.json
 # Review the generated definition and prompts before committing/running:
 git add -A && git commit -m "Add aflt loop"
 aflt loop run .agentfleet/loop.json --dry-run
-aflt loop start .agentfleet/loop.json
-aflt --space tile-dungeon dashboard --serve
+aflt loop start .agentfleet/loop.json           # starts a background runner; no dashboard needed
+aflt --space tile-dungeon --interactive         # watch it (the dashboard is optional)
 
 # Master + detached workers
 aflt master --goal "Split auth into helpers + tests" --cwd ~/src/app --headless --force
@@ -571,15 +571,15 @@ aflt loop run examples/loops/hello-eval.json --dry-run --allow-existing
 aflt loop run my-loop.json --json
 aflt loop run my-loop.json --fresh --json   # restart a completed loop (0 of N) in the same fleethome
 aflt loop continue my-loop.json --json      # append new phases on a completed loop (same name)
-aflt loop start my-loop.json --json          # register for dashboard scheduler (completed → refuse unless --fresh)
+aflt loop start my-loop.json --json          # register + start a background runner, safe to repeat (completed → refuse unless --fresh; --no-run only registers)
 aflt loop pause <name>
 aflt loop status [name] [--json]            # --json includes elapsedMs, budget, usage, pipeline.evalScore
 aflt making-of <name>                       # every AI call, commit, diff and artifact (HTML page)
 aflt loop stop <name>
-aflt loop resume <name>                     # launch saved-state runner; wait in this terminal
-aflt loop approve <name>                    # release gate: "approve"
+aflt loop resume <name> [--detach]          # launch saved-state runner; wait in this terminal (--detach: background, return at once)
+aflt loop approve <name>                    # release gate: "approve" and start a background runner
 aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume]
-aflt loop retry <name> [--phase id]         # reset a failed phase, then resume
+aflt loop retry <name> [--phase id]         # reset a failed phase and start a background runner
 
 # Portable Copilot-friendly example (empty git repo cwd; set AGENTFLEET_ENGINE=copilot once)
 # export AGENTFLEET_ENGINE=copilot

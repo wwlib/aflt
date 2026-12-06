@@ -132,17 +132,17 @@ budget: maxRuns=45 maxHours=4 maxPhases=10
 aflt loop validate .agentfleet/loop.json
 git add -A && git commit -m "Add aflt loop"     # the loop needs a clean repo
 aflt loop run .agentfleet/loop.json --dry-run
-aflt loop start .agentfleet/loop.json           # or: aflt loop run … in this terminal
+aflt loop start .agentfleet/loop.json           # background runner; or: aflt loop run … in this terminal
 ```
 
 The dashboard (Loops → Saved definitions) shows the
 same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
 
-Serving applies the project `space` recorded by `aflt init` when you run
-`dashboard --serve` from that folder (or honor `AFLT_SPACE` / `--space`).
-`--space tile-dungeon` is still the explicit, safe choice when you want to be
-sure which home the scheduler binds to:
+`aflt loop start` needs no dashboard. To also watch it in the browser, serving applies
+the project `space` recorded by `aflt init` when you run `dashboard --serve` from that
+folder (or honor `AFLT_SPACE` / `--space`). `--space tile-dungeon` is the explicit,
+safe choice when you want to be sure which home the dashboard shows:
 
 ```bash
 aflt --space tile-dungeon dashboard --serve

@@ -90,11 +90,10 @@ AFLT_SPACE=self-improve aflt making-of self-improve --json     # calls, credits/
 
 Each phase archives its engine record under `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl`, so the review still works after Copilot/Cursor prune their own logs. Copilot costs are as Copilot recorded them; Cursor shows tokens only (no cost is estimated).
 
-### Unattended (scheduler)
+### Unattended (background runner)
 
 ```bash
 AFLT_SPACE=self-improve aflt loop start ~/github/wwlib/aflt/examples/loops/self-improve.json
-AFLT_SPACE=self-improve aflt dashboard --serve --port 8789
 ```
 
 ## 6. needs_human and recovery

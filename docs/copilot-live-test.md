@@ -194,13 +194,12 @@ aflt loop run .agentfleet/loop.json --fresh
 ```
 
 `aflt loop run` spawns a detached runner (you can close the launching shell), but
-for a long unattended run prefer **tmux** or **`aflt loop start`** + **`aflt
-dashboard --serve`** — do not use `nohup`.
+for a long unattended run prefer **tmux** or **`aflt loop start`** (a background
+runner; no dashboard needed) — do not use `nohup`.
 
 ```bash
-# Option A: dashboard scheduler (recommended)
+# Option A: background runner (recommended)
 aflt loop start .agentfleet/loop.json
-aflt --space copilot-live dashboard --serve
 # later: aflt --space copilot-live loop status hello-aflt
 # pause/stop need --space:
 aflt --space copilot-live loop stop hello-aflt

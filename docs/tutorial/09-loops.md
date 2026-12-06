@@ -16,12 +16,12 @@ aflt --space tutorial loop init [--engine E] [--build-model M --plan-model M] [-
 aflt --space tutorial loop validate <file.json> [--json]
 aflt --space tutorial loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
 aflt --space tutorial loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
-aflt --space tutorial loop start <file.json> [--json] [--fresh]    # register active for dashboard scheduler
+aflt --space tutorial loop start <file.json> [--json] [--fresh] [--no-run]    # register + start a background runner (safe to repeat)
 aflt --space tutorial loop pause <name> [--json]
 aflt --space tutorial loop status [name] [--json]
 aflt --space tutorial loop stop <name> [--json]
-aflt --space tutorial loop resume <name> [--json]        # launches runner from saved state; waits in this terminal
-aflt --space tutorial loop approve <name> [--json]       # release gate: "approve"
+aflt --space tutorial loop resume <name> [--detach] [--json]        # launches runner from saved state; waits in this terminal (--detach: background)
+aflt --space tutorial loop approve <name> [--json] [--no-run]       # release gate: "approve", then start a background runner
 aflt --space tutorial loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume]
 aflt --space tutorial loop retry <name> [--phase id] [--json]
 aflt --space tutorial making-of <name> [--out file.html] [--serve] [--with-files] [--json]
@@ -29,13 +29,15 @@ aflt --space tutorial making-of <name> [--out file.html] [--serve] [--with-files
 
 New project? [14 — New looped project](14-new-project.md) walks through `aflt init` and `aflt loop init`, which drafts `.agentfleet/loop.json` from `SPEC.md` / `AGENTS.md` and checks it against the loop-writing guide. Example human eval briefs (chat agent, game, web app) live under [`examples/guidance/`](../../examples/guidance/).
 
-**Unattended runs:** prefer **`aflt loop start <file>`** plus **`aflt dashboard
---serve`** (Loops tab + in-process scheduler; pass `--space` or set `AFLT_SPACE`
+**Unattended runs:** use **`aflt loop start <file>`**. It registers the loop and starts a
+background runner (logging to `<home>/logs/loop-<name>.log`); no dashboard is needed, and
+running it again says "already running". `aflt dashboard --serve` is an optional viewer (Loops tab; pass `--space` or set `AFLT_SPACE`
 so the UI preselects that home — bare serve starts unbound (picker / `?space=`); one process schedules every space
 space alphabetically), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use start/scheduler or tmux.
-`loop start` registers the loop for the dashboard scheduler. The scheduler
-respects the runner lock (one process per loop), resumes dead locks on server
+`loop approve`, `loop retry`, `loop budget --resume` and `loop resume --detach` start a
+background runner the same way when none is running. A dashboard that is serving the
+same space still has its own scheduler for now; it respects the runner lock (one process per loop), resumes dead locks on server
 start, and honors pause/stop from the API. Foreground `aflt loop run` / `resume`
 spawn a **detached** runner child (survives closing the launching shell); stop it
 with `aflt loop stop <name>` (signals the recorded runner pid — do not
@@ -165,7 +167,7 @@ During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `
 
 ## Dashboard scheduler / Loops UI
 
-`aflt loop start` registers a loop as `active` without running phases in that process. `aflt dashboard --serve` hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
+`aflt loop start` registers a loop and starts its own background runner, so loops run with no dashboard. For now `aflt dashboard --serve` also hosts an in-process scheduler (one runner per name; lock respected). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop-root master session in History shows Working while the loop runs (not Idle); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
 
 When a loop's `cwd` is missing or refused, the scheduler marks it `failed`,
 emits `loop.scheduler.blocked`, and sets `active: false` instead of retrying

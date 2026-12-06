@@ -102,7 +102,7 @@ aflt loop init --dry-run                         # see the drafting prompt
 aflt loop init                                   # draft .agentfleet/loop.json (headless engine)
 aflt loop validate .agentfleet/loop.json
 aflt loop run .agentfleet/loop.json --dry-run    # check engine/model/permission per phase
-aflt loop run .agentfleet/loop.json              # run (or: aflt loop start + dashboard scheduler)
+aflt loop run .agentfleet/loop.json              # run (or: aflt loop start for a background runner; no dashboard needed)
 aflt loop continue .agentfleet/loop.json         # append phases on a completed loop (same name)
 aflt loop status <name> --json
 aflt loop approve <name>                         # release a gate: "approve" phase

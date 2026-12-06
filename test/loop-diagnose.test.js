@@ -566,7 +566,7 @@ describe('not-running diagnosis and plainStatus words', () => {
       assert.equal(d.kind, 'not-running');
       assert.equal(d.severity, 'warning');
       assert.equal(d.nextSteps[0].label, 'Start it now');
-      assert.equal(d.nextSteps[0].cli, 'aflt --space lab loop resume x');
+      assert.equal(d.nextSteps[0].cli, 'aflt --space lab loop resume x --detach');
       assert.equal(d.nextSteps[0].action, 'resume');
       assert.doesNotMatch(d.reason, /pending|active|lock|scheduler/i);
     }
