@@ -5,10 +5,24 @@ const assert = require('node:assert/strict');
 const { modelsForEngine, validateModelId, listEngines } = require('../lib/interactive/wizard/models');
 const { getRecipe } = require('../lib/interactive/wizard/loader');
 const { createWizardController } = require('../lib/interactive/wizard/controller');
-const { defaultsFromRecipe } = require('../lib/interactive/wizard/vars');
+const { defaultsFromRecipe, validateVariableInContext, engineFromContext } = require('../lib/interactive/wizard/vars');
+const { buildVarContext } = require('../lib/interactive/wizard/tui-model');
+const { cmdWizardChecked } = require('../lib/interactive/wizard/cli');
+const engineModels = require('../lib/engine-models');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+
+function tmpEnv() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-wiz-model-'));
+  return { HOME: home, AGENTFLEET_HOME: path.join(home, '.af'), USERPROFILE: home };
+}
+
+const CURSOR_LIST = [
+  { id: 'auto', name: 'Auto' },
+  { id: 'claude-opus-5-5-high', name: 'Opus 5.5 High' },
+  { id: 'gpt-5.6-sol-medium', name: 'GPT-5.6 Sol Medium' },
+];
 
 describe('wizard model lists', () => {
   it('lists engines from registry', () => {
@@ -17,24 +31,61 @@ describe('wizard model lists', () => {
   });
 
   it('copilot includes claude-opus-5.5 by default', () => {
-    const { models } = modelsForEngine('copilot', null);
+    const env = tmpEnv();
+    const { models } = modelsForEngine('copilot', null, { env });
     assert.ok(models.includes('claude-opus-5.5'));
     assert.ok(models.includes('auto'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
-  it('recipe models map overrides fallback', () => {
-    const { models, fallback } = modelsForEngine('cursor', {
-      models: { cursor: ['custom-model-x'] },
-    });
-    assert.equal(fallback, false);
-    assert.deepEqual(models, ['custom-model-x']);
+  it('cursor without a saved list offers only auto (no invented ids)', () => {
+    const env = tmpEnv();
+    const r = modelsForEngine('cursor', null, { env });
+    assert.deepEqual(r.models, ['auto']);
+    assert.equal(r.fallback, true);
+    assert.equal(r.source, 'builtin');
+    assert.ok(!r.models.includes('claude-opus-5.5'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
-  it('retro-rpg-example copilot list is auto-only', () => {
-    const entry = getRecipe('retro-rpg-example');
-    const { models, fallback } = modelsForEngine('copilot', entry.recipe);
-    assert.equal(fallback, false);
-    assert.deepEqual(models, ['auto']);
+  it('cursor uses the list cursor-agent printed (cache)', () => {
+    const env = tmpEnv();
+    engineModels.writeCache('cursor', CURSOR_LIST, env);
+    const r = modelsForEngine('cursor', null, { env });
+    assert.deepEqual(r.models, ['auto', 'claude-opus-5-5-high', 'gpt-5.6-sol-medium']);
+    assert.equal(r.source, 'cache');
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('a legacy recipe models list is never an allowlist', () => {
+    const env = tmpEnv();
+    const legacy = { models: { cursor: ['claude-opus-5.5', 'claude-opus-5-5-high'], copilot: ['auto', 'custom-x'] } };
+    // Without a cursor list, legacy cursor ids are not offered.
+    assert.deepEqual(modelsForEngine('cursor', legacy, { env }).models, ['auto']);
+    // With a cursor list, only legacy ids cursor-agent listed are kept.
+    engineModels.writeCache('cursor', CURSOR_LIST, env);
+    const cur = modelsForEngine('cursor', legacy, { env }).models;
+    assert.ok(cur.includes('claude-opus-5-5-high'));
+    assert.ok(!cur.includes('claude-opus-5.5'));
+    // Copilot: the built-in list stays; legacy ids are suggestions on top.
+    const cop = modelsForEngine('copilot', legacy, { env }).models;
+    assert.ok(cop.includes('claude-opus-5.5'));
+    assert.ok(cop.includes('custom-x'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('built-in recipes carry no models list; they only give a default model', () => {
+    for (const name of ['retro-rpg-example', 'quick-example']) {
+      const entry = getRecipe(name);
+      if (!entry) continue;
+      assert.equal(entry.recipe.models, undefined, `${name} still has a models list`);
+      const mv = entry.recipe.variables.find((v) => v.type === 'model');
+      if (mv) assert.equal(mv.default, 'auto');
+    }
+  });
+
+  it('the old FALLBACK_MODELS table is gone', () => {
+    assert.equal(require('../lib/interactive/wizard/models').FALLBACK_MODELS, undefined);
   });
 
   it('validateModelId accepts free text ids', () => {
@@ -45,14 +96,15 @@ describe('wizard model lists', () => {
   });
 
   it('list changes with engine', () => {
-    const a = modelsForEngine('copilot', null).models;
-    const b = modelsForEngine('cursor', null).models;
+    const env = tmpEnv();
+    const a = modelsForEngine('copilot', null, { env }).models;
+    const b = modelsForEngine('cursor', null, { env }).models;
     assert.notDeepEqual(a, b);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
   it('engine change drops cursor-only free-text models for copilot', () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-wiz-model-'));
-    const env = { HOME: home };
+    const env = tmpEnv();
     const entry = getRecipe('retro-rpg-example');
     const ctrl = createWizardController({
       env,
@@ -65,7 +117,98 @@ describe('wizard model lists', () => {
     assert.equal(ctrl.state.values.engine, 'copilot');
     assert.equal(ctrl.state.values.model, 'auto');
     assert.equal(ctrl.state.modelFreeText, false);
-    assert.deepEqual(ctrl.modelsForEngine('copilot').models, ['auto']);
-    fs.rmSync(home, { recursive: true, force: true });
+    const models = ctrl.modelsForEngine('copilot').models;
+    assert.equal(models[0], 'auto');
+    assert.ok(models.includes('claude-opus-5.5'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+});
+
+describe('wizard model validation uses the engine from current values', () => {
+  it('engineFromContext reads values, then the engine variable default', () => {
+    const recipe = getRecipe('retro-rpg-example').recipe;
+    assert.equal(engineFromContext({ recipe, values: { engine: 'cursor' } }), 'cursor');
+    assert.equal(engineFromContext({ recipe, values: {} }), 'copilot');
+    assert.equal(engineFromContext({ recipe, values: { engine: 'nope' } }), 'copilot');
+  });
+
+  it('buildVarContext, varFieldError and validateVariableInContext agree', () => {
+    const env = tmpEnv();
+    engineModels.writeCache('cursor', CURSOR_LIST, env);
+    const entry = getRecipe('retro-rpg-example');
+    const recipe = entry.recipe;
+    const modelVar = recipe.variables.find((v) => v.type === 'model');
+    const modelIdx = recipe.variables.indexOf(modelVar);
+
+    const cursorBad = { ...defaultsFromRecipe(recipe), engine: 'cursor', model: 'claude-opus-5.5' };
+    const r = validateVariableInContext(recipe, modelVar, cursorBad, env);
+    assert.equal(r.ok, false);
+    assert.match(r.error, /claude-opus-5\.5 isn't a Cursor model/);
+    assert.match(r.error, /Did you mean claude-opus-5-5-high/);
+
+    const ctx = buildVarContext(recipe, cursorBad, modelIdx, null, null, env);
+    assert.ok(ctx.errors.some((e) => /isn't a Cursor model/.test(e)), ctx.errors.join('; '));
+    assert.deepEqual(ctx.engineModels, ['auto', 'claude-opus-5-5-high', 'gpt-5.6-sol-medium']);
+
+    const ctrl = createWizardController({
+      env,
+      runner: { runCommand: async () => ({ exitCode: 0, stdout: '', stderr: '' }), cancel: () => true },
+    });
+    ctrl.selectRecipe('retro-rpg-example');
+    ctrl.state.values = cursorBad;
+    assert.match(ctrl.varFieldError(modelVar), /isn't a Cursor model/);
+
+    // The same id is a valid Copilot model.
+    ctrl.state.values = { ...cursorBad, engine: 'copilot' };
+    assert.equal(ctrl.varFieldError(modelVar), null);
+    const copCtx = buildVarContext(recipe, ctrl.state.values, modelIdx, null, null, env);
+    assert.ok(!copCtx.errors.some((e) => /model/.test(e)), copCtx.errors.join('; '));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+});
+
+describe('aflt wizard --set model= checks with the engine', () => {
+  it('a model the engine rejects stops the wizard with the engine message', async () => {
+    const env = tmpEnv();
+    const calls = [];
+    const checkModel = async (engine, id) => {
+      calls.push([engine, id]);
+      return { ok: false, message: `Copilot says ${id} isn't available on your plan. Pick another.` };
+    };
+    const r = await cmdWizardChecked(
+      ['retro-rpg-example', '--set', 'model=gpt-9', '--dry-run', '--print'],
+      { env, checkModel }
+    );
+    assert.equal(r.ok, false);
+    assert.match(r.error, /^model: Copilot says gpt-9 isn't available/);
+    assert.deepEqual(calls, [['copilot', 'gpt-9']]);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('uses the engine from --set engine=, and --no-check skips the check', async () => {
+    const env = tmpEnv();
+    const calls = [];
+    const checkModel = async (engine, id) => {
+      calls.push([engine, id]);
+      return { ok: true, message: 'listed' };
+    };
+    const ok = await cmdWizardChecked(
+      ['retro-rpg-example', '--set', 'engine=cursor', '--set', 'model=claude-opus-5-5-high', '--dry-run', '--print'],
+      { env, checkModel }
+    );
+    assert.equal(ok.ok, true, ok.error);
+    assert.deepEqual(calls, [['cursor', 'claude-opus-5-5-high']]);
+
+    const skipped = await cmdWizardChecked(
+      ['retro-rpg-example', '--set', 'model=gpt-9', '--no-check', '--dry-run', '--print'],
+      { env, checkModel }
+    );
+    assert.equal(skipped.ok, true, skipped.error);
+    assert.equal(calls.length, 1);
+
+    const noModel = await cmdWizardChecked(['retro-rpg-example', '--dry-run', '--print'], { env, checkModel });
+    assert.equal(noModel.ok, true, noModel.error);
+    assert.equal(calls.length, 1);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });

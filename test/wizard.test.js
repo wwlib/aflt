@@ -564,7 +564,7 @@ describe('retro-rpg-example resolved commands', () => {
     assert.match(run.options[0].label, /Dashboard scheduler/i);
   });
 
-  it('copilot path keeps model=auto and rejects cursor-only recipe models', () => {
+  it('copilot path keeps model=auto and accepts valid Copilot ids; cursor checks the engine list', () => {
     const entry = getRecipe('retro-rpg-example');
     const env = tmpEnv();
     const defaults = defaultsFromRecipe(entry.recipe);
@@ -573,18 +573,30 @@ describe('retro-rpg-example resolved commands', () => {
     const ok = validateAllVariables(entry.recipe, defaults, env);
     assert.equal(ok.ok, true);
     assert.equal(ok.values.model, 'auto');
+    const opus = validateAllVariables(entry.recipe, { ...defaults, model: 'claude-opus-5.5' }, env);
+    assert.equal(opus.ok, true, opus.errors && opus.errors.join('; '));
+    assert.equal(opus.values.model, 'claude-opus-5.5');
+    assert.equal(entry.recipe.models, undefined);
+
+    require('../lib/engine-models').writeCache(
+      'cursor',
+      [{ id: 'auto', name: 'Auto' }, { id: 'claude-opus-5-5-high', name: 'Opus 5.5 High' }],
+      env
+    );
     const bad = validateAllVariables(
       entry.recipe,
-      { ...defaults, model: 'claude-opus-5-5-medium' },
+      { ...defaults, engine: 'cursor', model: 'claude-opus-5.5' },
       env
     );
     assert.equal(bad.ok, false);
-    assert.ok(bad.errors.some((e) => /not valid for engine copilot/.test(e)));
-    const { models } = require('../lib/interactive/wizard/models').modelsForEngine(
-      'copilot',
-      entry.recipe
+    assert.ok(bad.errors.some((e) => /isn't a Cursor model/.test(e)), bad.errors.join('; '));
+    const good = validateAllVariables(
+      entry.recipe,
+      { ...defaults, engine: 'cursor', model: 'claude-opus-5-5-high' },
+      env
     );
-    assert.deepEqual(models, ['auto']);
+    assert.equal(good.ok, true, good.errors && good.errors.join('; '));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });
 

@@ -180,7 +180,7 @@ describe('wizard vars and step panes', () => {
     const pick = vm.pickLines.join('\n');
     assert.match(pick, /Which model should the loop use.*copilot/);
     assert.match(pick, /auto.*\(default\)/);
-    assert.doesNotMatch(pick, /claude-opus-5\.5/);
+    assert.match(pick, /claude-opus-5\.5/);
     assert.match(pick, />/);
     assert.match(pick, /Other \(type a model id\)/);
     assert.equal(vm.subMode, 'model-pick');

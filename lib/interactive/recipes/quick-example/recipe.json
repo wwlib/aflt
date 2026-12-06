@@ -78,11 +78,6 @@
     }
   ],
   "loopInitVars": ["maxTokens", "maxPhases", "maxHours", "maxRuns", "plannedPhaseGate"],
-  "models": {
-    "copilot": ["auto"],
-    "cursor": ["auto", "composer-2.5", "claude-opus-5.5", "claude-sonnet-5.5", "gpt-5.3-codex"],
-    "opencode": ["auto"]
-  },
   "derived": [
     { "name": "projectDir", "template": "{projectsDir}/{project}" }
   ],

@@ -42,7 +42,7 @@ _af() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread task mcp help turns archive unarchive loop notify service space eval guide wizard"
+  cmds="version new init add import ls list timeline projects dashboard making-of memory sync run log spawn master docs children result wait tail send stop resume pick adopt cursor copilot opencode engine rename cwd set-cwd done rm remove purge orphans note export import-file which-backend setup herdr-templates herdr-app doctor msg inbox thread task mcp help turns archive unarchive loop notify service space eval guide wizard models"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${cmds} --interactive --space --version -h --help" -- "${cur}") )
@@ -292,9 +292,9 @@ _af() {
       ;;
     loop)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget retry" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model retry" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "init" ]]; then
-        COMPREPLY=( $(compgen -W "--engine --model --build-model --plan-model --out --dry-run --force --no-gate --no-dashboard --no-agents-pointer --budget-credits --budget-hours --isolated --json" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--engine --model --build-model --plan-model --out --dry-run --force --no-gate --no-dashboard --no-agents-pointer --budget-credits --budget-hours --isolated --no-check --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "validate" ]]; then
         COMPREPLY=( $(compgen -W "--json --fresh" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "start" ]]; then
@@ -305,6 +305,8 @@ _af() {
         COMPREPLY=( $(compgen -W "--json --force --no-run" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "retry" ]]; then
         COMPREPLY=( $(compgen -W "--phase --json --no-run" -- "${cur}") )
+      elif [[ "${COMP_WORDS[2]}" == "model" ]]; then
+        COMPREPLY=( $(compgen -W "--engine --phase --no-check --json cursor copilot opencode" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "budget" ]]; then
         COMPREPLY=( $(compgen -W "--max-tokens --max-runs --max-hours --max-phases --resume --no-run --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "run" ]]; then
@@ -314,7 +316,7 @@ _af() {
       elif [[ "${COMP_WORDS[2]}" == "status" || "${COMP_WORDS[2]}" == "stop" || "${COMP_WORDS[2]}" == "pause" ]]; then
         COMPREPLY=( $(compgen -W "--json --force" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget retry --json --dry-run" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model retry --json --dry-run" -- "${cur}") )
       fi
       ;;
     service)
@@ -343,7 +345,10 @@ _af() {
       COMPREPLY=( $(compgen -W "test --json" -- "${cur}") )
       ;;
     wizard)
-      COMPREPLY=( $(compgen -W "--list --set --dry-run --print --json retro-rpg-example" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--list --set --dry-run --print --no-check --json retro-rpg-example" -- "${cur}") )
+      ;;
+    models)
+      COMPREPLY=( $(compgen -W "--engine --refresh --json cursor copilot opencode" -- "${cur}") )
       ;;
     eval)
       if [[ ${COMP_CWORD} -eq 2 ]]; then

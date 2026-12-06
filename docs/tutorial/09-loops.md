@@ -65,6 +65,18 @@ are on the local Mini (`127.0.0.1`); each button's tooltip is the CLI equivalent
 | **Dead runner** | `Runner stopped unexpectedly (pid … is not running).` | `aflt --space <s> loop resume <name> --force` (dashboard **Resume (force)**). |
 | **Waiting for approval** | `Waiting for approval before phase ….` If space notify is off: spaces do not inherit a global hook — set `notify.url` in that space's `config.json`, then `aflt --space <s> notify test`. | `aflt --space <s> loop approve <name>` then `aflt --space <s> loop resume <name>`. |
 | **Phase failed** | `Phase failed: …` (last error / eval tail). | `aflt --space <s> loop retry <name> [--phase id]` or `aflt --space <s> loop resume <name> --force`. Open Making of for the full log. |
+| **Model not available** | `warning: m0 used Auto; claude-opus-5.5 isn't available` | `aflt --space <s> loop model <name> <id>` (ids: `aflt models --engine <e>`). |
+
+### Changing the model
+
+`aflt loop model <name> <id> [--engine E] [--phase ID] [--no-check] [--json]`
+checks the id with the engine (Cursor: `cursor-agent models`; Copilot: a short
+probe) and saves it to every copy of the definition. The loop uses it from the
+next phase: `Loop "<name>" will use <id> from the next phase.` A running loop
+picks it up before its next phase starts; the current phase finishes on the
+old model. `--phase` changes one phase; a loop-level change leaves phases that
+set their own model alone and lists them. `--engine` also switches the engine
+for phases that have not finished. With no id, it shows the current model.
 
 State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
 

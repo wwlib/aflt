@@ -21,6 +21,8 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 ## What's new (Unreleased)
 
+- **Engine models** — model ids come from the engine, never from recipes (`lib/engine-models.js`: `listModels`, `checkModel`, `checkModelSync`, `normalizeLoose`, `friendlyNameFor`). Cursor: `cursor-agent models` (fallback `--list-models`, 8 s timeout); OpenCode: `opencode models`; both saved for 24 h in `<fleet root>/cache/models-<engine>.json`. Copilot: known ids plus a `copilot --model <id> -p ping` probe at save time. `aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]` (`setLoopModel` → `updateLoopModel`) checks the id, updates every definition copy, and applies from the next phase (a running loop reads `loops/<name>/model-request.json` before its next phase). `aflt models [--engine E] [--refresh] [--json]` lists ids. `loop init --model` and `wizard --set model=` check first (`--no-check`; `AFLT_NO_MODEL_CHECK=1`). A run-time fallback to Auto is a `model-fallback` warning in `aflt loop status`. Recipe `models` maps are gone (old ones load but never gate); wizard validation uses the engine from current values. In test runs no engine is started unless `spawn` is injected. Tests: `test/engine-models.test.js`, `test/loop-model.test.js`, `test/wizard-models.test.js`.
+
 - **Quiet, structured warnings** — new `lib/warnings.js`: warnings are `{ code, message, hint?, field? }` objects (they still read as their message when used as text). `loop.validateFile`, `loop.startFromFile`, and `loop-init` `initLoop` / `checkLoopPolicy` return them and never print (`startFromFile` no longer writes `WARNING:` to stderr; `quiet` is accepted everywhere and silences `initLoop`'s progress log). The CLI prints each distinct warning once per command (`printWarnings`, with its hint on the next line); `--json` output carries the objects. The budget warnings come from one place (`budgetWarnings`), shared by loop validation and `loop init`'s checks: an omitted or explicit `"unlimited"` `budget.maxPhases` no longer warns (opt back in with `validateFile(..., { warnUnlimitedPhases: true })`). Built-in wizard recipes write `"unlimited"` for budget caps (patch type `numberOrUnlimited`) instead of deleting the field, and the `phaseCount` review check accepts `m0-init` style ids. Tests: `test/loop-warnings.test.js`.
 
 - **aflt starts its own loop runners** — new `lib/loop-runner-ensure.js` `ensureLoopRunner(name, { home, spawn })`: a live `runner.lock` pid (or a runner spawned in the last two minutes that has not taken the lock yet) means nothing happens; otherwise it starts a detached `aflt loop resume <name>` logging to `<home>/logs/loop-<name>.log`. `aflt loop start` registers then launches it and prints one line (`Loop X is running in the background. Watch it: aflt --interactive` / `is already running`); `loop approve`, `loop retry` (now returns at once instead of waiting), `loop budget --resume`, and new `loop resume --detach` use the same helper; `--no-run` records the signal only. `loop start` is idempotent: a loop already registered and queued/running/waiting is left untouched (no second registration, no repeated warnings, no new sessions). The runner never calls a dashboard; the dashboard scheduler stays until PR 8. `lib/loop-space-runner.js` is now a thin shim. Under `AGENTFLEET_TEST_HERMETIC=1` the default spawn refuses to start a real runner. Tests: `test/loop-runner-ensure.test.js`.
@@ -534,7 +536,7 @@ Long-running phases without a bot waking aflt: each phase runs a prompt in a Cur
 
 ```bash
 aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing] [--isolated]   # new looped project; --guidance copies into docs/guidance/
-aflt loop init [--engine E] [--build-model M --plan-model M] [--var k=v]... [--dry-run] [--force] [--isolated] [--json]   # draft .agentfleet/loop.json from SPEC.md/AGENTS.md
+aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--var k=v]... [--dry-run] [--force] [--isolated] [--no-check] [--json]   # draft .agentfleet/loop.json from SPEC.md/AGENTS.md; models checked with the engine first
 aflt loop validate <file.json> [--json]
 aflt loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
 aflt loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
@@ -544,6 +546,8 @@ aflt loop status [name] [--json]
 aflt loop stop <name> [--json]
 aflt loop resume <name> [--detach] [--json]   # run in this process from saved state; --detach starts a background runner
 aflt loop approve <name> [--json] [--no-run]  # release gate: "approve", then start a background runner
+aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]   # check with the engine, save to every copy, use from the next phase; no id = show
+aflt models [--engine E] [--refresh] [--json]   # model ids the engine offers (cursor-agent models / opencode models, saved 24 h; Copilot known ids)
 aflt making-of <name> [--out file.html] [--serve] [--with-files] [--json]   # review every AI call + commit
 ```
 

@@ -580,6 +580,8 @@ aflt loop resume <name> [--detach]          # launch saved-state runner; wait in
 aflt loop approve <name>                    # release gate: "approve" and start a background runner
 aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume]
 aflt loop retry <name> [--phase id]         # reset a failed phase and start a background runner
+aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check]   # checked with the engine; used from the next phase
+aflt models [--engine E] [--refresh] [--json]   # model ids the engine offers (cursor-agent models; Copilot known ids)
 
 # Portable Copilot-friendly example (empty git repo cwd; set AGENTFLEET_ENGINE=copilot once)
 # export AGENTFLEET_ENGINE=copilot

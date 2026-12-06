@@ -63,6 +63,25 @@ export COPILOT_MODEL=claude-sonnet-5.5   # any model your Copilot plan offers; `
 # or set "model" on the loop JSON / phase
 ```
 
+Model ids come from the engine, not from aflt. See what an engine offers, and
+change the model of a loop that is already running:
+
+```bash
+aflt models --engine cursor            # ids from `cursor-agent models` (saved for 24 h; --refresh asks again)
+aflt models --engine copilot           # Copilot has no list command: known ids, checked when you save one
+aflt loop model hello-aflt claude-sonnet-5.5          # checked with the engine, then used from the next phase
+aflt loop model hello-aflt gpt-5.2 --phase m3         # only phase m3
+aflt loop model hello-aflt claude-opus-5-5-high --engine cursor   # switch engine too
+aflt loop model hello-aflt                            # show the current model
+```
+
+Cursor and Copilot name the same model differently (`claude-opus-5-5-high` on
+Cursor, `claude-opus-5.5` on Copilot). An id the engine does not know is refused
+with a "Did you mean …?" suggestion; `--no-check` saves it anyway. `aflt loop
+init --model` and `aflt wizard --set model=` run the same check. If a phase
+still falls back to Auto at run time, `aflt loop status` shows a warning such
+as `m0 used Auto; claude-opus-5.5 isn't available`.
+
 ## 4. Empty repo + isolated space
 
 ```bash

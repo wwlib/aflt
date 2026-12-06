@@ -579,7 +579,7 @@ Usage:
                             [--out .agentfleet/loop.json] [--dry-run] [--force]
                             [--no-gate] [--no-dashboard] [--no-agents-pointer]
                             [--budget-credits N] [--budget-hours N] [--isolated]
-                            [--var k=v]... [--json]
+                            [--var k=v]... [--no-check] [--json]
                             Draft a loop from SPEC.md / AGENTS.md: the engine
                             (headless) writes the loop JSON + prompts/ following
                             templates/loop-guide.md (m0 builds tests + eval, a
@@ -595,6 +595,9 @@ Usage:
                             and a copy under loops/definitions for the
                             dashboard editor. Uses the space in .agentfleet.json.
                             Prints isolation warnings; --isolated refuses.
+                            A --model / --build-model / --plan-model id is
+                            checked with the engine first (aflt models);
+                            --no-check skips that.
   aflt loop validate <file> [--json]
                             Validate a loop definition JSON file (schema,
                             phases, eval, allow/onPass). Exit 1 on errors.
@@ -673,6 +676,20 @@ Usage:
                             copies. unlimited / omit removes a cap. --resume
                             re-queues the loop after raising a limit and starts
                             a background runner when none is running.
+  aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]
+                            Show the loop's model, or change it from the next
+                            phase on (state, definition copies, project
+                            loop.json). The id is checked with the engine first
+                            (Cursor/OpenCode: must be in its list; Copilot: one
+                            short probe run); --no-check skips that. --engine
+                            switches the engine too; --phase changes one phase.
+                            A running loop picks the change up before its next
+                            phase. Phases with their own model keep it.
+  aflt models [--engine E] [--refresh] [--json]
+                            Model ids an engine accepts: \`cursor-agent models\`
+                            / \`opencode models\` (saved for 24 h under
+                            ~/.agentfleet/cache/), or Copilot's built-in list.
+                            --refresh asks the engine again.
   aflt loop retry <name> [--phase id] [--json] [--no-run]
                             Reset a failed phase to pending and start a
                             background runner (default phase: current / last
@@ -779,9 +796,10 @@ Global flags:
                             --view wizard opens the Wizard tab. Does not use -i
                             (reserved for resume/import picker).
   aflt wizard [--list] [<recipe>] [--set name=value ...] [--dry-run] [--print]
-                            [--json]   List or preview multi-step project recipes
-                            (no execution). TTY aflt wizard alone opens --interactive
-                            on the Wizard view.
+                            [--no-check] [--json]   List or preview multi-step
+                            project recipes (no execution). TTY aflt wizard alone
+                            opens --interactive on the Wizard view. --set model=ID
+                            is checked with the engine (--no-check skips).
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
                             AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
@@ -832,7 +850,10 @@ Environment:
                             defaultModel for Copilot)
   AGENTFLEET_COPILOT_FALLBACK_MODEL  When Copilot's account default model is
                             unavailable, retry with this model (default auto;
-                            set to none/empty to disable)
+                            set to none/empty to disable). The phase records a
+                            warning ("m0 used Auto; <model> isn't available").
+  AFLT_NO_MODEL_CHECK     Set to 1 to skip checking model ids with the engine
+                            before they are saved (same as --no-check)
   AGENTFLEET_OPENCODE_BIN Override opencode binary
   AGENTFLEET_OPENCODE_HOME OpenCode data dir (default ~/.local/share/opencode)
   AGENTFLEET_VIA          Default --via backend (resume --all; also overrides
@@ -858,7 +879,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--no-run] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | retry <name> [--phase id] [--no-run] [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -970,6 +991,8 @@ function earlyHelpUsage(argv) {
           '[--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]'
         );
       if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json] [--no-run]';
+      if (sub === 'model')
+        return 'usage: aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]';
       return LOOP_USAGE;
     case 'space':
       return SPACE_USAGE;
@@ -982,8 +1005,10 @@ function earlyHelpUsage(argv) {
     case 'wizard':
       return (
         'usage: aflt wizard --list [--json]\n' +
-        '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--json]'
+        '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--no-check] [--json]'
       );
+    case 'models':
+      return 'usage: aflt models [--engine E] [--refresh] [--json]';
     case 'guide':
     case 'guides':
       return 'usage: aflt guide [<name>] [--path | --url] [--json]';
@@ -1195,6 +1220,9 @@ async function main() {
       break;
     case 'wizard':
       await cmdWizard(rest);
+      break;
+    case 'models':
+      await cmdModels(rest);
       break;
     case 'guide':
     case 'guides':
@@ -1429,6 +1457,7 @@ async function cmdLoopInit(argvRest) {
   const noAgents = recoverBoolFlag(flags, 'no-agents-pointer', positional);
   const noGate = recoverBoolFlag(flags, 'no-gate', positional);
   const isolated = recoverBoolFlag(flags, 'isolated', positional);
+  const noCheck = recoverBoolFlag(flags, 'no-check', positional);
   const cwd = typeof flags.cwd === 'string' ? path.resolve(flags.cwd) : process.cwd();
   const loopInit = require('../lib/loop-init');
   let engineName = null;
@@ -1462,6 +1491,7 @@ async function cmdLoopInit(argvRest) {
       agentsPointer: !noAgents,
       gate: noGate ? false : undefined,
       isolated,
+      noCheck,
       budgetCredits: str('budget-credits'),
       budgetHours: str('budget-hours'),
       timeoutSec: str('timeout') ? Number(str('timeout')) : undefined,
@@ -2157,18 +2187,54 @@ function headlessRunningMessage(session) {
 }
 
 async function cmdWizard(argv) {
-  const { cmdWizard: runWizard } = require('../lib/interactive/wizard/cli');
+  const { cmdWizardChecked } = require('../lib/interactive/wizard/cli');
   if (!argv.length && process.stdin.isTTY && process.stdout.isTTY) {
     await require('../lib/interactive').run({ initialView: 'wizard' });
     return;
   }
-  const result = runWizard(argv);
+  const result = await cmdWizardChecked(argv);
   if (!result.ok) {
     fail(result.error || 'wizard failed');
     return;
   }
   if (result.json) emitJson(result.json);
   else if (result.text) process.stdout.write(result.text);
+}
+
+/** aflt models: model ids an engine accepts (live list, 24 h cache, or built-in). */
+async function cmdModels(argv) {
+  const { args, flags } = parseArgs(argv);
+  const rest = args.slice();
+  const asJson = recoverBoolFlag(flags, 'json', rest);
+  const refresh = recoverBoolFlag(flags, 'refresh', rest);
+  let engine;
+  try {
+    engine = flags.engine && flags.engine !== true
+      ? config.validateEngine(String(flags.engine))
+      : require('../lib/engine').resolveEngine({}).engine;
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  const engineModels = require('../lib/engine-models');
+  const listed = await engineModels.listModels(engine, { refresh });
+  if (asJson) {
+    emitJson({
+      ok: true,
+      engine,
+      source: listed.source,
+      message: listed.message || null,
+      models: listed.models.map((m) => ({ id: m.id, name: m.name, note: m.note || null })),
+    });
+    return;
+  }
+  const w = Math.max(...listed.models.map((m) => m.id.length), 4);
+  const lines = listed.models.map((m) => `  ${m.id.padEnd(w)}  ${m.name}${m.note && m.note !== 'built-in' ? ` (${m.note})` : ''}`);
+  const from = { live: `from ${engine}`, cache: 'saved list', builtin: 'built-in list' }[listed.source] || listed.source;
+  process.stdout.write(`${engineModels.engineLabel(engine)} models (${from}):\n${lines.join('\n')}\n`);
+  if (listed.message) process.stdout.write(`${listed.message}\n`);
+  if (engine === 'copilot') {
+    process.stdout.write('Copilot has no list command; other ids are checked with Copilot before they are saved.\n');
+  }
 }
 
 function cmdGuide(argv) {
@@ -8946,6 +9012,7 @@ async function cmdLoop(argv) {
       'stop',
       'init',
       'budget',
+      'model',
       'retry',
     ].includes(sub)
   ) {
@@ -8979,7 +9046,7 @@ async function cmdLoop(argv) {
     if ((sub === 'run' || sub === 'continue' || sub === 'init') && !hasHelpFlag(argv)) {
       enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
     } else if (
-      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'retry'].includes(sub)
+      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'model', 'retry'].includes(sub)
     ) {
       const loopInit = require('../lib/loop-init');
       try {
@@ -9422,6 +9489,7 @@ async function cmdLoop(argv) {
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
           `runsUsed: ${result.runsUsed}`,
+          `model: ${result.model || 'engine default'} (${result.engine || 'default engine'})`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,
           result.goal ? `goal: ${result.goal}` : null,
@@ -9443,6 +9511,7 @@ async function cmdLoop(argv) {
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
           ...phaseLines,
+          ...mergeWarnings(result.warnings).map((w) => `warning: ${w.message}`),
         ]
           .filter(Boolean)
           .join('\n') + '\n'
@@ -9720,6 +9789,84 @@ async function cmdLoop(argv) {
       }
     }
     await notify.flushPendingNotifies();
+    return;
+  }
+
+  if (sub === 'model') {
+    const rest = args.slice(1);
+    const noCheck = recoverBoolFlag(flags, 'no-check', rest);
+    const json = recoverBoolFlag(flags, 'json', rest) || asJson;
+    const [name, modelId] = rest;
+    const modelUsage = 'usage: aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]';
+    if (!name) fail(modelUsage, { json });
+    const engineFlag = typeof flags.engine === 'string' ? flags.engine : null;
+    const phaseFlag = typeof flags.phase === 'string' ? flags.phase : null;
+    if (!modelId) {
+      let report;
+      try {
+        report = loopLib.statusReport(name, { space: currentSpaceName() || null });
+      } catch (err) {
+        fail(err.message, { json });
+      }
+      if (!report.ok) fail(report.error || 'loop model failed', { json });
+      const own = ((report.definition && report.definition.phases) || []).filter((p) => p.model);
+      if (json) {
+        emitJson({
+          ok: true,
+          name: report.name,
+          engine: report.engine,
+          model: report.model,
+          phases: own.map((p) => ({ id: p.id, engine: p.engine, model: p.model })),
+        });
+      } else {
+        const lines = [`Loop "${report.name}" uses ${report.model || 'the engine default'} on ${report.engine || 'the default engine'}.`];
+        for (const p of own) lines.push(`  ${p.id} uses ${p.model}${p.engine ? ` on ${p.engine}` : ''}`);
+        lines.push(`Change it: aflt${loopCliSpaceFlag()} loop model ${report.name} <id>   (list ids: aflt models)`);
+        process.stdout.write(lines.join('\n') + '\n');
+      }
+      return;
+    }
+    let result;
+    try {
+      result = await loopLib.setLoopModel(name, { model: modelId, engine: engineFlag, phaseId: phaseFlag }, { noCheck });
+    } catch (err) {
+      fail(err.message, { json });
+    }
+    if (!result.ok) {
+      if (json) {
+        emitJson({ ok: false, error: result.error, suggestion: result.suggestion || null });
+        process.exitCode = 1;
+        return;
+      }
+      fail(result.error || 'loop model update failed');
+    }
+    if (json) {
+      emitJson({
+        ok: true,
+        name: result.name,
+        model: result.model,
+        engine: result.engine,
+        phaseId: result.phaseId,
+        changed: result.changed,
+        pending: result.pending,
+        keepOwnModel: result.keepOwnModel,
+        checked: Boolean(result.check && result.check.checked),
+        copies: result.copies,
+      });
+      return;
+    }
+    const lines = [
+      result.phaseId
+        ? `Phase ${result.phaseId} of loop "${result.name}" will use ${result.model} the next time it runs.`
+        : `Loop "${result.name}" will use ${result.model} from the next phase.`,
+    ];
+    if (result.keepOwnModel && result.keepOwnModel.length) {
+      lines.push(
+        `These phases keep their own model: ${result.keepOwnModel.map((p) => `${p.id} (${p.model})`).join(', ')}. Change one with --phase <id>.`
+      );
+    }
+    if (noCheck) lines.push(`Not checked with ${result.engine}.`);
+    process.stdout.write(lines.join('\n') + '\n');
     return;
   }
 
