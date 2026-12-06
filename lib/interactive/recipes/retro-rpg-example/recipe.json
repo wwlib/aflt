@@ -155,7 +155,7 @@
       "id": "pin-loop-policy",
       "title": "Pin plannedPhaseGate + engine + budgets",
       "kind": "config-edit",
-      "explanation": "Apply Do-not-disturb / approval policy onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine}, budget.maxTokens={maxTokens}, budget.maxPhases={maxPhases}, budget.maxHours={maxHours}, budget.maxRuns={maxRuns}. When plannedPhaseGate is none, also clear phase-level gate:approve on plan-next (and any other approve gates) so the kickoff cannot leave an unattended loop waiting. Unlimited budget values remove any kickoff-invented caps.",
+      "explanation": "Apply Do-not-disturb / approval policy onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine}, budget.maxTokens={maxTokens}, budget.maxPhases={maxPhases}, budget.maxHours={maxHours}, budget.maxRuns={maxRuns}. When plannedPhaseGate is none, also clear phase-level gate:approve on plan-next (and any other approve gates) so the kickoff cannot leave an unattended loop waiting. Unlimited budget values are written as \"unlimited\", replacing any kickoff-invented caps.",
       "path": "{projectDir}/.agentfleet/loop.json",
       "patch": {
         "plannedPhaseGate": "{plannedPhaseGate}",
@@ -166,10 +166,10 @@
         "budget.maxRuns": "{maxRuns}"
       },
       "patchTypes": {
-        "budget.maxTokens": "numberOrUnset",
-        "budget.maxPhases": "numberOrUnset",
-        "budget.maxHours": "numberOrUnset",
-        "budget.maxRuns": "numberOrUnset"
+        "budget.maxTokens": "numberOrUnlimited",
+        "budget.maxPhases": "numberOrUnlimited",
+        "budget.maxHours": "numberOrUnlimited",
+        "budget.maxRuns": "numberOrUnlimited"
       },
       "normalizePhaseGates": "{plannedPhaseGate}",
       "cwd": "{projectDir}"

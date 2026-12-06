@@ -257,7 +257,7 @@ describe('loop-space-runner compatibility shim', () => {
 });
 
 describe('aflt loop start is idempotent', () => {
-  it('two starts: one registration, one runner spawn, no new sessions, one warning', () => {
+  it('two starts: one registration, one runner spawn, no new sessions, one coded warning (nothing printed)', () => {
     // onPass commit without allow.commit produces a validation warning, so we can prove it prints once.
     const body = def();
     body.phases[0].onPass = 'commit';
@@ -310,8 +310,15 @@ describe('aflt loop start is idempotent', () => {
       1,
       'registered once'
     );
-    const warnings = written.filter((w) => w.startsWith('WARNING:'));
-    assert.equal(warnings.length, 1, `warning printed once, got: ${written.join('')}`);
+    // The library never prints (spec 7.3): the warning comes back once, coded,
+    // on the first start and not at all on the repeat.
+    assert.deepEqual(
+      written.filter((w) => w.startsWith('WARNING:')),
+      [],
+      `library printed: ${written.join('')}`
+    );
+    assert.deepEqual(first.warnings.map((w) => w.code), ['on-pass-not-allowed']);
+    assert.deepEqual(second.warnings, []);
   });
 
   it('start on a live runner (lock held) spawns nothing and changes nothing', () => {

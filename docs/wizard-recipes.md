@@ -43,7 +43,7 @@ Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two buil
 
 `path`, `string`, `port`, `tokenBudget`, `budgetLimit`, `model`, `engine`, `choice`, `bool` — optional `validation.regex`, `validation.min`, `validation.choices`.
 
-`tokenBudget` and `budgetLimit` both accept `unlimited` (the default for recipes that offer them) or a positive integer. They are meant for optional `budget` caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`). With `unlimited`, omit the field (no cap / **no limits**). The TUI shows `unlimited` as **no limits**.
+`tokenBudget` and `budgetLimit` both accept `unlimited` (the default for recipes that offer them) or a positive integer. They are meant for optional `budget` caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`). With `unlimited`, the recipe writes the word `"unlimited"` into loop.json (patch type `numberOrUnlimited`) so the choice is recorded rather than the field going missing. The TUI shows `unlimited` as **no limits**.
 
 `model` variables use per-engine pick lists (from `lib/loop-init` defaults plus fallbacks) with free-text override in the TUI (`/` or `e` on the model field). Changing `engine` keeps a custom model or list selection when it still applies; otherwise the default for that engine is used (Cursor and the built-in recipe default to `auto`).
 
@@ -53,7 +53,7 @@ Optional top-level **`loopInitVars`**: array of variable names to pass through t
 
 `aflt init` commands that include a resolved `{project}` always get an explicit `--space {project}` at resolve time when missing, so a Wizard/TUI started under another ambient space still creates and binds the project's own space.
 
-`config-edit` patches may use dotted paths (e.g. `budget.maxTokens`, `budget.maxPhases`) and `patchTypes` of `numberOrUnset` / `tokens` (value `unlimited` / empty / `0` **deletes** the key so a kickoff-invented cap cannot stick). Optional `normalizePhaseGates: "{plannedPhaseGate}"` clears phase-level `gate: "approve"` (including on `type: "plan-next"` planner phases) when the resolved value is `none`, so an unattended / Do-not-disturb choice cannot sit at `loop.gate.waiting`. When the value is `approve`, phase gates are left alone.
+`config-edit` patches may use dotted paths (e.g. `budget.maxTokens`, `budget.maxPhases`) and `patchTypes` of `numberOrUnlimited` (value `unlimited` / empty / `0` writes the string `"unlimited"`, replacing any kickoff-invented cap; this is what the built-in recipes use), or the older `numberOrUnset` / `tokens` (same values **delete** the key). Optional `normalizePhaseGates: "{plannedPhaseGate}"` clears phase-level `gate: "approve"` (including on `type: "plan-next"` planner phases) when the resolved value is `none`, so an unattended / Do-not-disturb choice cannot sit at `loop.gate.waiting`. When the value is `approve`, phase gates are left alone.
 
 Choice variables may set `choiceLabels` (map of stored value → UI label). The built-in default for `plannedPhaseGate` is `none`, shown as **Do not disturb (never wait for approval)**; budget caps (`maxTokens`, `maxPhases`, `maxHours`, `maxRuns`) default to `unlimited`, shown as **no limits**.
 
@@ -64,7 +64,7 @@ Choice variables may set `choiceLabels` (map of stored value → UI label). The 
 | `edit-file` | Optional `seedFrom` (copy if missing only; warn if an existing file differs from the seed), then `$EDITOR` |
 | `command` | Shell command(s); `commits: true` needs `y` before `git commit` |
 | `aflt` | Same as `command` but `aflt …` is rewritten to `node <installed-package>/bin/af.js …` at resolve time (TUI and dry-run preview) |
-| `config-edit` | JSON patch (dotted paths; `patchTypes` for `bool` / `numberOrUnset`); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
+| `config-edit` | JSON patch (dotted paths; `patchTypes` for `bool` / `numberOrUnlimited` / `numberOrUnset`); file must exist unless step sets `createIfMissing: true` (default **off**; creates parent dirs + JSON with only patched keys) |
 | `review-gate` | Checklist + `checks` (see below) + optional file paths |
 | `choice` | User picks one of several `options[].command` |
 | `ensure-dashboard` | Reuse any live `aflt dashboard --serve` with `?space={space}` (or start one unbound serve if none is running); prints the dashboard URL |
@@ -80,7 +80,7 @@ Choice variables may set `choiceLabels` (map of stored value → UI label). The 
 | `protectedPathsInclude` | `paths[]` (checks `protected.paths`) | pass/fail |
 | `budgetAtLeast` | `maxPhases`, `maxRuns`, `maxHours` (floors; omitted / unlimited caps pass as **no limits**) | pass/warn |
 | `everyPhaseEvalCommandNonEmpty` | | pass/fail/warn |
-| `phaseCount` | `exact` or `about` (counts `mN` build phases only; missing eval/plan-next fails) | pass/fail |
+| `phaseCount` | `exact` or `about` (counts `mN` build phases only, including short descriptive ids like `m0-init`; missing eval/plan-next fails) | pass/fail |
 | `specMentions` | `keywords[]` | pass/warn only |
 
 ## Interactive TUI (Wizard view)

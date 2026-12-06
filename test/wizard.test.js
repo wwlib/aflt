@@ -545,11 +545,11 @@ describe('retro-rpg-example resolved commands', () => {
     assert.equal(gatePin.normalizePhaseGates, 'none');
     for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
       assert.ok(gatePin.patch[key], key);
-      assert.equal(gatePin.patch[key].__afltUnset, true, key);
+      assert.equal(gatePin.patch[key], 'unlimited', key);
     }
     const pinStep = entry.recipe.steps.find((st) => st.id === 'pin-loop-policy');
     for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
-      assert.equal(pinStep.patchTypes[key], 'numberOrUnset', key);
+      assert.equal(pinStep.patchTypes[key], 'numberOrUnlimited', key);
     }
     const ppg = entry.recipe.variables.find((v) => v.name === 'plannedPhaseGate');
     assert.match(ppg.choiceLabels.none, /Do not disturb/);
@@ -677,7 +677,7 @@ describe('wizard --set', () => {
     const pin = r.json.steps.find((s) => s.id === 'pin-loop-policy');
     assert.equal(pin.patch['budget.maxTokens'], 1234);
     assert.equal(pin.patch['budget.maxPhases'], 20);
-    assert.equal(pin.patch['budget.maxHours'].__afltUnset, true);
+    assert.equal(pin.patch['budget.maxHours'], 'unlimited');
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
@@ -716,7 +716,7 @@ describe('wizard recipes share generic unattended mechanisms', () => {
       const pin = recipe.steps.find((s) => s.id === 'pin-loop-policy');
       assert.equal(pin.normalizePhaseGates, '{plannedPhaseGate}');
       for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
-        assert.equal(pin.patchTypes[key], 'numberOrUnset', key);
+        assert.equal(pin.patchTypes[key], 'numberOrUnlimited', key);
       }
     });
   }
@@ -762,7 +762,7 @@ describe('quick-example resolved commands', () => {
     assert.equal(gatePin.patch.plannedPhaseGate, 'none');
     assert.equal(gatePin.patch.engine, 'cursor');
     for (const key of ['budget.maxTokens', 'budget.maxPhases', 'budget.maxHours', 'budget.maxRuns']) {
-      assert.equal(gatePin.patch[key].__afltUnset, true, key);
+      assert.equal(gatePin.patch[key], 'unlimited', key);
     }
 
     const review = steps.find((s) => s.id === 'review-gate');

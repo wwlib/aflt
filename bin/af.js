@@ -14,6 +14,7 @@ const copilot = require('../lib/copilot');
 const opencode = require('../lib/opencode');
 const engine = require('../lib/engine');
 const permissions = require('../lib/permissions');
+const { printWarnings, mergeWarnings } = require('../lib/warnings');
 const config = require('../lib/config');
 const backends = require('../lib/backends');
 const runlib = require('../lib/run');
@@ -1498,7 +1499,7 @@ async function cmdLoopInit(argvRest) {
   const out = [];
   out.push(`drafted ${result.outRel} (${result.attempts.length} attempt(s)); validated and checks policy ok`);
   for (const line of result.summary) out.push(line);
-  for (const w of result.warnings || []) out.push(`WARNING: ${w}`);
+  for (const w of mergeWarnings(result.warnings)) out.push(`WARNING: ${w.message}`);
   if (result.usage) {
     const u = result.usage;
     const bits = [];
@@ -9053,12 +9054,10 @@ async function cmdLoop(argv) {
             : '') +
           '\n'
       );
-      for (const w of result.warnings || []) {
-        process.stderr.write(`WARNING: ${w}\n`);
-      }
+      printWarnings(result.warnings);
     } else {
       for (const e of result.errors || []) process.stderr.write(`error: ${e}\n`);
-      for (const w of result.warnings || []) process.stderr.write(`WARNING: ${w}\n`);
+      printWarnings(result.warnings);
     }
     process.exitCode = result.ok ? 0 : 1;
     return;
@@ -9317,7 +9316,10 @@ async function cmdLoop(argv) {
       });
     } else if (result.errors) {
       for (const e of result.errors) process.stderr.write(`error: ${e}\n`);
+      printWarnings(result.warnings);
     } else if (result.ok) {
+      // The library does not print; show each warning once, before the result line.
+      printWarnings(result.warnings);
       process.stdout.write(`${loopStartLine(name, result)}\n`);
       if (runnerFailed) {
         process.stderr.write(
