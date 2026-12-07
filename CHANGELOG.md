@@ -5,6 +5,13 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.12.0 (2026-12-07)
+
+- **Docs: README logos, retro-rpg screenshots, and Making of aflt** — logo row, refreshed dashboard shots, and `docs/making-of-aflt.md` (#35).
+- **`aflt setup --herdr --force`** — `--force` is passed through to Herdr templates and panel install (#37).
+- **Docs: new Herdr screenshot and refreshed Herdr docs** (#38).
+- **CI installs dependencies and keeps engine-model tests hermetic** — the test workflow runs `npm ci` so optional `ink`/`react` and `ink-testing-library` are present; hung engine-model fakes keep the event loop alive until kill, and loop-model runner cases stub `AGENTFLEET_CURSOR_BIN` / `AGENTFLEET_COPILOT_BIN` (#39).
+
 - **Loop tokens: one count everywhere** — the dashboard, the live view and `aflt loop status [--json]` now read a loop's tokens and turns from one function (`loop.loopUsageTotals`, also exported as `loopUsageForDisplay`) over all its step sessions, always in the loop's own space. Before, a dashboard or live view started from another home read that home's copy of the session files, so a Cursor loop could show `~712 tok · 1 turn · estimated` in one place and millions of tokens in another. When any step has engine-reported usage, the total counts reported turns only and says how many estimated turns were left out (`estimatedTurnsNotCounted`; dashboard: `N estimated not counted`); totals are marked estimated (`~`, *(estimated)*) only when no engine reported anything. The loop's token limit uses the same total. `aflt loop status` (text) gains a `tokens:` line.
 - **Fix: session files written into the wrong home** — dashboard and live-view turn capture for a viewed space (`turns.appendTurn`, `syncCursorSession` / `syncCopilotSession` / `syncOpencodeSession`, the turns index and `usage-summary.json` rebuild) now write into that space instead of the viewing process's home. Stray copies left in `~/.agentfleet/runs/` by older versions are no longer read for loops and can be removed by hand.
 - **Cursor loop calls show while a step runs** — a Cursor step's stream-json events are appended to `runs/<session>/engine/cursor-<chat>-<start>.stream.jsonl` line by line as they arrive (only complete lines; a crash leaves a readable file), and `runs/<session>/calls.jsonl` is rebuilt from it at most every 5 seconds. The making-of page, the dashboard and the live view show the calls of the running step instead of 0 until it passes. The final copy at the end of the step replaces the live file. Cursor still reports token usage once, at the end of each run. `aflt run` (one-off tasks) is unchanged.
