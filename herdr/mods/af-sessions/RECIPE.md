@@ -1,6 +1,6 @@
 # aflt sessions
 
-![Herdr with the aflt sessions panel in the sidebar (screenshot predates the rename and space picker)](../../../docs/images/herdr.png)
+![Herdr desktop with the aflt sessions panel, space picker, and a Copilot agent tab](../../../docs/images/herdr.png)
 
 A Herdr sidebar panel that lists AgentFleet (`aflt`) tracked sessions, shows
 lifecycle and live Herdr runtime, and focuses or resumes them. A space picker
