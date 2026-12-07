@@ -2,7 +2,7 @@
 
 Short guide to run `examples/loops/self-improve.json` in a dedicated git worktree with isolated AgentFleet state. Design background and implementation status: [self-improving-loop-design.md](self-improving-loop-design.md).
 
-**CLI-only quick start** (hello-aflt tile dungeon on a fresh Mac): [cli-quickstart-loops.md](cli-quickstart-loops.md).
+**Live-view / CLI quick start** (Tile Quest RPG from `aflt --interactive`, or hello-aflt from the CLI): [cli-quickstart-loops.md](cli-quickstart-loops.md).
 
 ## Prerequisites
 
