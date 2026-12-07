@@ -45,10 +45,9 @@ function sanitizePath(raw) {
   return [hermeticDir, ...parts].join(delim);
 }
 
-// A developer shell may export the fleet space, default engine, or model for
-// live runs (docs/copilot-live-test.md). Those must not leak into the suite.
+// A developer shell may export the default engine or model for live runs
+// (docs/copilot-live-test.md). Those must not leak into the suite.
 for (const key of [
-  'AFLT_SPACE',
   'AGENTFLEET_ENGINE',
   'COPILOT_MODEL',
   'AGENTFLEET_COPILOT_FALLBACK_MODEL',

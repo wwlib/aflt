@@ -25,7 +25,6 @@ describe('aflt init (new looped project)', () => {
   function af(args, extra = {}) {
     const env = { ...process.env, HOME: home, ...extra };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     return spawnSync(process.execPath, [afJs, ...args], { cwd: work, env, encoding: 'utf8', timeout: 30000 });
   }
 
@@ -103,7 +102,6 @@ describe('aflt init (new looped project)', () => {
     assert.equal(af(['init', 'spacey', '--dir', dir, '--yes', '--engine', 'copilot']).status, 0);
     const env = { ...process.env, HOME: home };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const res = spawnSync(process.execPath, [afJs, 'loop', 'init', '--dry-run', '--json'], { cwd: dir, env, encoding: 'utf8' });
     assert.equal(res.status, 0, res.stderr);
     const out = JSON.parse(res.stdout);
@@ -112,11 +110,9 @@ describe('aflt init (new looped project)', () => {
     assert.match(out.prompt, /Engine: copilot/);
   });
 
-  it('ignores ambient AFLT_SPACE and binds the project space by name', () => {
-    // Simulate wizard/TUI started under another space: env only, no --space flag.
+  it('a leftover AFLT_SPACE in the environment is ignored; init binds the project space by name', () => {
     const env = { ...process.env, HOME: home, AFLT_SPACE: 'ambient-other' };
     delete env.AGENTFLEET_HOME;
-    // Pre-create ambient space so env selection is valid.
     assert.equal(
       spawnSync(process.execPath, [afJs, 'space', 'create', 'ambient-other'], {
         cwd: work,
@@ -139,7 +135,7 @@ describe('aflt init (new looped project)', () => {
     assert.ok(fs.existsSync(path.join(home, '.agentfleet', 'spaces', 'own-space', 'config.json')));
   });
 
-  it('honors explicit --space even when AFLT_SPACE differs', () => {
+  it('honors explicit --space (a leftover AFLT_SPACE plays no part)', () => {
     const env = { ...process.env, HOME: home, AFLT_SPACE: 'ambient-other' };
     delete env.AGENTFLEET_HOME;
     const res = spawnSync(
@@ -166,8 +162,7 @@ describe('aflt init (new looped project)', () => {
     const otherHome = fs.mkdtempSync(path.join(os.tmpdir(), 'af-pi-other-'));
     try {
       const env = { ...process.env, HOME: home, AGENTFLEET_HOME: otherHome };
-      delete env.AFLT_SPACE;
-      const res = spawnSync(process.execPath, [afJs, 'init', 'iso-home', '--yes', '--isolated'], {
+        const res = spawnSync(process.execPath, [afJs, 'init', 'iso-home', '--yes', '--isolated'], {
         cwd: work,
         env,
         encoding: 'utf8',

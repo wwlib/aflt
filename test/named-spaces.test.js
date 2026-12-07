@@ -17,19 +17,16 @@ describe('named spaces', () => {
   let home;
   let prevHome;
   let prevAfHome;
-  let prevSpace;
   let prevNotify;
   let prevProbe;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevSpace = process.env.AFLT_SPACE;
     prevNotify = process.env.AFLT_NOTIFY_URL;
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-spaces-'));
     process.env.HOME = home;
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     delete process.env.AFLT_NOTIFY_URL;
     // Exact port numbers below: skip the live listening-port probe (covered in space-ports.test.js).
     prevProbe = process.env.AFLT_NO_PORT_PROBE;
@@ -46,8 +43,6 @@ describe('named spaces', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevSpace;
     if (prevNotify === undefined) delete process.env.AFLT_NOTIFY_URL;
     else process.env.AFLT_NOTIFY_URL = prevNotify;
   });
@@ -66,9 +61,6 @@ describe('named spaces', () => {
     if (Object.prototype.hasOwnProperty.call(extraEnv, 'AGENTFLEET_HOME') && extraEnv.AGENTFLEET_HOME == null) {
       delete env.AGENTFLEET_HOME;
     }
-    if (Object.prototype.hasOwnProperty.call(extraEnv, 'AFLT_SPACE') && extraEnv.AFLT_SPACE == null) {
-      delete env.AFLT_SPACE;
-    }
     return spawnSync(process.execPath, [afJs, ...args], {
       encoding: 'utf8',
       cwd: home,
@@ -78,7 +70,6 @@ describe('named spaces', () => {
 
   it('no space equals today\'s fleetDir (default ~/.agentfleet)', () => {
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     util.resetSpaceSelection();
     assert.equal(util.fleetDir(), path.join(home, '.agentfleet'));
     const applied = util.applySpaceSelection({ env: process.env });
@@ -86,7 +77,7 @@ describe('named spaces', () => {
     assert.equal(util.fleetDir(), path.join(home, '.agentfleet'));
   });
 
-  it('--space and AFLT_SPACE resolve to ~/.agentfleet/spaces/NAME when AGENTFLEET_HOME unset', () => {
+  it('--space resolves to ~/.agentfleet/spaces/NAME when AGENTFLEET_HOME unset', () => {
     delete process.env.AGENTFLEET_HOME;
     const viaFlag = util.applySpaceSelection({
       sawSpace: true,
@@ -98,46 +89,48 @@ describe('named spaces', () => {
     assert.equal(util.fleetDir(), path.join(home, '.agentfleet', 'spaces', 'lab'));
     assert.equal(util.currentSpaceName(), 'lab');
 
-    util.resetSpaceSelection();
-    delete process.env.AGENTFLEET_HOME;
-    process.env.AFLT_SPACE = 'staging';
-    const viaEnv = util.applySpaceSelection({ env: process.env });
-    assert.equal(viaEnv.space, 'staging');
-    assert.equal(util.fleetDir(), path.join(home, '.agentfleet', 'spaces', 'staging'));
   });
 
-  it('flag wins over AFLT_SPACE', () => {
+  it('a leftover AFLT_SPACE in the environment is ignored and never written', () => {
     delete process.env.AGENTFLEET_HOME;
-    process.env.AFLT_SPACE = 'from-env';
-    util.applySpaceSelection({
-      sawSpace: true,
-      spaceFlag: 'from-flag',
-      env: process.env,
-    });
+    const env = { ...process.env, AFLT_SPACE: 'staging' };
+    const none = util.applySpaceSelection({ env });
+    assert.equal(none.space, null);
+    assert.equal(util.currentSpaceName(), null);
+    assert.equal(env.AGENTFLEET_HOME, undefined);
+    const flagged = { HOME: home };
+    util.applySpaceSelection({ sawSpace: true, spaceFlag: 'from-flag', env: flagged });
     assert.equal(util.currentSpaceName(), 'from-flag');
-    assert.equal(util.fleetDir(), path.join(home, '.agentfleet', 'spaces', 'from-flag'));
-    assert.equal(process.env.AFLT_SPACE, 'from-flag');
+    assert.equal(flagged.AFLT_SPACE, undefined, 'the selection is not exported to child processes by env');
+    assert.match(util.ignoredSpaceEnvNotice({ AFLT_SPACE: 'x' }), /no longer used/);
+    assert.equal(util.ignoredSpaceEnvNotice({}), null);
+
+    const r = af(['space', 'current', '--json'], { AGENTFLEET_HOME: null, AFLT_SPACE: 'staging' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).space, null);
+    assert.doesNotMatch(r.stderr, /AFLT_SPACE/, 'quiet when not on a terminal and in --json mode');
+    const refused = af(['ls'], { AGENTFLEET_HOME: null, AFLT_SPACE: 'staging' });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /a space must be specified/);
   });
 
   it('explicit AGENTFLEET_HOME wins for the directory; space name still tracked', () => {
     const explicit = path.join(home, 'custom-fleet');
     process.env.AGENTFLEET_HOME = explicit;
-    process.env.AFLT_SPACE = 'tracked';
-    const applied = util.applySpaceSelection({ env: process.env });
+    const applied = util.applySpaceSelection({ sawSpace: true, spaceFlag: 'tracked', env: process.env });
     assert.equal(applied.space, 'tracked');
     assert.equal(applied.homeExplicit, true);
     assert.equal(util.fleetDir(), explicit);
     assert.equal(util.currentSpaceName(), 'tracked');
   });
 
-  it('warns when AGENTFLEET_HOME and AFLT_SPACE conflict', () => {
+  it('warns when AGENTFLEET_HOME and --space conflict', () => {
     const explicit = path.join(home, 'custom-fleet');
-    const r = af(['ls', '--json'], {
+    const r = af(['--space', 'tracked', 'ls', '--json'], {
       AGENTFLEET_HOME: explicit,
-      AFLT_SPACE: 'tracked',
     });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /AFLT_SPACE=tracked is set, but AGENTFLEET_HOME is explicitly set/i);
+    assert.match(r.stderr, /--space tracked was given, but AGENTFLEET_HOME is explicitly set/i);
     const out = JSON.parse(r.stdout);
     assert.equal(out.home, explicit);
     assert.equal(out.space, 'tracked');
@@ -277,14 +270,15 @@ describe('named spaces', () => {
     assert.equal(named.ok, true);
     assert.equal(named.label, 'dev.aflt.dashboard.lab');
     assert.equal(path.basename(named.path), 'dev.aflt.dashboard.lab.plist');
-    assert.match(named.plist || fs.readFileSync(named.path, 'utf8'), /AFLT_SPACE/);
+    const plist = named.plist || fs.readFileSync(named.path, 'utf8');
+    assert.match(plist, /<string>--space<\/string>\s*<string>lab<\/string>/);
+    assert.doesNotMatch(plist, /AFLT_SPACE/);
     assert.match(fs.readFileSync(named.path, 'utf8'), /dev\.aflt\.dashboard\.lab/);
     // notify off in space config → webhook env not copied
     assert.doesNotMatch(fs.readFileSync(named.path, 'utf8'), /AFLT_NOTIFY_URL/);
     assert.equal(fs.existsSync(path.join(agentsDir, 'dev.aflt.dashboard.plist')), false);
 
     util.resetSpaceSelection();
-    delete process.env.AFLT_SPACE;
     delete process.env.AGENTFLEET_HOME;
     const def = service.install({
       platform: 'darwin',

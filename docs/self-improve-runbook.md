@@ -26,7 +26,7 @@ The loop definition sets `"cwd": "~/tmp/aflt-self"` and `workdir: { "mode": "wor
 ## 2. Isolate fleet state
 
 ```bash
-export AFLT_SPACE=self-improve
+aflt space create self-improve    # then pass --space self-improve on every aflt command
 export AGENTFLEET_ENGINE=copilot   # or cursor / opencode
 # Optional model (Copilot): export COPILOT_MODEL=...
 # Optional heartbeat while the runner is live (seconds):
@@ -43,13 +43,13 @@ Fleet home becomes `~/.agentfleet/spaces/self-improve` when `AGENTFLEET_HOME` is
 Run from the **stable** install (any cwd):
 
 ```bash
-aflt doctor --strict --loop ~/github/wwlib/aflt/examples/loops/self-improve.json
+aflt --space self-improve doctor --strict --loop ~/github/wwlib/aflt/examples/loops/self-improve.json
 ```
 
 With notify wired:
 
 ```bash
-aflt doctor --strict --notify --loop ~/github/wwlib/aflt/examples/loops/self-improve.json
+aflt --space self-improve doctor --strict --notify --loop ~/github/wwlib/aflt/examples/loops/self-improve.json
 ```
 
 Fix PATH if doctor warns that `~/.local/bin` is missing while `cursor-agent` lives there.
@@ -59,8 +59,8 @@ The loop’s first phase runs the same check inside the worktree (`node ./bin/af
 ## 4. Validate and dry-run
 
 ```bash
-aflt loop validate ~/github/wwlib/aflt/examples/loops/self-improve.json --json
-aflt loop run ~/github/wwlib/aflt/examples/loops/self-improve.json --dry-run --json
+aflt --space self-improve loop validate ~/github/wwlib/aflt/examples/loops/self-improve.json --json
+aflt --space self-improve loop run ~/github/wwlib/aflt/examples/loops/self-improve.json --dry-run --json
 ```
 
 Dry-run prints cwd, permission mode, model, and workdir inspection.
@@ -68,33 +68,32 @@ Dry-run prints cwd, permission mode, model, and workdir inspection.
 ## 5. Run the loop
 
 ```bash
-aflt loop run ~/github/wwlib/aflt/examples/loops/self-improve.json
+aflt --space self-improve loop run ~/github/wwlib/aflt/examples/loops/self-improve.json
 ```
 
-Use `AFLT_SPACE=self-improve` on every command. The runner uses the worktree as `cwd`, ordered engine failover (`copilot` → `cursor` → `opencode`), protected paths, cheap-first **verify** tiers, local **commit** on improve-gate (`allow.push` / `allow.merge` stay false), and **commitGate** `observe` with `Verified-by` trailers.
+Use `--space self-improve` on every command. The runner uses the worktree as `cwd`, ordered engine failover (`copilot` → `cursor` → `opencode`), protected paths, cheap-first **verify** tiers, local **commit** on improve-gate (`allow.push` / `allow.merge` stay false), and **commitGate** `observe` with `Verified-by` trailers.
 
 ### Watch progress
 
 ```bash
-AFLT_SPACE=self-improve aflt dashboard --serve --port 8789
+aflt dashboard --serve --port 8789
 ```
 
-Open `http://127.0.0.1:8789/` (Loops view). Avoid 8787 if another dashboard already uses it. **Making of** on the loop (or `http://127.0.0.1:8789/making-of/self-improve`) shows every AI call, commit, diff and artifact.
+Open `http://127.0.0.1:8789/?space=self-improve` (Loops view). Avoid 8787 if another dashboard already uses it. **Making of** on the loop (or `http://127.0.0.1:8789/making-of/self-improve`) shows every AI call, commit, diff and artifact.
 
 ### Review a run (making of)
 
 ```bash
-AFLT_SPACE=self-improve aflt making-of self-improve            # self-contained HTML in the loop folder
-AFLT_SPACE=self-improve aflt making-of self-improve --json     # calls, credits/$, commits summary
+aflt --space self-improve making-of self-improve            # self-contained HTML in the loop folder
+aflt --space self-improve making-of self-improve --json     # calls, credits/$, commits summary
 ```
 
 Each phase archives its engine record under `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl`, so the review still works after Copilot/Cursor prune their own logs. Copilot costs are as Copilot recorded them; Cursor shows tokens only (no cost is estimated).
 
-### Unattended (scheduler)
+### Unattended (background runner)
 
 ```bash
-AFLT_SPACE=self-improve aflt loop start ~/github/wwlib/aflt/examples/loops/self-improve.json
-AFLT_SPACE=self-improve aflt dashboard --serve --port 8789
+aflt --space self-improve loop start ~/github/wwlib/aflt/examples/loops/self-improve.json
 ```
 
 ## 6. needs_human and recovery
@@ -103,10 +102,10 @@ After three failed improve rounds (or a non-retryable failure with `escalation` 
 
 | Action | Command |
 |--------|---------|
-| Inspect | `AFLT_SPACE=self-improve aflt loop status self-improve --json` |
-| Continue | `AFLT_SPACE=self-improve aflt loop resume self-improve` |
-| Stop | `AFLT_SPACE=self-improve aflt loop stop self-improve` |
-| Pause | `AFLT_SPACE=self-improve aflt loop pause self-improve` |
+| Inspect | `aflt --space self-improve loop status self-improve --json` |
+| Continue | `aflt --space self-improve loop resume self-improve` |
+| Stop | `aflt --space self-improve loop stop self-improve` |
+| Pause | `aflt --space self-improve loop pause self-improve` |
 
 Verify tier checkpoints are stored in loop state keyed by commit SHA, plus a fingerprint of uncommitted work when the tree is dirty (`<sha>+dirty-<fingerprint>`); resume skips only tiers already green for exactly that tree.
 

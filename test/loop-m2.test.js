@@ -237,7 +237,7 @@ exit 0
 
   it('CLI loop start / pause / status', () => {
     const file = writeLoopFile(cwd, 'cli-start.json', baseDef({ name: 'cli-loop' }));
-    const start = af(['loop', 'start', file, '--json']);
+    const start = af(['loop', 'start', file, '--json', '--no-run']);
     assert.equal(start.status, 0, start.stderr);
     const started = JSON.parse(start.stdout);
     assert.equal(started.ok, true);

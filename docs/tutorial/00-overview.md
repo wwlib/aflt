@@ -27,7 +27,7 @@ Aliases: `af` and `agentfleet` run the same CLI as `aflt`.
 | **Run** | One headless (or captured) execution; logs under `$AGENTFLEET_HOME/runs/<id>/` |
 | **Engine** | `cursor`, `copilot`, or `opencode` — default for *new* sessions: `--engine` → `AGENTFLEET_ENGINE` → `config.json` `defaultEngine` → builtin `cursor` |
 | **Project** | Optional grouping name (`session.project`). Projects need **no git**. See [PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md) |
-| **Space** | Named fleet home under `~/.agentfleet/spaces/<name>` via `--space` / `AFLT_SPACE`. The fleet root `~/.agentfleet` is not a writable/selectable work space; mutating commands and gated reads need a named space, project `space` in `.agentfleet.json`, or `AGENTFLEET_HOME` pointing at a named space home |
+| **Space** | Named fleet home under `~/.agentfleet/spaces/<name>` via `--space`. The fleet root `~/.agentfleet` is not a writable/selectable work space; mutating commands and gated reads need a named space, project `space` in `.agentfleet.json`, or `AGENTFLEET_HOME` pointing at a named space home |
 | **Memory** | Opt-in local git repo for timelines and `DASHBOARD.md` (`aflt memory …`) |
 | **Dashboard** | Live local UI: `aflt dashboard --serve` (not the same as `aflt memory dashboard`) |
 | **Loop** | Multi-phase plan→develop→eval→fix runner (`aflt loop …`) |

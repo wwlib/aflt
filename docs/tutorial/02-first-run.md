@@ -7,7 +7,7 @@
 - Understand `--timeout`, `--dry-run`, and `--force`
 - Know when to use `new` / `add` / `import`
 
-Stay in the throwaway space: `--space tutorial` or `AFLT_SPACE=tutorial`. Do not call live engines from CI or hermetic tests; the dry-run examples below are safe.
+Stay in the throwaway space: pass `--space tutorial`. Do not call live engines from CI or hermetic tests; the dry-run examples below are safe.
 
 ## Headless vs interactive (high level)
 

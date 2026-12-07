@@ -124,11 +124,9 @@ describe('loop diagnosis + budget recovery', () => {
     prev = {
       HOME: process.env.HOME,
       AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
-      AFLT_SPACE: process.env.AFLT_SPACE,
     };
     process.env.HOME = home;
     process.env.AGENTFLEET_HOME = home;
-    delete process.env.AFLT_SPACE;
     clearMods();
   });
 
@@ -551,5 +549,169 @@ describe('loop diagnosis + budget recovery', () => {
       pipeline: [],
     });
     assert.match(failedHtml, /href="\/making-of\/ui-fail\?space=lab"/);
+  });
+});
+
+describe('not-running diagnosis and plainStatus words', () => {
+  const diagnose = require('../lib/loop-diagnose');
+  const words = require('../lib/loop-status-words');
+  const live = { runnerPid: 4242, lock: { pid: 4242, alive: true } };
+  const none = { runnerPid: null, lock: null };
+
+  it('pending or running with no runner => not-running with a start-it-now step', () => {
+    for (const status of ['pending', 'running']) {
+      const d = diagnose.diagnoseLoop({ name: 'x', status, ...none }, { space: 'lab' });
+      assert.equal(d.kind, 'not-running');
+      assert.equal(d.severity, 'warning');
+      assert.equal(d.nextSteps[0].label, 'Start it now');
+      assert.equal(d.nextSteps[0].cli, 'aflt --space lab loop resume x --detach');
+      assert.equal(d.nextSteps[0].action, 'resume');
+      assert.doesNotMatch(d.reason, /pending|active|lock|scheduler/i);
+    }
+  });
+
+  it('a live runner, unknown liveness, or other states give no not-running', () => {
+    assert.equal(diagnose.diagnoseLoop({ name: 'x', status: 'running', ...live }), null);
+    assert.equal(diagnose.diagnoseLoop({ name: 'x', status: 'pending', ...live }), null);
+    // No runner information in the report at all: never claim "not running".
+    assert.equal(diagnose.diagnoseLoop({ name: 'x', status: 'running' }), null);
+    assert.equal(diagnose.diagnoseLoop({ name: 'x', status: 'paused', ...none }), null);
+    assert.equal(diagnose.diagnoseLoop({ name: 'x', status: 'completed', ...none }), null);
+  });
+
+  it('a dead recorded runner stays runner-dead (more specific)', () => {
+    const d = diagnose.diagnoseLoop({
+      name: 'x',
+      status: 'running',
+      runnerPid: null,
+      lock: { pid: 999999, alive: false, sameHost: true },
+      runnerRecovery: { reason: 'runner-dead' },
+    });
+    assert.equal(d.kind, 'runner-dead');
+  });
+
+  it('plainStatus: running vs starting vs not running', () => {
+    assert.equal(diagnose.plainStatus({ name: 'x', status: 'running', ...live }).word, 'running');
+    const starting = diagnose.plainStatus({ name: 'x', status: 'pending', ...live });
+    assert.equal(starting.word, 'starting');
+    assert.equal(starting.color, 'green');
+    const nr = diagnose.plainStatus({ name: 'x', status: 'pending', ...none }, { space: 'lab' });
+    assert.equal(nr.kind, 'not-running');
+    assert.equal(nr.word, 'not running');
+    assert.equal(nr.runnerLive, false);
+    assert.equal(nr.color, 'yellow');
+    assert.equal(nr.nextStep.label, 'Start it now');
+    assert.match(nr.problem, /Nothing is running/);
+    assert.equal(diagnose.plainStatus({ name: 'x', status: 'running', ...none }).word, 'not running');
+  });
+
+  it('plainStatus: waiting, paused, stopped, finished, failed', () => {
+    const gate = diagnose.plainStatus({
+      name: 'x',
+      status: 'waiting',
+      gate: { waiting: true, phaseId: 'm1' },
+      ...live,
+    });
+    assert.equal(gate.text, 'waiting for you (approval)');
+    assert.equal(gate.word, 'waiting for you');
+    assert.equal(gate.detail, 'approval');
+    assert.equal(gate.nextStep.label, 'Approve');
+    assert.equal(
+      diagnose.plainStatus({ name: 'x', status: 'needs_human', ...none }).text,
+      'waiting for you (needs help)'
+    );
+    assert.equal(diagnose.plainStatus({ name: 'x', status: 'paused', ...none }).word, 'paused');
+    assert.equal(diagnose.plainStatus({ name: 'x', status: 'stopped', ...none }).word, 'stopped');
+    const done = diagnose.plainStatus({ name: 'x', status: 'completed', ...none });
+    assert.equal(done.word, 'finished');
+    assert.equal(done.problem, null);
+    const failed = diagnose.plainStatus({
+      name: 'x',
+      status: 'failed',
+      phaseId: 'm0',
+      lastError: 'eval exit 1',
+      ...none,
+    });
+    assert.equal(failed.word, 'failed');
+    assert.equal(failed.color, 'red');
+    assert.match(failed.problem, /Phase failed: eval exit 1/);
+    assert.equal(failed.nextStep.label, 'Retry phase');
+  });
+
+  it('plainStatus: phase label, elapsed, tokens, runs; finished uses last phase', () => {
+    const p = diagnose.plainStatus({
+      name: 'x',
+      status: 'running',
+      ...live,
+      phaseId: 'm1-count',
+      phaseTitle: 'Count things',
+      elapsedMs: 125000,
+      budget: { tokensUsed: 1200, maxTokens: null, runsUsed: 2, maxRuns: 10 },
+    });
+    assert.equal(p.phase, 'm1-count · Count things');
+    assert.equal(p.elapsed, '2m 5s');
+    assert.equal(p.tokens, '1200 / unlimited');
+    assert.equal(p.runs, '2 / 10');
+    const f = diagnose.plainStatus({
+      name: 'x',
+      status: 'completed',
+      ...none,
+      phaseId: null,
+      lastPhaseId: 'm7',
+    });
+    assert.equal(f.phase, 'm7');
+    assert.equal(diagnose.plainStatus({ name: 'x', status: 'pending', ...live }).phase, '(none yet)');
+  });
+
+  it('plain words never use internal jargon', () => {
+    const jargon = /pending|active|\bpin\b|gate|scheduler|scheduling|lease|lock|maxPhases|kickoff/i;
+    const reports = [
+      ...['pending', 'running', 'waiting', 'needs_human', 'paused', 'stopped', 'completed', 'failed'].flatMap(
+        (status) => [
+          { name: 'x', status, ...live },
+          { name: 'x', status, ...none },
+        ]
+      ),
+      { name: 'x', status: 'waiting', gate: { waiting: true, phaseId: 'm1' } },
+    ];
+    for (const r of reports) {
+      const p = diagnose.plainStatus(r);
+      assert.doesNotMatch(p.text, jargon, p.text);
+      if (p.nextStep) assert.doesNotMatch(p.nextStep.label, jargon, p.nextStep.label);
+    }
+    for (const w of Object.values(words.LOOP_WORDS)) assert.doesNotMatch(w, jargon);
+  });
+
+  it('shared helpers: session, phase, and loop words; elapsed and budget formatting', () => {
+    assert.equal(words.plainSessionState('running'), 'running');
+    assert.equal(words.plainSessionState('waiting'), 'waiting for you');
+    assert.equal(words.plainSessionState('idle'), 'idle');
+    assert.equal(words.plainSessionState('done'), 'finished');
+    assert.equal(words.plainSessionState('failed'), 'failed');
+    assert.equal(words.plainPhaseState('pending'), 'not started');
+    assert.equal(words.plainPhaseState('passed'), 'finished');
+    assert.equal(words.plainPhaseState('pending', { type: 'plan-next' }), 'planning next steps');
+    assert.equal(words.plainPhaseState('running', { type: 'plan-next' }), 'planning next steps');
+    assert.equal(words.plainPhaseState('passed', { type: 'plan-next' }), 'finished');
+    assert.equal(words.plainLoopState('needs_human'), 'waiting for you');
+    assert.equal(words.plainLoopState('completed'), 'finished');
+    assert.equal(words.formatElapsed(null), '—');
+    assert.equal(words.formatElapsed(45000), '45s');
+    assert.equal(words.formatElapsed(3_900_000), '1h 5m');
+    assert.equal(words.formatBudgetUsed(3, 'unlimited'), '3 / unlimited');
+    assert.equal(words.formatBudgetUsed(undefined, 5), '0 / 5');
+    assert.equal(words.phaseLabel('m0', null), 'm0');
+    // loop-diagnose re-exports the same functions (one source).
+    assert.equal(diagnose.formatElapsed, words.formatElapsed);
+    assert.equal(diagnose.plainLoopState, words.plainLoopState);
+  });
+
+  it('dashboard Resume is available for not-running loops', () => {
+    const ui = require('../templates/dashboard/dashboard.js');
+    const d = { kind: 'not-running' };
+    assert.equal(ui.loopCanResume({ status: 'pending', diagnosis: d }), true);
+    assert.equal(ui.loopCanResume({ status: 'running', diagnosis: d }), true);
+    assert.equal(ui.loopCanResume({ status: 'running', runnerPid: 5, diagnosis: d }), false);
+    assert.equal(ui.loopResumeNeedsForce({ status: 'pending', diagnosis: d }), false);
   });
 });

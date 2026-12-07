@@ -1,117 +1,65 @@
 {
   "name": "quick-example",
-  "title": "Quick CLI example (few phases, a couple of minutes)",
-  "description": "Built-in try-the-wizard example: scaffold then ship a tiny zero-dependency Node CLI (line/word/char counts) with two build phases, eval, and plan-next. Unattended default: Cursor, plan-next auto-approve (plannedPhaseGate none), allowAll, and dashboard scheduler.",
+  "title": "Quick CLI example",
+  "hint": "few phases, a couple of minutes",
+  "description": "Try aflt end to end: a tiny zero-dependency Node CLI that counts lines, words and characters. Two build steps, tests, then a planning step. Defaults: Cursor on Auto, never stops to ask you, agents run commands without asking, no limits; keeps running in the background.",
   "variables": [
-    {
-      "name": "projectsDir",
-      "label": "Projects folder",
-      "type": "path",
-      "default": "~/aflt-projects"
-    },
+    { "name": "projectsDir", "label": "Projects folder", "type": "path", "default": "~/aflt-projects" },
     {
       "name": "project",
-      "label": "Project / space name",
+      "label": "Project name",
       "type": "string",
       "default": "quick-cli",
       "validation": { "regex": "^[A-Za-z0-9][A-Za-z0-9._-]*$" }
     },
-    {
-      "name": "brief",
-      "label": "Guidance brief filename",
-      "type": "string",
-      "default": "quick-example-brief.md"
-    },
-    {
-      "name": "engine",
-      "label": "Default engine",
-      "type": "engine",
-      "default": "cursor"
-    },
-    {
-      "name": "model",
-      "label": "Loop model",
-      "type": "model",
-      "default": "auto"
-    },
+    { "name": "brief", "label": "Brief", "type": "string", "default": "quick-example-brief.md" },
+    { "name": "engine", "label": "AI", "type": "engine", "default": "cursor" },
+    { "name": "model", "label": "Model", "type": "model", "default": "auto", "ask": true },
     {
       "name": "plannedPhaseGate",
-      "label": "Approvals / plannedPhaseGate",
+      "label": "Approvals",
       "type": "choice",
       "default": "none",
       "choices": ["none", "approve"],
       "choiceLabels": {
-        "none": "Do not disturb (never wait for approval)",
-        "approve": "Ask for approval on planned / gated phases"
+        "none": "Never stops to ask you",
+        "approve": "Asks before each new planned step"
       },
       "validation": { "choices": ["none", "approve"] }
     },
-    {
-      "name": "allowAll",
-      "label": "Pre-approve tools (allowAll)",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "name": "maxTokens",
-      "label": "Token budget (maxTokens)",
-      "type": "tokenBudget",
-      "default": "unlimited"
-    },
-    {
-      "name": "maxPhases",
-      "label": "Phase budget (maxPhases)",
-      "type": "budgetLimit",
-      "default": "unlimited"
-    },
-    {
-      "name": "maxHours",
-      "label": "Hour budget (maxHours)",
-      "type": "budgetLimit",
-      "default": "unlimited"
-    },
-    {
-      "name": "maxRuns",
-      "label": "Run budget (maxRuns)",
-      "type": "budgetLimit",
-      "default": "unlimited"
-    }
+    { "name": "allowAll", "label": "Tools", "type": "bool", "default": true },
+    { "name": "maxTokens", "label": "Token limit", "type": "tokenBudget", "default": "unlimited" },
+    { "name": "maxPhases", "label": "Step limit", "type": "budgetLimit", "default": "unlimited" },
+    { "name": "maxHours", "label": "Time limit", "type": "budgetLimit", "default": "unlimited" },
+    { "name": "maxRuns", "label": "Agent run limit", "type": "budgetLimit", "default": "unlimited" }
   ],
   "loopInitVars": ["maxTokens", "maxPhases", "maxHours", "maxRuns", "plannedPhaseGate"],
-  "models": {
-    "copilot": ["auto"],
-    "cursor": ["auto", "composer-2.5", "claude-opus-5.5", "claude-sonnet-5.5", "gpt-5.3-codex"],
-    "opencode": ["auto"]
-  },
   "derived": [
     { "name": "projectDir", "template": "{projectsDir}/{project}" }
   ],
   "steps": [
     {
-      "id": "review-brief",
-      "title": "Review the brief",
+      "id": "copy-brief",
+      "title": "Copy the brief",
       "kind": "edit-file",
-      "explanation": "Review the brief: edit-file {projectsDir}/{brief} with seedFrom the bundled brief (copy only if absent, never overwrite), then open in $EDITOR. Tweak milestones or acceptance wording if desired.",
+      "progress": { "running": "Copying the brief", "done": "Brief is ready" },
       "path": "{projectsDir}/{brief}",
       "seedFrom": "quick-example-brief.md",
       "cwd": "{projectsDir}"
     },
     {
       "id": "init-project",
-      "title": "Create project and space",
+      "title": "Create the project",
       "kind": "aflt",
-      "explanation": "Create the project and its space: aflt init {project} --space {project} --engine {engine} --guidance {brief} --yes with cwd {projectsDir}; then ls -al in {projectDir}.",
+      "progress": { "running": "Creating the project folder", "done": "Created project folder" },
       "cwd": "{projectsDir}",
-      "commands": [
-        "aflt init {project} --space {project} --engine {engine} --guidance {brief} --yes",
-        "cd {projectDir} && ls -al"
-      ]
+      "commands": ["aflt init {project} --space {project} --engine {engine} --guidance {brief} --yes"]
     },
     {
-      "id": "pin-engine",
-      "title": "Pin engine/model/allowAll",
+      "id": "save-ai-settings",
+      "title": "Save your AI settings",
       "kind": "config-edit",
-      "explanation": "Pin engine/model and allow-all for the space: config-edit space config setting defaultEngine, defaultModel, allowAll; then show the file.",
+      "progress": { "running": "Saving your AI settings", "done": "Saved your AI settings" },
       "path": "{spaceConfig}",
       "patch": {
         "defaultEngine": "{engine}",
@@ -123,33 +71,26 @@
     },
     {
       "id": "commit-seed",
-      "title": "Commit seed docs",
+      "title": "Save the starting docs",
       "kind": "command",
       "commits": true,
-      "explanation": "Commit the seed docs (confirm y): git add -A && git commit -m \"Seed project docs\" in {projectDir}; then git log --oneline.",
+      "progress": { "running": "Saving starting docs (local commit)", "done": "Saved starting docs (local commit)" },
       "cwd": "{projectDir}",
-      "commands": [
-        "git add -A && git commit -m \"Seed project docs\"",
-        "git --no-pager log --oneline"
-      ]
+      "commands": ["git add -A && git commit -m \"Seed project docs\""]
     },
     {
       "id": "loop-init",
-      "title": "Generate loop (loop init)",
+      "title": "Write the plan from the brief",
       "kind": "aflt",
-      "explanation": "Generate the loop: aflt loop init --engine {engine} --model {model} --dry-run preview (truncated in TUI), then aflt loop init --engine {engine} --model {model}, then ls -al .agentfleet. Kickoff writes SPEC.md from the brief; recipe variables (see loopInitVars) are passed as --var.",
+      "progress": { "running": "Writing the plan from the brief…", "done": "Wrote the plan from the brief", "hint": "AI; usually 1-4 min" },
       "cwd": "{projectDir}",
-      "commands": [
-        "aflt loop init --engine {engine} --model {model} --dry-run",
-        "aflt loop init --engine {engine} --model {model}",
-        "ls -al .agentfleet .agentfleet/prompts"
-      ]
+      "commands": ["aflt loop init --engine {engine} --model {model}"]
     },
     {
-      "id": "pin-loop-policy",
-      "title": "Pin plannedPhaseGate + engine + budgets",
+      "id": "apply-loop-settings",
+      "title": "Apply your approvals and limits",
       "kind": "config-edit",
-      "explanation": "Apply Do-not-disturb / approval policy onto .agentfleet/loop.json: plannedPhaseGate={plannedPhaseGate}, engine={engine}, budget.maxTokens={maxTokens}, budget.maxPhases={maxPhases}, budget.maxHours={maxHours}, budget.maxRuns={maxRuns}. When plannedPhaseGate is none, also clear phase-level gate:approve on plan-next (and any other approve gates) so the kickoff cannot leave an unattended loop waiting. Unlimited budget values remove any kickoff-invented caps. Protected paths (.agentfleet/**, eval/fixtures/**, scripts/eval/**) must already be present from loop init — the review gate checks them as blocking fails.",
+      "progress": { "running": "Applying your approvals and limits", "done": "Applied your approvals and limits" },
       "path": "{projectDir}/.agentfleet/loop.json",
       "patch": {
         "plannedPhaseGate": "{plannedPhaseGate}",
@@ -160,97 +101,58 @@
         "budget.maxRuns": "{maxRuns}"
       },
       "patchTypes": {
-        "budget.maxTokens": "numberOrUnset",
-        "budget.maxPhases": "numberOrUnset",
-        "budget.maxHours": "numberOrUnset",
-        "budget.maxRuns": "numberOrUnset"
+        "budget.maxTokens": "numberOrUnlimited",
+        "budget.maxPhases": "numberOrUnlimited",
+        "budget.maxHours": "numberOrUnlimited",
+        "budget.maxRuns": "numberOrUnlimited"
       },
       "normalizePhaseGates": "{plannedPhaseGate}",
       "cwd": "{projectDir}"
     },
     {
-      "id": "review-gate",
-      "title": "Review before running",
+      "id": "check-plan",
+      "title": "Check the plan",
       "kind": "review-gate",
-      "explanation": "REVIEW GATE: confirm loop.json and SPEC.md. Require exactly 2 build phases (m0–m1, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}; required protected paths; allow.push false; budget ~6 phases / 16 runs / 1 hour; real eval commands. SPEC keywords are warnings only.",
+      "progress": { "running": "Checking the plan", "done": "Checked the plan" },
       "cwd": "{projectDir}",
       "files": ["{projectDir}/.agentfleet/loop.json", "{projectDir}/SPEC.md"],
-      "checklist": [
-        "loop.json has exactly 2 build phases (m0–m1, one per brief milestone) plus eval and plan-next; plannedPhaseGate {plannedPhaseGate}",
-        "protected paths include .agentfleet/**, eval/fixtures/**, scripts/eval/** (required); allow.push is false",
-        "budget caps are unlimited (no limits) or, if set, at least 6 / 16 / 1",
-        "every phase eval.command runs npm test and/or node scripts/eval/eval.js --json (never a noop)",
-        "SPEC.md covers the CLI, tests, and line/word/character counting"
-      ],
       "checks": [
         { "name": "loopJsonPlannedPhaseGate", "params": { "equals": "{plannedPhaseGate}" } },
         { "name": "allowPushFalse" },
         {
           "name": "protectedPathsInclude",
-          "params": {
-            "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"]
-          }
+          "params": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"] }
         },
-        {
-          "name": "budgetAtLeast",
-          "params": { "maxPhases": 6, "maxRuns": 16, "maxHours": 1 }
-        },
+        { "name": "budgetAtLeast", "params": { "maxPhases": 6, "maxRuns": 16, "maxHours": 1 } },
         { "name": "everyPhaseEvalCommandNonEmpty" },
         { "name": "phaseCount", "params": { "exact": 2 } },
-        {
-          "name": "specMentions",
-          "params": {
-            "keywords": ["CLI", "test", "line", "word"]
-          }
-        }
+        { "name": "specMentions", "params": { "keywords": ["CLI", "test", "line", "word"] } }
       ]
     },
     {
       "id": "commit-loop",
-      "title": "Commit the loop",
+      "title": "Save the loop",
       "kind": "command",
       "commits": true,
-      "explanation": "Commit the loop (confirm y): git status --short && git add -A && git commit -m \"Add aflt loop\".",
+      "progress": { "running": "Saving the loop (local commit)", "done": "Saved the loop (local commit)" },
       "cwd": "{projectDir}",
-      "commands": [
-        "git status --short && git add -A && git commit -m \"Add aflt loop\""
-      ]
+      "commands": ["git add -A && git commit -m \"Add aflt loop\""]
     },
     {
-      "id": "validate-dry-run",
-      "title": "Validate and dry-run loop",
+      "id": "check-loop-file",
+      "title": "Check the loop file",
       "kind": "aflt",
-      "explanation": "Validate and dry-run: aflt loop validate .agentfleet/loop.json then aflt loop run .agentfleet/loop.json --dry-run.",
+      "progress": { "running": "Checking the loop file", "done": "Checked the loop file" },
       "cwd": "{projectDir}",
-      "commands": [
-        "aflt loop validate .agentfleet/loop.json",
-        "aflt loop run .agentfleet/loop.json --dry-run"
-      ]
+      "commands": ["aflt loop validate .agentfleet/loop.json"]
     },
     {
-      "id": "ensure-scheduler",
-      "title": "Start dashboard scheduler",
-      "kind": "ensure-dashboard",
-      "explanation": "Start or verify the space dashboard (loop scheduler) for {project}. Uses the space's configured dashboard port. Prints the dashboard URL with ?space=.",
-      "space": "{project}",
-      "cwd": "{projectDir}"
-    },
-    {
-      "id": "run-loop",
-      "title": "Run build phases",
-      "kind": "choice",
-      "explanation": "Run the build phases: choose foreground loop run vs dashboard scheduler (loop start). Output streams; press x to cancel the child only. Dashboard URL was printed by the previous step.",
+      "id": "start-loop",
+      "title": "Start the loop",
+      "kind": "aflt",
+      "progress": { "running": "Starting the loop", "done": "Loop is running in the background" },
       "cwd": "{projectDir}",
-      "options": [
-        {
-          "label": "Dashboard scheduler: aflt loop start (unattended)",
-          "command": "aflt loop start .agentfleet/loop.json"
-        },
-        {
-          "label": "Foreground: aflt loop run",
-          "command": "aflt loop run .agentfleet/loop.json"
-        }
-      ]
+      "commands": ["aflt loop start .agentfleet/loop.json"]
     }
   ]
 }

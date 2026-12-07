@@ -19,10 +19,9 @@ describe('always-use-spaces policy', () => {
   beforeEach(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-aus-home-'));
     prev = {};
-    for (const k of ['HOME', 'AGENTFLEET_HOME', 'AFLT_SPACE']) prev[k] = process.env[k];
+    for (const k of ['HOME', 'AGENTFLEET_HOME']) prev[k] = process.env[k];
     process.env.HOME = home;
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     util.resetSpaceSelection();
   });
 
@@ -176,7 +175,6 @@ describe('always-use-spaces policy', () => {
 
     const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const child = spawn(
       process.execPath,
       [afJs, 'dashboard', '--serve', '--host', '127.0.0.1', '--port', String(freePort), '--json'],
@@ -236,7 +234,6 @@ describe('always-use-spaces policy', () => {
 
     const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const child = spawn(
       process.execPath,
       [afJs, 'dashboard', '--serve', '--host', '127.0.0.1', '--port', String(freePort), '--json'],
@@ -297,7 +294,6 @@ describe('always-use-spaces policy', () => {
 
     const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const child = spawn(
       process.execPath,
       [
@@ -367,7 +363,6 @@ describe('always-use-spaces policy', () => {
 
     const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const child = spawn(
       process.execPath,
       [afJs, 'dashboard', '--serve', '--host', '127.0.0.1', '--port', String(freePort), '--json'],
@@ -469,14 +464,12 @@ describe('always-use-spaces policy', () => {
         AGENTFLEET_HOME: fleet,
         AGENTFLEET_TEST_HERMETIC: '1',
       };
-      delete hermetic.AFLT_SPACE;
       const ok = policy.assessFleetSpaceForRead({ env: hermetic, cwd: home });
       assert.equal(ok.ok, true);
       assert.equal(ok.reason, 'hermetic-explicit-home');
 
       const rootEnv = { ...process.env, HOME: home };
       delete rootEnv.AGENTFLEET_HOME;
-      delete rootEnv.AFLT_SPACE;
       util.resetSpaceSelection();
       const refused = policy.assessFleetSpaceForRead({ env: rootEnv, cwd: home });
       assert.equal(refused.ok, false);
@@ -507,12 +500,10 @@ describe('doctor mixed default fleet', () => {
     const prev = {
       HOME: process.env.HOME,
       AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
-      AFLT_SPACE: process.env.AFLT_SPACE,
     };
     try {
       process.env.HOME = home;
       delete process.env.AGENTFLEET_HOME;
-      delete process.env.AFLT_SPACE;
       util.resetSpaceSelection();
       const env = { HOME: home };
       const warn = doctor.mixedDefaultFleetCheck(env, { strict: false });
@@ -524,8 +515,6 @@ describe('doctor mixed default fleet', () => {
       else process.env.HOME = prev.HOME;
       if (prev.AGENTFLEET_HOME === undefined) delete process.env.AGENTFLEET_HOME;
       else process.env.AGENTFLEET_HOME = prev.AGENTFLEET_HOME;
-      if (prev.AFLT_SPACE === undefined) delete process.env.AFLT_SPACE;
-      else process.env.AFLT_SPACE = prev.AFLT_SPACE;
       util.resetSpaceSelection();
       fs.rmSync(home, { recursive: true, force: true });
     }

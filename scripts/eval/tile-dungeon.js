@@ -2,7 +2,7 @@
 
 /**
  * Tile-dungeon eval runner (design doc sketch). Hermetic tests use injectable deps;
- * live runs spawn hello-aflt in a fresh git repo + AFLT_SPACE.
+ * live runs spawn hello-aflt in a fresh git repo and a fresh named space (--space).
  */
 
 const fs = require('fs');
@@ -213,7 +213,6 @@ async function runOneTrial(n, plan, opts, deps) {
     }
     const runEnv = {
       ...(opts.env || process.env),
-      AFLT_SPACE: spaceName,
       PORT: String(gamePort),
       AGENTFLEET_TEST_HERMETIC: '1',
     };
@@ -226,7 +225,7 @@ async function runOneTrial(n, plan, opts, deps) {
     const afJs = fs.existsSync(plan.afJs) ? plan.afJs : path.join(plan.base, 'bin', 'af.js');
     const loopChild = spawnFn(
       process.execPath,
-      [afJs, 'loop', 'run', plan.loopDef, '--allow-existing', '--json'],
+      [afJs, '--space', spaceName, 'loop', 'run', plan.loopDef, '--allow-existing', '--json'],
       {
         cwd: tmpDir,
         env: runEnv,
@@ -257,7 +256,7 @@ async function runOneTrial(n, plan, opts, deps) {
       const snapPath = path.join(opts.stateDir || tmpDir, `trial-${n}.html`);
       spawnSync(
         process.execPath,
-        [afJs, 'dashboard', '--snapshot', snapPath],
+        [afJs, '--space', spaceName, 'dashboard', '--snapshot', snapPath],
         { cwd: plan.base, env: runEnv, encoding: 'utf8', timeout: 120_000 }
       );
       trial.snapshot = fs.existsSync(snapPath) ? snapPath : null;

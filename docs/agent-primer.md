@@ -29,7 +29,7 @@ aflt guide                     # guides shipped with this install
 
 - **Always use a named space.** Session creators (`new`, `run`, `spawn`,
   `master`, `loop init`, `loop run`) refuse the bare fleet root. Pass
-  `--space NAME` (any position) or `AFLT_SPACE=NAME`, or work in a project
+  `--space NAME` (any position), or work in a project
   whose `.agentfleet.json` records `"space"`. Create one with
   `aflt space create NAME`. Don't write into a space the user didn't choose.
 - **Parse `--json`**, not tables. Use `--dry-run` to preview anything that
@@ -102,7 +102,7 @@ aflt loop init --dry-run                         # see the drafting prompt
 aflt loop init                                   # draft .agentfleet/loop.json (headless engine)
 aflt loop validate .agentfleet/loop.json
 aflt loop run .agentfleet/loop.json --dry-run    # check engine/model/permission per phase
-aflt loop run .agentfleet/loop.json              # run (or: aflt loop start + dashboard scheduler)
+aflt loop run .agentfleet/loop.json              # run (or: aflt loop start for a background runner; no dashboard needed)
 aflt loop continue .agentfleet/loop.json         # append phases on a completed loop (same name)
 aflt loop status <name> --json
 aflt loop approve <name>                         # release a gate: "approve" phase
@@ -117,7 +117,7 @@ Don't start AI work from a script phase when a built-in covers the need.
 ## Working in an existing repo (long history, other contributors)
 
 - **Give the work its own space** (`aflt space create <name>`) and pass
-  `--space <name>` on every command (or `export AFLT_SPACE=<name>`). That
+  `--space <name>` on every command. That
   keeps the work's sessions, logs and loop state out of the repo.
 - **Don't add aflt files to the repo unless the user asks.** `aflt init
   --existing` writes `SPEC.md` / `AGENTS.md` / `.agentfleet.json` into the

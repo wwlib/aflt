@@ -201,7 +201,10 @@ exit 0
     const file = writeLoopFile(cwd, 'warn.json', def);
     const result = loop.validateFile(file);
     assert.equal(result.ok, true);
-    assert.ok(result.warnings.some((w) => /allow\.commit/i.test(w)));
+    const w = result.warnings.find((x) => x.code === 'on-pass-not-allowed');
+    assert.ok(w, 'coded warning');
+    assert.match(w.hint, /allow\.commit/i);
+    assert.equal(w.field, 'phases[0].onPass');
   });
 
   it('CLI validate --json and dry-run', () => {

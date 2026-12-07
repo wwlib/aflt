@@ -91,8 +91,10 @@ describe('loop init: checks policy', () => {
       assert.match(all, /phase m1: set "gate": "approve"/);
       assert.doesNotMatch(all, /budget\.maxRuns/);
       assert.doesNotMatch(all, /maxPhases/);
-      assert.match(warns, /budget\.maxRuns|no budget.maxRuns/);
-      assert.match(warns, /maxPhases/);
+      assert.ok(r.warnings.some((w) => w.code === 'no-run-limit'), warns);
+      // Omitted maxPhases is intentional unlimited: no warning.
+      assert.doesNotMatch(warns, /phase limit/i);
+      assert.equal(r.warnings.some((w) => w.code === 'no-phase-limit'), false);
       const noForce = goodDraft();
       delete noForce.phases[2].force;
       assert.match(li.checkLoopPolicy(noForce, { definitionDir: defDir }).errors.join('\n'), /plan-next: set "force": true/);
@@ -278,8 +280,8 @@ describe('loop init: drafting (mock engine)', () => {
       delete draft.budget.maxPhases;
       const r = li.checkLoopPolicy(draft, { definitionDir: path.join(tmp, '.agentfleet'), gate: false });
       assert.equal(r.errors.some((e) => /budget|maxPhases|maxRuns|maxHours/.test(e)), false, r.errors.join('\n'));
-      assert.ok(r.warnings.some((w) => /maxRuns/.test(w)));
-      assert.ok(r.warnings.some((w) => /maxPhases/.test(w)));
+      assert.ok(r.warnings.some((w) => w.code === 'no-run-limit'));
+      assert.equal(r.warnings.some((w) => /phase limit|maxPhases/i.test(w)), false);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

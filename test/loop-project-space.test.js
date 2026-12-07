@@ -19,10 +19,9 @@ describe('loop commands apply project space', () => {
   beforeEach(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-lps-home-'));
     project = fs.mkdtempSync(path.join(os.tmpdir(), 'af-lps-proj-'));
-    for (const k of ['HOME', 'AGENTFLEET_HOME', 'AFLT_SPACE']) prev[k] = process.env[k];
+    for (const k of ['HOME', 'AGENTFLEET_HOME']) prev[k] = process.env[k];
     process.env.HOME = home;
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     const space = 'my-proj-space';
     const spaceDir = path.join(home, '.agentfleet', 'spaces', space);
     fs.mkdirSync(spaceDir, { recursive: true });
@@ -102,7 +101,6 @@ describe('loop commands apply project space', () => {
 
     const childEnv = { ...process.env, HOME: home };
     delete childEnv.AGENTFLEET_HOME;
-    delete childEnv.AFLT_SPACE;
     const pause = spawnSync(process.execPath, [afJs, 'loop', 'pause', 'my-proj', '--json'], {
       cwd: project,
       env: childEnv,
