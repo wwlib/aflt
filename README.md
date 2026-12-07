@@ -60,11 +60,11 @@ Live dashboard (`aflt dashboard --serve`):
 
 ### Herdr panel
 
-![Herdr with the aflt "aflt sessions" panel in the sidebar and a Cursor agent tab open](docs/images/herdr.png)
+![Herdr desktop with the aflt sessions panel, space picker, and a Copilot agent tab](docs/images/herdr.png)
 
-*Herdr desktop with the bundled **aflt sessions** panel (lower left; screenshot predates the rename). Every registered aflt session is listed with its project, branch, live state and last activity; click one to focus its tab, adopt it, or resume it. Interactive `aflt new` / `aflt resume` open sessions as Herdr spaces/tabs (right); `aflt run` stays headless. Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
+*Herdr desktop with the bundled **aflt sessions** panel (lower left). The panel header shows the session count and an **aflt space picker** (here `retro-rpg-tui`; named spaces only, auto-selects the first when nothing valid is remembered). Every registered session in that space is listed with its project, branch, engine, live state and last activity; click one to focus its tab, adopt it, or resume it. Interactive `aflt new` / `aflt resume` open sessions as Herdr spaces/tabs (right); `aflt run` stays headless. Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
 
-Install the panel and layout with `aflt setup --apply --herdr` (or `aflt herdr-app install`), then `herdr-app do layout.switch --name af`. The panel header also has an **aflt space picker** (named spaces only; auto-selects the first when nothing valid is remembered); this screenshot predates it. See [Herdr integration](#herdr-integration) below for details.
+Install the panel and layout with `aflt setup --apply --herdr` (or `aflt herdr-templates` and `aflt herdr-app install`), then `herdr-app do layout.switch --name af`. If the panel is already linked to another checkout, inspect `aflt herdr-app status` and use `aflt herdr-app install --force` to replace it (the old link is moved aside as a `.bak-` file). See [Herdr integration](#herdr-integration) below for details.
 
 ### Loops: the latest retro-rpg run
 

@@ -553,7 +553,10 @@ Usage:
                             only needed actions (idempotent). --memory <path> runs
                             memory init/register. --herdr installs Herdr templates
                             + aflt sessions panel when hc/herdr-app are present.
-                            --force replaces foreign ~/.local/bin aliases only.
+                            --force replaces foreign ~/.local/bin aliases and, with
+                            --herdr, a foreign Herdr panel (moved aside to
+                            .bak-<ts>, like aflt herdr-app install --force) and
+                            existing templates (like aflt herdr-templates --force).
   aflt herdr-templates [--force] [--dry-run]
                             Install only the Cursor, Copilot, and OpenCode Herdr
                             templates into ~/.config/herdr-core/templates
