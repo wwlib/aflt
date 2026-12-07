@@ -32,22 +32,37 @@ function fakeSpawn(handler, calls = []) {
     ee.stdout = new EventEmitter();
     ee.stderr = new EventEmitter();
     ee.killed = [];
+    let hangTimer = null;
+    const close = (code, sig) => {
+      if (ee._closed) return;
+      ee._closed = true;
+      if (hangTimer) {
+        clearInterval(hangTimer);
+        hangTimer = null;
+      }
+      process.nextTick(() => ee.emit('close', code, sig));
+    };
     ee.kill = (sig) => {
       ee.killed.push(sig);
       calls.killed = (calls.killed || 0) + 1;
+      close(null, sig);
     };
     const out = handler(cmd, args);
     if (out !== 'hang') {
       process.nextTick(() => {
         if (out.stdout) ee.stdout.emit('data', Buffer.from(out.stdout));
         if (out.stderr) ee.stderr.emit('data', Buffer.from(out.stderr));
-        ee.emit('close', out.code == null ? 0 : out.code);
+        close(out.code == null ? 0 : out.code);
       });
+    } else {
+      // A real hung child keeps the event loop alive until kill().
+      // Without a ref, Node 20/22 test isolation can drain the loop while
+      // runCapture is still waiting (its timeout is unref'd).
+      hangTimer = setInterval(() => {}, 1e6);
     }
     return ee;
   };
 }
-
 describe('engine-models: parsing and matching', () => {
   it('parses cursor-agent models output with (current, default) markers', () => {
     const models = em.parseCursorModelsOutput(CURSOR_OUTPUT);
