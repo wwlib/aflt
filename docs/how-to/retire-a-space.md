@@ -2,7 +2,7 @@
 
 Safe teardown for an aflt named space under `~/.agentfleet/spaces/<name>`: inventory → stop live work → zip archive → checked delete.
 
-The **normal** dashboard model is **one shared dashboard** started with a named space (`aflt --space <name> dashboard --serve`, often on port 8787) that uses the **space switcher** (`?space=`) to view other spaces. An extra dashboard or LaunchAgent whose process is **bound** to *this* space (its own `--space` / `AGENTFLEET_HOME` / `dashboard-serve.json` for that space) is a **stray**. Retire only refuses dashboards/LaunchAgents bound to *this* space — not the shared viewer that merely lists it.
+The **normal** dashboard model is **one shared** `aflt dashboard --serve` (often on port 8787; optional `--space <name>` only **preselects** the UI) that uses the **space switcher** (`?space=`) to view other spaces (it is a viewer and does not run loops; loops have their own background runners). An extra dashboard or LaunchAgent whose process is **bound** to *this* space (its own `--space` / `AGENTFLEET_HOME` / legacy `dashboard-serve.json` for that space without `multiSpace`) is a **stray**. Retire only refuses dashboards/LaunchAgents bound to *this* space — not the shared viewer that merely lists it.
 
 ## What this does
 

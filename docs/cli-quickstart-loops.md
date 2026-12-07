@@ -149,7 +149,7 @@ empty `git init` repo (M0 = `seed-m0.js`, no AI call).
 aflt dashboard --serve --port 8787
 ```
 
-Open `http://127.0.0.1:8787/?space=td-copilot` → Loops tab (or pick the space in the Space dropdown). Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
+Open `http://127.0.0.1:8787/?space=td-copilot` → Loops tab (or pick the space in the Space dropdown). Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt?space=td-copilot`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
 
 ![Loops tab: hello-aflt completed with eval scores per phase](images/dashboard-loops.png)
 

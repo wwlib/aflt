@@ -9627,7 +9627,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'resume') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop resume <name> [--json]');
+    if (!name) fail('usage: aflt loop resume <name> [--json] [--force]');
     let result;
     try {
       result = await loopLib.resumeLoop(name, {

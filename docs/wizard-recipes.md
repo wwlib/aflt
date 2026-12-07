@@ -1,6 +1,6 @@
 # Wizard recipes
 
-Recipes drive `aflt wizard [recipe]`: on a terminal it asks a few questions (the recipe, then the model), shows every other setting as a summary, then runs the steps headless and opens the live view with the new loop selected. `n` in `aflt --interactive` runs the same flow. Without a terminal, `--list` and `--print` / `--dry-run` preview recipes. See [interactive-tui.md](interactive-tui.md#starting-a-loop-aflt-wizard).
+Recipes drive `aflt wizard [recipe]`: on a terminal it asks a few questions (the recipe unless you named one, then the engine (Cursor or Copilot), the model, and the project folder, prefilled with the current folder plus an unused name), shows every other setting as a summary, then runs the steps headless and opens the live view with the new loop selected. `n` in `aflt --interactive` runs the same flow. Without a terminal, `--list` and `--print` / `--dry-run` preview recipes. See [interactive-tui.md](interactive-tui.md#starting-something-new-n-aflt-wizard).
 
 ## Locations
 

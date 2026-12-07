@@ -39,9 +39,12 @@ Herdr focus) apply to whichever space you are **viewing** — the header **Space
 dropdown or `?space=<name>` on the URL.
 
 The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
-`(default)` row for the fleet-root home). With no `?space=`, a dashboard started
-with `--space NAME` opens that serve space; otherwise a still-valid saved pick
-wins, else the first named space — and the UI puts `?space=` in the URL. If there
+`(default)` row for the fleet-root home). The dashboard starts with no space
+bound. With no `?space=`, a space preselected by `--space NAME` (or the
+project's `.agentfleet.json` `space`) opens first, else a still-valid saved
+pick; otherwise the dropdown asks you to choose (`/api/state` returns
+`needsSpace`) — it never picks the first named space for you. Once a space is
+chosen the UI puts `?space=` in the URL. If there
 are no named spaces yet, it shows an empty state (`aflt space create <name>`)
 instead of the fleet root. The choice is stored in `localStorage` and mirrored
 in the URL (`?space=` wins on reload). When you view a space this process is not

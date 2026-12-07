@@ -60,11 +60,12 @@ Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--
 
 ### Dashboard shows the wrong space
 
-`aflt dashboard --serve` applies the project's `.agentfleet.json` `space` when
-you launch it from that project (or when `--space` is set);
-otherwise it auto-picks the alphabetically first named space. If the wrong home
-is served, pass `--space <name>` explicitly — auto-pick may not match what you
-want. Port **8787** is the default bind when you do
+`aflt dashboard --serve` starts with no space bound. `--space` (or the
+project's `.agentfleet.json` `space` when you launch it from that project) only
+preselects the header **Space** dropdown; without either it shows the picker
+and never chooses a space for you. If the wrong space is shown, pick another in
+the dropdown, open `?space=<name>`, or restart with `--space <name>`. Port
+**8787** is the default bind when you do
 not pass `--port`; it is not a special "default space" dashboard.
 
 ```bash

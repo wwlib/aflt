@@ -42,10 +42,12 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 - [docs/CAPABILITIES.md](../CAPABILITIES.md) — engine × mode matrix and `aflt wait` outcomes
 - [docs/PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md) — project↔repo schema
 - [docs/cli-quickstart-loops.md](../cli-quickstart-loops.md) — run the hello-aflt tile-dungeon loop for real, watch it, review it with `aflt making-of`
+- [docs/interactive-tui.md](../interactive-tui.md) — `aflt --interactive` live view and the `aflt wizard` start flow; recipes: [docs/wizard-recipes.md](../wizard-recipes.md)
 - [docs/self-improve-runbook.md](../self-improve-runbook.md) — self-improving loop in a worktree
 - [docs/copilot-live-test.md](../copilot-live-test.md) — Copilot-only work Mac: validate / dry-run / live `hello-aflt`
 - [AGENTS.md](../../AGENTS.md) — agent-oriented command guide
 - [CHANGELOG.md](../../CHANGELOG.md) — release notes
+- [docs/making-of-aflt.md](../making-of-aflt.md) — the history of aflt, from inception to now
 - [README.md](../../README.md) — product overview; dashboard screenshots in [docs/images/](../images/)
 
 Screenshots that may help while you read:

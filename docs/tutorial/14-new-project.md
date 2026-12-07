@@ -42,7 +42,8 @@ The loop keeps running in the background (no dashboard needed) and the live
 view opens with it selected. `n` in `aflt --interactive` starts the same flow.
 Running `aflt wizard quick-example` again after a failure picks up from the
 failed step. Longer example: `retro-rpg-example`. Details:
-[wizard-recipes.md](../wizard-recipes.md).
+[interactive-tui.md](../interactive-tui.md#starting-something-new-n-aflt-wizard)
+and [wizard-recipes.md](../wizard-recipes.md).
 
 ## 1. Pick a clean folder
 
