@@ -37,7 +37,7 @@ Stderr (once per worker): `no agent state from Herdr for <id>; cannot detect com
 
 ## Handoff freshness (summary)
 
-See README “Handoff freshness”. A file is **fresh** iff it exists and `mtime` is after `runStartedAt` or `resultMtimeAtStart`. Tables show HANDOFF as `yes` / `af` / `stale` / `no`.
+See “Handoffs” in [reference/orchestration.md](reference/orchestration.md). A file is **fresh** iff it exists and `mtime` is after `runStartedAt` or `resultMtimeAtStart`. Tables show HANDOFF as `yes` / `af` / `stale` / `no`.
 
 ## Session lookup (destructive vs fuzzy)
 

@@ -15,7 +15,7 @@ npm install -g github:wwlib/aflt
 # Contributors:
 # git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt && cd … && npm link
 # or: npm install -g .
-# or: ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/{aflt,af,agentfleet}
+# or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
 Ensure the npm global bin dir and `~/.local/bin` are on `PATH` (`which aflt`). The live view needs the optional `ink` and `react` packages; the start flow needs `@clack/prompts`. They are optionalDependencies of the aflt package (a missing one prints an install hint and exits).
@@ -147,6 +147,7 @@ A little later: m0-init is completed (blue), **m1-art** is working. The live vie
 ## 12. See exactly how it was built (making of)
 
 <a id="7-see-exactly-how-it-was-built-making-of"></a>
+<a id="see-exactly-how-it-was-built-making-of"></a>
 
 Press **`M`** on the loop in the live view, or use the **Making of** button on the Loops tab (`/making-of/retro-rpg-tui?space=retro-rpg-tui`), or:
 

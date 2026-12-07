@@ -150,7 +150,7 @@ npm install -g github:wwlib/aflt
 # Contributors / checkout:
 #   cd ~/github/wwlib/aflt && npm link
 #   # or: npm install -g .
-#   # or: ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/{aflt,af,agentfleet}
+#   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
 Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on `PATH`. **Do not** edit users' shell startup files for them — print PATH instructions only. Until the first `npm publish`, the GitHub install is the working path.
