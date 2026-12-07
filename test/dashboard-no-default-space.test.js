@@ -119,18 +119,15 @@ describe('dashboard no-default-space', () => {
   let userHome;
   let prevHome;
   let prevAfHome;
-  let prevAfltSpace;
   let serverHandle;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevAfltSpace = process.env.AFLT_SPACE;
     userHome = mkHome();
     fs.mkdirSync(path.join(userHome, '.agentfleet', 'spaces'), { recursive: true, mode: 0o700 });
     process.env.HOME = userHome;
     process.env.AGENTFLEET_HOME = path.join(userHome, '.agentfleet');
-    delete process.env.AFLT_SPACE;
     try {
       require('../lib/util').resetSpaceSelection();
     } catch (_) {
@@ -147,8 +144,6 @@ describe('dashboard no-default-space', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevAfltSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevAfltSpace;
     try {
       require('../lib/util').resetSpaceSelection();
     } catch (_) {

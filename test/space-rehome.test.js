@@ -15,18 +15,15 @@ describe('space rehome', () => {
   let home;
   let prevHome;
   let prevAfHome;
-  let prevSpace;
   let prevProbe;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevSpace = process.env.AFLT_SPACE;
     prevProbe = process.env.AFLT_NO_PORT_PROBE;
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-rehome-'));
     process.env.HOME = home;
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     process.env.AFLT_NO_PORT_PROBE = '1';
     util.resetSpaceSelection();
   });
@@ -38,8 +35,6 @@ describe('space rehome', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevSpace;
     if (prevProbe === undefined) delete process.env.AFLT_NO_PORT_PROBE;
     else process.env.AFLT_NO_PORT_PROBE = prevProbe;
   });

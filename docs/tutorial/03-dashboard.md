@@ -17,7 +17,7 @@ aflt --space tutorial dashboard --serve
 # defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
 ```
 
-Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json` with `multiSpace: true`). **`aflt dashboard --serve`** starts with **no space bound** — pick one in the Space dropdown or open `?space=NAME`. `--space` / `AFLT_SPACE` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). The dashboard only shows loops; it never starts them on its own (loops run in the background after `aflt loop start`). Open the URL printed by the server.
+Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json` with `multiSpace: true`). **`aflt dashboard --serve`** starts with **no space bound** — pick one in the Space dropdown or open `?space=NAME`. `--space` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). The dashboard only shows loops; it never starts them on its own (loops run in the background after `aflt loop start`). Open the URL printed by the server.
 
 ```bash
 aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1

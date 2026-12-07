@@ -24,9 +24,9 @@ mkdir -p ~/aflt-projects/tile-dungeon && cd ~/aflt-projects/tile-dungeon
 # or: cp -R /path/to/aflt/examples/loops/hello-aflt/seed/. .
 git init && git add -A && git commit -m "Seed hello-aflt"
 aflt space create hello-aflt
-export AFLT_SPACE=hello-aflt   # required: seed has no .agentfleet.json space; or pass --space on each command
-aflt loop validate .agentfleet/loop.json
-aflt loop run .agentfleet/loop.json
+# --space is required: the seed has no .agentfleet.json space
+aflt --space hello-aflt loop validate .agentfleet/loop.json
+aflt --space hello-aflt loop run .agentfleet/loop.json
 ```
 
 `"workdir": { "mode": "project" }` runs the loop in this repo even though the
@@ -43,8 +43,8 @@ Pick an engine via `AGENTFLEET_ENGINE` / `aflt engine` (Copilot or Cursor).
 
 ```bash
 cd /path/to/existing-game
-export AFLT_SPACE=hello-aflt   # same space as the original run
-aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
+# same space as the original run
+aflt --space hello-aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 
 Re-run a completed improve loop in the same fleethome with **`--fresh`**.

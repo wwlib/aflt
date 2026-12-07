@@ -356,7 +356,8 @@ describe('start flow driver (clack injected)', () => {
   });
 
   it('the hand-off command opens the Loops view with the new loop selected', () => {
-    assert.deepEqual(handoffArgv({ space: 'p', loop: 'l' }, '/x/af.js'), ['/x/af.js', '--space', 'p', '--interactive', '--view', 'loops', '--select', 'l']);
+    assert.deepEqual(handoffArgv({ space: 'p', loop: 'l' }, '/x/af.js'), ['/x/af.js', '--interactive', '--view', 'loops', '--select', 'p/l']);
+    assert.deepEqual(handoffArgv({ space: null, loop: 'l' }, '/x/af.js'), ['/x/af.js', '--interactive', '--view', 'loops', '--select', 'l']);
     assert.deepEqual(toClackOptions([{ value: 'a', label: 'A', disabled: true }]), [{ value: 'a', label: 'A', disabled: true }]);
   });
 });

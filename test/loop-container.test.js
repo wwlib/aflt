@@ -31,7 +31,7 @@ afterEach(() => {
 
 function runAf(args) {
   const env = { ...process.env, AGENTFLEET_HOME: tmp };
-  for (const k of ['AFLT_SPACE', 'AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
+  for (const k of ['AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
   return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env });
 }
 

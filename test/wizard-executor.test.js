@@ -114,11 +114,15 @@ describe('wizard executor: headless run of a recipe', () => {
     assert.equal(runOf(sh.calls, /loop start/).length, 1);
     assert.equal(runOf(sh.calls, /loop run\b/).length, 0);
     assert.match(runOf(sh.calls, /loop init/)[0].shell, /--model gpt-5/);
-    // Children run with the project's space and the env from before --space.
+    // Every aflt child names the project's space with --space; children get
+    // the env from before --space (nothing about the space in it).
     const child = sh.calls[0];
     assert.equal(child.envExact, true);
-    assert.equal(child.env.AFLT_SPACE, 'quick-cli');
     assert.equal(child.env.PATH, '/bin');
+    const afltCalls = sh.calls.filter((c) => c.shell.startsWith('node "/X/af.js"'));
+    assert.ok(afltCalls.length >= 3, sh.calls.map((c) => c.shell).join('\n'));
+    for (const c of afltCalls) assert.match(c.shell, /\s--space quick-cli(\s|$)/, c.shell);
+    assert.equal(sh.calls.filter((c) => /--space/.test(c.shell)).every((c) => c.shell.startsWith('node ')), true);
     // The loop definition gets the one model from the summary.
     const loopJson = JSON.parse(fs.readFileSync(path.join(values.projectDir, '.agentfleet', 'loop.json'), 'utf8'));
     assert.equal(loopJson.model, 'gpt-5');

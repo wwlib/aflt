@@ -22,16 +22,13 @@ describe('dashboard port allocation avoids ports in use', () => {
   let home;
   let prevHome;
   let prevAfHome;
-  let prevSpace;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevSpace = process.env.AFLT_SPACE;
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-ports-'));
     process.env.HOME = home;
     delete process.env.AGENTFLEET_HOME;
-    delete process.env.AFLT_SPACE;
     util.resetSpaceSelection();
   });
 
@@ -42,8 +39,6 @@ describe('dashboard port allocation avoids ports in use', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevSpace;
   });
 
   it('skips ports something is listening on (injected check)', () => {
@@ -126,7 +121,6 @@ describe('dashboard port allocation avoids ports in use', () => {
     const afJs = path.join(__dirname, '..', 'bin', 'af.js');
     const env = { ...process.env, HOME: home };
     delete env.AGENTFLEET_HOME;
-    delete env.AFLT_SPACE;
     const child = spawn(
       process.execPath,
       [afJs, '--space', 'serve-port', 'dashboard', '--serve', '--port', String(free)],

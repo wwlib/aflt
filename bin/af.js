@@ -48,7 +48,7 @@ const spaceRehome = require('../lib/space-rehome');
 const spaceRetire = require('../lib/space-retire');
 const evalMeasure = require('../scripts/eval/measure');
 
-/** Snapshot of process.env before --space / AFLT_SPACE rewrites AGENTFLEET_HOME. */
+/** Snapshot of process.env before --space rewrites AGENTFLEET_HOME. */
 let ORIGINAL_PROCESS_ENV = null;
 const {
   parseArgs,
@@ -128,8 +128,8 @@ Usage:
                             every later launch/resume (incl. Herdr panel, spawn, loop)
                             runs Copilot --allow-all / Cursor --force. Space default:
                             config.json {"allowAll": true} or AFLT_ALLOW_ALL=1.
-                            Refuses the fleet root (~/.agentfleet) unless --space,
-                            AFLT_SPACE, or a project .agentfleet.json space.
+                            Refuses the fleet root (~/.agentfleet) unless --space
+                            or a project .agentfleet.json space.
   aflt init <name> [--dir PATH] [--space NAME] [--engine cursor|copilot|opencode]
                             [--goal TEXT] [--stack TEXT] [--checks TEXT] [--guidance FILE]
                             [--budget-credits N] [--budget-hours N] [--yes] [--existing]
@@ -182,7 +182,7 @@ Usage:
   aflt dashboard --serve [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
                             [--run-loops [--scheduler-dry-run]]
                             Starts with no space bound; choose via UI / ?space=.
-                            --space / AFLT_SPACE preselects only. A viewer only:
+                            --space preselects only. A viewer only:
                             loops run without it (aflt loop start starts a
                             background runner; the Loops buttons do the same as
                             aflt loop approve|resume|retry). --run-loops
@@ -700,7 +700,7 @@ Usage:
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
-                            install requires a named space (--space / AFLT_SPACE);
+                            install requires a named space (--space);
                             label/plist: dev.aflt.dashboard.<space>. --print shows
                             the plist without writing. Unsupported on non-macOS.
                             Default --port comes from the space config when set.
@@ -794,12 +794,14 @@ Usage:
                             75 critical registry write failed after a run
 
 Global flags:
-  --interactive           Live view: loops with their steps, other sessions,
-                            details, and the keys that act on them (requires a
-                            TTY and the optional ink + react packages).
-                            --select NAME selects that loop; --view loops picks
-                            the first loop, --view alerts the first row needing
-                            you. n starts something new; ? lists every key.
+  --interactive           Live view of every project: loops with their steps,
+                            other sessions, details, and the keys that act on
+                            them (requires a TTY and the optional ink + react
+                            packages). Each loop is read from its own project.
+                            --select NAME (or PROJECT/NAME) selects that loop;
+                            --view loops picks the first loop, --view alerts the
+                            first row needing you. P shows one project or all;
+                            n starts something new; ? lists every key.
                             Does not use -i (reserved for resume/import picker).
   aflt wizard [<recipe>] [--set name=value ...]
                             On a terminal: asks which recipe and which model,
@@ -810,14 +812,16 @@ Global flags:
                             is checked with the engine (--no-check skips).
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
-                            AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
+                            AGENTFLEET_HOME is unset. The only way to pick a
+                            space besides a project .agentfleet.json "space".
                             Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
                             aflt new, aflt run, aflt loop init, aflt loop run,
                             and service install unless the project records a
                             space in .agentfleet.json or AGENTFLEET_HOME points
                             at a non-root home. dashboard --serve starts with no
                             space bound (UI picker / ?space=); --space only
-                            preselects.
+                            preselects. --interactive ignores it (it shows
+                            every project).
 
 Environment:
   AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
@@ -826,10 +830,6 @@ Environment:
                             non-default paths (tests, hermetic homes) are allowed
                             without --space. Explicit value always wins for the
                             directory.
-  AFLT_SPACE              Named space (overridden by --space). Select a fleet
-                            before aflt new / run / loop init / loop run /
-                            service install. dashboard --serve honors this as a
-                            UI preselect only (does not bind the process).
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -1077,8 +1077,22 @@ function cmdVersion(rest) {
   }
 }
 
+/**
+ * Undo a global --space selection in this process (keeps an AGENTFLEET_HOME
+ * the user set explicitly). Used by views that read every space.
+ */
+function unbindSpaceSelection() {
+  const util = require('../lib/util');
+  const originalHome = ORIGINAL_PROCESS_ENV
+    ? util.envNonEmpty(ORIGINAL_PROCESS_ENV, 'AGENTFLEET_HOME')
+    : util.envNonEmpty(process.env, 'AGENTFLEET_HOME');
+  util.resetSpaceSelection();
+  if (originalHome) process.env.AGENTFLEET_HOME = originalHome;
+  else delete process.env.AGENTFLEET_HOME;
+}
+
 async function main() {
-  // Capture before applySpaceSelection mutates AGENTFLEET_HOME / AFLT_SPACE.
+  // Capture before applySpaceSelection mutates AGENTFLEET_HOME.
   ORIGINAL_PROCESS_ENV = Object.freeze({ ...process.env });
   const rawArgv = process.argv.slice(2);
   try {
@@ -1087,7 +1101,12 @@ async function main() {
     fail(err.message || String(err));
   }
   const stripped = stripSpaceFlag(rawArgv);
-  if (stripped.sawSpace) {
+  const interactiveArgs = require('../lib/interactive/args');
+  const ia = interactiveArgs.parseInteractiveArgv(stripped.argv);
+  const liveView = ia.interactive && ia.argv.length === 0;
+  // The live view reads every space and each loop carries its own, so a global
+  // --space is ignored there (never validated, never an error).
+  if (stripped.sawSpace && !liveView) {
     try {
       const applied = applySpaceSelection({
         sawSpace: true,
@@ -1098,19 +1117,15 @@ async function main() {
     } catch (err) {
       fail(err.message || String(err));
     }
-  } else if (require('../lib/util').envNonEmpty(process.env, 'AFLT_SPACE')) {
-    try {
-      const applied = applySpaceSelection({ sawSpace: false, env: process.env });
-      if (applied && applied.warning) process.stderr.write(`warning: ${applied.warning}\n`);
-    } catch (err) {
-      fail(err.message || String(err));
-    }
+  }
+  const spaceEnvNotice = require('../lib/util').ignoredSpaceEnvNotice(process.env);
+  if (spaceEnvNotice && process.stderr.isTTY && !stripped.argv.includes('--json')) {
+    process.stderr.write(`${spaceEnvNotice}\n`);
   }
 
   const argv = stripped.argv;
-  const interactiveArgs = require('../lib/interactive/args');
-  const ia = interactiveArgs.parseInteractiveArgv(argv);
-  if (ia.interactive && ia.argv.length === 0) {
+  if (liveView) {
+    unbindSpaceSelection();
     await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, baseEnv: { ...ORIGINAL_PROCESS_ENV } });
     return;
   }
@@ -1375,9 +1390,8 @@ async function cmdInit(argv) {
   }
   let result;
   try {
-    // Prefer an explicit `--space` on this process. Ambient AFLT_SPACE alone
-    // (e.g. TUI/wizard launched under another space) must not bind the new
-    // project — init then uses the project slug as the space name.
+    // An explicit `--space` on this process binds the new project; otherwise
+    // init uses the project slug as the space name.
     const explicitSpace = spaceSelectedFromFlag() ? currentSpaceName() : null;
     result = projectInit.initProject({
       name,
@@ -2411,7 +2425,7 @@ async function cmdMakingOf(argv) {
   if (!loopName || flags.help || flags.h) {
     const names = makingOf.listLoopNames();
     fail(
-      `${MAKING_OF_USAGE}${names.length ? `\nloops in this space: ${names.join(', ')}` : '\n(no loops in this space; set AFLT_SPACE or --space)'}`,
+      `${MAKING_OF_USAGE}${names.length ? `\nloops in this space: ${names.join(', ')}` : '\n(no loops in this space; pass --space NAME)'}`,
       { json: asJson }
     );
   }
@@ -2593,7 +2607,7 @@ async function cmdDashboard(argv) {
     return;
   }
 
-  // Dashboard starts with no space bound. --space / AFLT_SPACE / project
+  // Dashboard starts with no space bound. --space / project
   // .agentfleet.json "space" only preselect the UI (via ?space=); they do not
   // restrict reads or writes.
   // Never auto-pick the alphabetically first named space.
@@ -2602,8 +2616,6 @@ async function cmdDashboard(argv) {
   try {
     if (util.currentSpaceName()) {
       preselectedSpace = util.currentSpaceName();
-    } else if (util.envNonEmpty(process.env, 'AFLT_SPACE')) {
-      preselectedSpace = util.envNonEmpty(process.env, 'AFLT_SPACE');
     } else {
       const projectSpace = fleetPolicy.readProjectSpace(process.cwd());
       if (projectSpace) preselectedSpace = projectSpace;
@@ -2612,22 +2624,9 @@ async function cmdDashboard(argv) {
     fail(err.message || String(err), { json: asJson });
   }
 
-  // Unbind any space selection applied by global --space / AFLT_SPACE so this
+  // Unbind any space selection applied by global --space so this
   // process serves from the fleet root and can view every named space.
-  // Explicit AGENTFLEET_HOME from the user's original env is preserved.
-  const originalHome = ORIGINAL_PROCESS_ENV
-    ? util.envNonEmpty(ORIGINAL_PROCESS_ENV, 'AGENTFLEET_HOME')
-    : util.envNonEmpty(process.env, 'AGENTFLEET_HOME');
-  util.resetSpaceSelection();
-  if (originalHome) {
-    process.env.AGENTFLEET_HOME = originalHome;
-  } else {
-    delete process.env.AGENTFLEET_HOME;
-  }
-  // Keep AFLT_SPACE as a soft preselect hint for children / logs, but the
-  // dashboard process itself is not bound to that home.
-  if (preselectedSpace) process.env.AFLT_SPACE = preselectedSpace;
-  else delete process.env.AFLT_SPACE;
+  unbindSpaceSelection();
 
   let host = dashboard.DEFAULT_HOST;
   if (flags.host != null && flags.host !== true) {
@@ -8881,7 +8880,7 @@ function loopRunnerLine(name, runner, lead) {
   if (runner.skipped === 'needs-help') {
     return `${prefix}Loop ${name} needs your help. See: aflt${flag} loop status ${name}`;
   }
-  const watch = `Watch it: aflt${flag} --interactive`;
+  const watch = 'Watch it: aflt --interactive';
   if (runner.alreadyRunning) return `${prefix}Loop ${name} is already running. ${watch}`;
   return `${prefix}Loop ${name} is running in the background. ${watch}`;
 }
@@ -8889,7 +8888,7 @@ function loopRunnerLine(name, runner, lead) {
 /** The one line `aflt loop start` prints. */
 function loopStartLine(name, result) {
   const flag = loopCliSpaceFlag();
-  const watch = `Watch it: aflt${flag} --interactive`;
+  const watch = 'Watch it: aflt --interactive';
   const runner = result.runner;
   if (runner && runner.skipped === 'waiting') {
     return `Loop ${name} is waiting for your OK. Approve it: aflt${flag} loop approve ${name}`;

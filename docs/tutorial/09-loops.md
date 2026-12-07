@@ -32,8 +32,8 @@ New project? [14 — New looped project](14-new-project.md) walks through `aflt 
 **Unattended runs:** use **`aflt loop start <file>`**. It registers the loop and starts a
 background runner (logging to `<home>/logs/loop-<name>.log`); no dashboard is needed, and
 running it again says "already running". Watch it with `aflt --interactive`, or
-`aflt dashboard --serve` as an optional viewer (Loops tab; pass `--space` or set `AFLT_SPACE`
-so the UI preselects that home — bare serve starts unbound (picker / `?space=`)), or run the loop inside **tmux**
+`aflt dashboard --serve` as an optional viewer (Loops tab; pass `--space` so the UI
+preselects that home — bare serve starts unbound (picker / `?space=`)), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use `aflt loop start` or tmux.
 `loop approve`, `loop retry`, `loop budget --resume` and `loop resume --detach` start a
 background runner the same way when none is running. The dashboard never starts or
@@ -49,10 +49,10 @@ enforcement is skipped when usage is unknown.
 **Project space:** when `AGENTFLEET_HOME` is unset, `loop run`, `start`,
 `status`, `resume`, `approve`, `pause`, `stop`, `budget`, and `retry` read the `space` from
 `.agentfleet.json` (from project cwd or the definition path on run/start), unless
-a space is already selected by `--space` or `AFLT_SPACE`. The dashboard and
+a space is already selected by `--space`. The dashboard and
 `making-of` follow `?space=` / the Space dropdown instead. `aflt init` creates a
 space by default; `loop run` and `loop init` refuse the fleet root unless the
-project records `space` or you pass `--space` / `AFLT_SPACE`.
+project records `space` or you pass `--space`.
 
 ## When a loop fails
 

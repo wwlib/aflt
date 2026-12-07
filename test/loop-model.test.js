@@ -457,7 +457,6 @@ describe('aflt loop model / aflt models (CLI)', () => {
 
   function af(args) {
     const env = { ...process.env, HOME: home, AGENTFLEET_HOME: home, AGENTFLEET_TEST_HERMETIC: '1' };
-    delete env.AFLT_SPACE;
     return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env, cwd: home, timeout: 60000 });
   }
 

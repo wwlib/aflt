@@ -201,10 +201,10 @@ describe('aflt sessions afspace helpers', () => {
     const st = memoryStorage();
     assert.equal(a.loadAfltSpace(st), null);
     assert.equal(a.saveAfltSpace(st, 'lab'), true);
-    assert.equal(st.getItem(a.AFLT_SPACE_KEY), 'lab');
+    assert.equal(st.getItem(a.SPACE_STORAGE_KEY), 'lab');
     assert.equal(a.loadAfltSpace(st), 'lab');
     a.saveAfltSpace(st, null);
-    assert.equal(st.getItem(a.AFLT_SPACE_KEY), '');
+    assert.equal(st.getItem(a.SPACE_STORAGE_KEY), '');
     assert.equal(a.loadAfltSpace(st), null);
     assert.equal(a.loadAfltSpace(null), null);
     assert.equal(a.saveAfltSpace(undefined, 'lab'), false);

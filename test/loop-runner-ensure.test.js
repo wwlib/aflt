@@ -135,16 +135,25 @@ describe('ensureLoopRunner', () => {
     assert.equal(spawn.calls.length, 1);
     const call = spawn.calls[0];
     assert.equal(call.cmd, process.execPath);
-    assert.deepEqual(call.argv.slice(1), ['loop', 'resume', 'ensure-loop']);
+    assert.deepEqual(call.argv.slice(1), ['--space', 'lab', 'loop', 'resume', 'ensure-loop']);
     assert.equal(path.basename(call.argv[0]), 'af.js');
     assert.equal(call.options.detached, true);
     assert.equal(call.options.cwd, home);
     assert.equal(call.options.stdio[0], 'ignore');
     assert.equal(typeof call.options.stdio[1], 'number');
     assert.equal(call.options.env.AGENTFLEET_HOME, home);
-    assert.equal(call.options.env.AFLT_SPACE, 'lab');
     assert.equal(call.options.env.AFLT_LOOP_RUNNER_CHILD, '1');
     assert.equal(call.child.unrefCalled, true);
+  });
+
+  it('binds a runner of a named space home with --space even when no space is passed', () => {
+    const spaceHome = path.join(home, '.agentfleet', 'spaces', 'proj-b');
+    fs.mkdirSync(spaceHome, { recursive: true });
+    const spawn = fakeSpawn(4343);
+    const r = runnerEnsure.launchRunner('ensure-loop', { home: spaceHome, spawn, env: { PATH: process.env.PATH } });
+    assert.equal(r.ok, true);
+    assert.deepEqual(spawn.calls[0].argv.slice(1), ['--space', 'proj-b', 'loop', 'resume', 'ensure-loop']);
+    assert.equal(runnerEnsure.runnerSpaceName('/tmp/not-a-space', null), null);
   });
 
   it('adds --force only when asked', () => {
@@ -437,7 +446,7 @@ describe('signals start a runner through the same helper', () => {
 describe('CLI wiring (no real runner is ever started)', () => {
   function af(args) {
     const env = { ...process.env, AGENTFLEET_HOME: home, HOME: home, AGENTFLEET_TEST_HERMETIC: '1' };
-    for (const k of ['AFLT_SPACE', 'AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
+    for (const k of ['AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
     return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env, cwd, timeout: 60000 });
   }
 

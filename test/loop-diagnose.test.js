@@ -124,11 +124,9 @@ describe('loop diagnosis + budget recovery', () => {
     prev = {
       HOME: process.env.HOME,
       AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
-      AFLT_SPACE: process.env.AFLT_SPACE,
     };
     process.env.HOME = home;
     process.env.AGENTFLEET_HOME = home;
-    delete process.env.AFLT_SPACE;
     clearMods();
   });
 

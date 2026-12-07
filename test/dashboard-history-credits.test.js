@@ -27,10 +27,9 @@ function clearMods() {
 
 function withHome(fn) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-hist-credits-'));
-  const prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME, AFLT_SPACE: process.env.AFLT_SPACE };
+  const prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME };
   process.env.HOME = home;
   process.env.AGENTFLEET_HOME = home;
-  delete process.env.AFLT_SPACE;
   clearMods();
   try {
     return fn(home);

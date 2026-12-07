@@ -23,7 +23,7 @@ const { createLoopActions } = require('../lib/interactive/live/loop-actions');
 const { attachLoopDetails } = require('../lib/interactive/live/snapshot');
 const services = require('../lib/interactive/live/services');
 const fixture = require('../lib/interactive/live/fixture');
-const { liveArgv } = require('../lib/interactive/live');
+const { applyStartResult } = require('../lib/interactive/live');
 const { parseInteractiveArgv } = require('../lib/interactive/args');
 const { loadInk } = require('../lib/interactive/ink-load');
 const { jargonHits } = require('../lib/interactive/wizard/plain');
@@ -31,16 +31,28 @@ const { jargonHits } = require('../lib/interactive/wizard/plain');
 const FRAME_FILE = path.join(__dirname, 'fixtures', 'aflti-live-frame.txt');
 const SIZE = { columns: 100, rows: 24 };
 
+/** Calls record the loop name (or session id); `refs` keeps each full ref with its space and home. */
+function refName(ref) {
+  if (ref && typeof ref === 'object') return ref.name || ref.id;
+  return ref;
+}
+
 function fakeLoopActions() {
   const calls = [];
+  const refs = [];
+  const note = (name, args) => {
+    refs.push(args[0]);
+    calls.push([name, refName(args[0]), ...args.slice(1)]);
+  };
   const rec =
     (name, message) =>
     (...args) => {
-      calls.push([name, ...args]);
+      note(name, args);
       return { ok: true, message };
     };
   return {
     calls,
+    refs,
     approve: rec('approve', 'Approved. Running m2-json.'),
     pause: rec('pause', 'quick-cli will pause after the current step.'),
     resume: rec('resume', 'running again'),
@@ -49,11 +61,11 @@ function fakeLoopActions() {
     retry: rec('retry', 'Trying again.'),
     setLimit: rec('setLimit', 'Limit set.'),
     setModel: async (...args) => {
-      calls.push(['setModel', ...args]);
+      note('setModel', args);
       return { ok: true, message: 'Model set.' };
     },
     continueLoop: async (...args) => {
-      calls.push(['continueLoop', ...args]);
+      note('continueLoop', args);
       return { ok: true, message: 'Continuing.' };
     },
   };
@@ -61,10 +73,12 @@ function fakeLoopActions() {
 
 function fakeSessionActions() {
   const calls = [];
+  const refs = [];
   const rec = (name) => async (...args) => {
-    calls.push([name, ...args]);
+    refs.push(args[0]);
+    calls.push([name, refName(args[0]), ...args.slice(1)]);
   };
-  return { calls, focusHerdr: rec('focusHerdr'), resume: rec('resume'), stop: rec('stop'), sendMessage: rec('sendMessage') };
+  return { calls, refs, focusHerdr: rec('focusHerdr'), resume: rec('resume'), stop: rec('stop'), sendMessage: rec('sendMessage') };
 }
 
 function makeStore(opts = {}) {
@@ -72,7 +86,6 @@ function makeStore(opts = {}) {
   const sessionActions = opts.sessionActions || fakeSessionActions();
   const requests = [];
   const store = createLiveStore({
-    project: 'quick-cli',
     services: fixture.fixtureServices(opts.services || {}),
     loopActions,
     sessionActions,
@@ -117,50 +130,50 @@ describe('live view rows', () => {
     const rows = buildRows(fixture.fixtureSnapshot());
     const keys = rows.map((r) => r.key);
     assert.deepEqual(keys, [
-      'header:loops',
-      'loop:quick-cli',
-      'phase:quick-cli:m0-init',
-      'phase:quick-cli:m1-count',
-      'phase:quick-cli:eval',
-      'phase:quick-cli:plan-next',
-      'loop:quick-cli-2',
-      'phase:quick-cli-2:m1-count',
-      'phase:quick-cli-2:m2-json',
-      'loop:stale-loop',
-      'phase:stale-loop:m0',
-      'loop:old-loop',
-      'header:sessions',
-      'session:fix',
-      'session:doc',
+      'header:loops:quick-cli',
+      'loop:quick-cli/quick-cli',
+      'phase:quick-cli/quick-cli:m0-init',
+      'phase:quick-cli/quick-cli:m1-count',
+      'phase:quick-cli/quick-cli:eval',
+      'phase:quick-cli/quick-cli:plan-next',
+      'loop:quick-cli/quick-cli-2',
+      'phase:quick-cli/quick-cli-2:m1-count',
+      'phase:quick-cli/quick-cli-2:m2-json',
+      'loop:quick-cli/stale-loop',
+      'phase:quick-cli/stale-loop:m0',
+      'loop:quick-cli/old-loop',
+      'header:sessions:quick-cli',
+      'session:quick-cli/fix',
+      'session:quick-cli/doc',
     ]);
   });
 
   it('loop rows read loop status words; only phase rows can show the running dot', () => {
     const rows = buildRows(fixture.fixtureSnapshot());
-    const loop = (n) => rows.find((r) => r.key === `loop:${n}`);
+    const loop = (n) => rows.find((r) => r.key === `loop:quick-cli/${n}`);
     assert.equal(loop('quick-cli').status.text, 'running');
     assert.equal(loop('quick-cli-2').status.text, 'waiting for you (approval)');
     assert.equal(loop('stale-loop').status.text, 'not running');
     assert.equal(loop('old-loop').status.text, 'finished');
     const running = rows.filter((r) => r.running);
-    assert.deepEqual(running.map((r) => r.key), ['phase:quick-cli:m1-count']);
+    assert.deepEqual(running.map((r) => r.key), ['phase:quick-cli/quick-cli:m1-count']);
     assert.ok(rows.filter((r) => r.type === 'loop').every((r) => r.running === undefined));
-    assert.equal(rows.find((r) => r.key === 'phase:quick-cli:plan-next').word, 'planning next steps');
-    assert.equal(rows.find((r) => r.key === 'phase:quick-cli:eval').word, 'not started');
+    assert.equal(rows.find((r) => r.key === 'phase:quick-cli/quick-cli:plan-next').word, 'planning next steps');
+    assert.equal(rows.find((r) => r.key === 'phase:quick-cli/quick-cli:eval').word, 'not started');
   });
 
   it('counts rows that need you (waiting, not running, failed, new alerts) and never phases', () => {
     const rows = buildRows(fixture.fixtureSnapshot());
     assert.equal(needsYouCount(rows), 3);
     const flagged = rows.filter((r) => r.needsYou).map((r) => r.key);
-    assert.deepEqual(flagged, ['loop:quick-cli-2', 'loop:stale-loop', 'session:fix']);
+    assert.deepEqual(flagged, ['loop:quick-cli/quick-cli-2', 'loop:quick-cli/stale-loop', 'session:quick-cli/fix']);
   });
 
   it('a phase marked running under a loop nothing is running reads "not running"', () => {
     const snap = variantSnapshot((s) => {
       s.loops.loops[2].phases[0].status = 'running';
     });
-    const row = buildRows(snap).find((r) => r.key === 'phase:stale-loop:m0');
+    const row = buildRows(snap).find((r) => r.key === 'phase:quick-cli/stale-loop:m0');
     assert.equal(row.word, 'not running');
     assert.equal(row.running, false);
   });
@@ -182,7 +195,7 @@ describe('live view frame (ink-testing-library)', () => {
       const frame = r.lastFrame();
       if (process.env.UPDATE_SNAPSHOTS === '1') fs.writeFileSync(FRAME_FILE, `${frame}\n`);
       assert.equal(frame, fs.readFileSync(FRAME_FILE, 'utf8').replace(/\n$/, ''));
-      assert.match(frame, /aflt · project quick-cli/);
+      assert.match(frame, /aflt · all projects/);
       assert.match(frame, /3 needs you · updated 14:12:31/);
       assert.match(frame, /▾ quick-cli\s+loop · running/);
       assert.match(frame, /● m1-count\s+running/);
@@ -197,11 +210,11 @@ describe('live view frame (ink-testing-library)', () => {
     const { LiveApp } = createLiveApp(loaded);
     const r = testing.render(loaded.React.createElement(LiveApp, { store, noColor: true, size: SIZE }));
     try {
-      assert.equal(store.selectedRow().key, 'loop:quick-cli');
+      assert.equal(store.selectedRow().key, 'loop:quick-cli/quick-cli');
       r.stdin.write('j');
-      await until(() => store.selectedRow().key === 'phase:quick-cli:m0-init', 'j to move down');
+      await until(() => store.selectedRow().key === 'phase:quick-cli/quick-cli:m0-init', 'j to move down');
       r.stdin.write('\u001B[B');
-      await until(() => store.selectedRow().key === 'phase:quick-cli:m1-count', 'down arrow');
+      await until(() => store.selectedRow().key === 'phase:quick-cli/quick-cli:m1-count', 'down arrow');
       await until(() => /Add a count command with tests/.test(r.lastFrame()), 'phase detail with prompt');
       r.stdin.write('?');
       await until(() => /Settings {3}b bell on/.test(r.lastFrame()), 'help screen');
@@ -229,7 +242,7 @@ describe('live view frame (ink-testing-library)', () => {
 describe('live view keys', () => {
   it('a on a loop waiting for approval approves it (one key, plain flash)', async () => {
     const { store, loopActions } = makeStore();
-    selectKey(store, 'loop:quick-cli-2');
+    selectKey(store, 'loop:quick-cli/quick-cli-2');
     const v = store.view(SIZE);
     assert.ok(v.detail.lines.some((l) => l.text === 'WAITING FOR YOU'));
     assert.ok(v.detail.lines.some((l) => /a {2}approve and continue/.test(l.text)));
@@ -241,7 +254,7 @@ describe('live view keys', () => {
 
   it('f does the suggested fix: "start it now" for a loop nothing is running', async () => {
     const { store, loopActions } = makeStore();
-    selectKey(store, 'loop:stale-loop');
+    selectKey(store, 'loop:quick-cli/stale-loop');
     const v = store.view(SIZE);
     assert.ok(v.detail.lines.some((l) => l.text === 'NOT RUNNING'));
     assert.match(v.footerText, /f start it now/);
@@ -333,7 +346,7 @@ describe('live view keys', () => {
 
   it('c continues a finished loop after a confirm', async () => {
     const { store, loopActions } = makeStore();
-    selectKey(store, 'loop:old-loop');
+    selectKey(store, 'loop:quick-cli/old-loop');
     assert.match(store.view(SIZE).footerText, /c continue/);
     await store.handleToken('c');
     await store.handleToken('y');
@@ -352,9 +365,9 @@ describe('live view keys', () => {
       l.diagnosis = require('../lib/loop-diagnose').diagnoseLoop(l, { space: 'quick-cli' });
     });
     const { store, loopActions } = makeStore({ snapshot: snap });
-    selectKey(store, 'loop:quick-cli');
+    selectKey(store, 'loop:quick-cli/quick-cli');
     assert.match(store.view(SIZE).footerText, /f try m1-count again/);
-    selectKey(store, 'phase:quick-cli:m1-count');
+    selectKey(store, 'phase:quick-cli/quick-cli:m1-count');
     assert.match(store.view(SIZE).footerText, /t try again/);
     await store.handleToken('t');
     await store.handleToken('y');
@@ -368,7 +381,7 @@ describe('live view keys', () => {
       await store.handleToken('!');
       seen.push(store.selectedRow().key);
     }
-    assert.deepEqual(seen, ['loop:quick-cli-2', 'loop:stale-loop', 'session:fix', 'loop:quick-cli-2']);
+    assert.deepEqual(seen, ['loop:quick-cli/quick-cli-2', 'loop:quick-cli/stale-loop', 'session:quick-cli/fix', 'loop:quick-cli/quick-cli-2']);
 
     const next = variantSnapshot((s) => {
       s.generatedAt = '2026-12-06T14:13:00.000Z';
@@ -376,9 +389,9 @@ describe('live view keys', () => {
     });
     store.setSnapshot(next, null);
     assert.equal(needsYouCount(store.rows()), 4);
-    selectKey(store, 'session:fix');
+    selectKey(store, 'session:quick-cli/fix');
     await store.handleToken('j');
-    assert.equal(store.selectedRow().key, 'session:doc');
+    assert.equal(store.selectedRow().key, 'session:quick-cli/doc');
     assert.equal(needsYouCount(store.rows()), 3);
   });
 
@@ -406,7 +419,7 @@ describe('live view keys', () => {
 
   it('session keys: o opens in Herdr, s sends a typed message', async () => {
     const { store, sessionActions } = makeStore();
-    selectKey(store, 'session:fix');
+    selectKey(store, 'session:quick-cli/fix');
     assert.match(store.view(SIZE).footerText, /o open in Herdr {2}s send message {2}x stop {2}l log/);
     await store.handleToken('o');
     await store.handleToken('s');
@@ -435,38 +448,94 @@ describe('live view keys', () => {
     const withDash = makeStore({
       services: { findDashboard: () => 'http://127.0.0.1:8790/?space=quick-cli', openUrl: async (u) => opened.push(u) },
     });
-    selectKey(withDash.store, 'session:doc');
+    selectKey(withDash.store, 'session:quick-cli/doc');
     assert.match(withDash.store.view({ columns: 140, rows: 24 }).footerText, /d dashboard/);
     await withDash.store.handleToken('d');
     assert.deepEqual(opened, ['http://127.0.0.1:8790/?space=quick-cli']);
   });
 
-  it('n, P and q go to the host (start flow, project switch, quit)', async () => {
+  it('n and q go to the host (start flow, quit); P shows one project or all in place', async () => {
     const { store, requests } = makeStore();
+    assert.equal(store.view(SIZE).header.left, 'aflt · all projects');
     await store.handleToken('n');
     await store.handleToken('P');
     assert.equal(store.state.overlay.type, 'projects');
+    assert.deepEqual(
+      store.state.overlay.items.map((i) => i.label),
+      ['All projects', 'quick-cli', 'retro']
+    );
+    await store.handleToken('down');
     await store.handleToken('down');
     await store.handleToken('enter');
+    assert.equal(store.state.filter, 'retro');
+    let v = store.view(SIZE);
+    assert.equal(v.header.left, 'aflt · project retro');
+    assert.equal(v.empty, 'Nothing has run in retro yet. Press n to start a loop, or P to show all projects.');
+    await store.handleToken('P');
+    await store.handleToken('up');
+    await store.handleToken('enter');
+    v = store.view(SIZE);
+    assert.equal(v.header.left, 'aflt · project quick-cli');
+    assert.ok(store.rows().some((r) => r.key === 'loop:quick-cli/quick-cli'));
+    await store.handleToken('P');
+    await store.handleToken('up');
+    await store.handleToken('enter');
+    assert.equal(store.state.filter, null);
     await store.handleToken('q');
-    assert.deepEqual(requests, [{ type: 'new' }, { type: 'switch-project', name: 'retro' }, { type: 'quit' }]);
+    assert.deepEqual(requests, [{ type: 'new' }, { type: 'quit' }]);
   });
 
-  it('a start-flow handoff selects the new loop', () => {
-    const { store } = makeStore({ store: { select: 'old-loop' } });
-    assert.equal(store.selectedRow().key, 'loop:old-loop');
+  it('--select takes a loop name or project/loop', () => {
+    assert.equal(makeStore({ store: { select: 'old-loop' } }).store.selectedRow().key, 'loop:quick-cli/old-loop');
+    assert.equal(makeStore({ store: { select: 'quick-cli/stale-loop' } }).store.selectedRow().key, 'loop:quick-cli/stale-loop');
+  });
+
+  it('a start-flow handoff selects the new loop in this live view (no reopen), showing all projects if needed', () => {
+    const { store, requests } = makeStore();
+    store.showProject('retro');
+    const flash = applyStartResult(store, { handoff: { space: 'quick-cli', loop: 'stale-loop' } });
+    assert.equal(flash, '');
+    assert.equal(store.state.filter, null, 'a filter that would hide the new loop is cleared');
+    store.setSnapshot(fixture.fixtureSnapshot(), null);
+    assert.equal(store.selectedRow().key, 'loop:quick-cli/stale-loop');
+    assert.deepEqual(requests, [], 'nothing asks the host to reopen');
+  });
+
+  it('a one-off task starts in the shown project, else the folder project, else says what to do', () => {
+    const { store } = makeStore();
+    const started = [];
+    const deps = {
+      cwd: '/work/app',
+      now: () => 36 ** 3,
+      projectSpace: () => null,
+      startTask: (t) => {
+        started.push(t);
+        return { ok: true, pid: 1 };
+      },
+    };
+    assert.match(applyStartResult(store, { task: { prompt: 'fix it' } }, deps), /Pick a project with P first/);
+    assert.equal(started.length, 0);
+    assert.equal(applyStartResult(store, { task: { prompt: 'fix it' } }, { ...deps, projectSpace: () => 'retro' }), 'Started task-1000 in retro.');
+    store.showProject('quick-cli');
+    applyStartResult(store, { task: { prompt: 'fix it' } }, { ...deps, projectSpace: () => 'retro' });
+    assert.deepEqual(started.map((t) => t.space), ['retro', 'quick-cli']);
+    assert.deepEqual(started[1], { space: 'quick-cli', title: 'task-1000', prompt: 'fix it', cwd: '/work/app' });
+    const { taskArgv } = require('../lib/interactive/actions');
+    assert.deepEqual(taskArgv(started[1], '/x/af.js'), [
+      '/x/af.js', '--space', 'quick-cli', 'run', 'task-1000', '--prompt', 'fix it', '--cwd', '/work/app', '--force',
+    ]);
   });
 
   it('--view alerts selects the first row needing you; --view loops the first loop', () => {
-    assert.equal(makeStore({ store: { selectFirst: 'needs-you' } }).store.selectedRow().key, 'loop:quick-cli-2');
-    assert.equal(makeStore({ store: { selectFirst: 'loops' } }).store.selectedRow().key, 'loop:quick-cli');
+    assert.equal(makeStore({ store: { selectFirst: 'needs-you' } }).store.selectedRow().key, 'loop:quick-cli/quick-cli-2');
+    assert.equal(makeStore({ store: { selectFirst: 'loops' } }).store.selectedRow().key, 'loop:quick-cli/quick-cli');
   });
 
   it('empty states say what to do and keep n, ? and q in the footer', () => {
     const empty = makeStore({ snapshot: { generatedAt: fixture.AT, sessions: [], loops: { loops: [] } } });
     const v = empty.store.view(SIZE);
-    assert.equal(v.empty, 'Nothing has run in quick-cli yet. Press n to start a loop.');
-    assert.match(v.footerText, /n new {2}P project {2}\? help {2}q quit/);
+    assert.equal(v.empty, 'Nothing has run yet. Press n to start a loop.');
+    assert.match(v.footerText, /n new {2}P projects {2}\? help {2}q quit/);
     const none = createLiveStore({ noProjects: true, services: fixture.fixtureServices({ listProjects: () => [] }) });
     none.setSnapshot({ generatedAt: fixture.AT, sessions: [], loops: { loops: [] } }, null);
     assert.equal(none.view(SIZE).empty, 'No projects yet. Press n to start a loop from a recipe.');
@@ -535,7 +604,7 @@ describe('footer keys match the key handler', () => {
 
   it('a key that is not valid for the row changes nothing', async () => {
     const { store, loopActions } = makeStore();
-    selectKey(store, 'session:doc');
+    selectKey(store, 'session:quick-cli/doc');
     const before = JSON.stringify({ sel: store.state.selectedKey, overlay: store.state.overlay, flash: store.state.flash });
     for (const t of ['a', 'p', 'f', 'c', 'm', 'M', 'L', 't']) {
       assert.equal(await store.handleToken(t), false, `${t} on an idle session`);
@@ -620,7 +689,7 @@ describe('live view words (section 7)', () => {
     }
     const { store } = makeStore();
     for (const open of [['?'], ['m'], ['L'], ['L', 'enter'], ['x'], ['P']]) {
-      selectKey(store, 'loop:quick-cli');
+      selectKey(store, 'loop:quick-cli/quick-cli');
       for (const t of open) await store.handleToken(t);
       assert.deepEqual(jargonHits(viewText(store.view(SIZE))), [], open.join(','));
       await store.handleToken('escape');
@@ -863,8 +932,8 @@ describe('live view launch', () => {
     assert.deepEqual(r.argv, []);
   });
 
-  it('switching project reopens the live view there', () => {
-    assert.deepEqual(liveArgv('retro', 'm', '/af.js'), ['/af.js', '--space', 'retro', '--interactive', '--select', 'm']);
+  it('--select PROJECT/LOOP is kept for the live view', () => {
+    assert.equal(parseInteractiveArgv(['--interactive', '--select', 'retro/m']).select, 'retro/m');
   });
 
   it('without a TTY it exits 1 with a message and never hangs', () => {
@@ -884,13 +953,41 @@ describe('live view launch', () => {
     }
   });
 
+  it('a global --space (even an unknown or invalid one) is ignored, never an error', () => {
+    const afJs = path.join(__dirname, '..', 'bin', 'af.js');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-live-space-'));
+    try {
+      for (const space of ['no-such-space', 'bad/name']) {
+        const r = spawnSync(process.execPath, [afJs, '--space', space, '--interactive'], {
+          env: { ...process.env, AGENTFLEET_HOME: '', HOME: home },
+          input: '',
+          encoding: 'utf8',
+          timeout: 20000,
+        });
+        assert.equal(r.status, 1);
+        assert.match(r.stderr, /requires a TTY/, 'only the TTY check stops it');
+        assert.doesNotMatch(r.stderr, /space/i);
+      }
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('the help does not offer --space for the live view', () => {
+    const afJs = path.join(__dirname, '..', 'bin', 'af.js');
+    const r = spawnSync(process.execPath, [afJs, 'help'], { encoding: 'utf8', timeout: 20000 });
+    const block = r.stdout.slice(r.stdout.indexOf('  --interactive'), r.stdout.indexOf('  aflt wizard [<recipe>]'));
+    assert.match(block, /Live view of every project/);
+    assert.doesNotMatch(block, /--space/);
+  });
+
   it('scripts/aflti-live-snapshot.js prints a frame from fixture data', () => {
     const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'aflti-live-snapshot.js'), '--columns', '90', '--rows', '20'], {
       encoding: 'utf8',
       timeout: 20000,
     });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /aflt · project quick-cli/);
+    assert.match(r.stdout, /aflt · all projects/);
     assert.match(r.stdout, /loop · running/);
     assert.match(r.stdout, /Other sessions/);
   });

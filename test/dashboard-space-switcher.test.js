@@ -57,7 +57,6 @@ function loadDashboard(fleetHome, userHomeDir) {
   clearDashboardMods();
   process.env.AGENTFLEET_HOME = fleetHome;
   process.env.HOME = userHomeDir || fleetHome;
-  delete process.env.AFLT_SPACE;
   return require('../lib/dashboard');
 }
 
@@ -122,13 +121,11 @@ describe('dashboard space switcher', () => {
   let otherHome;
   let prevHome;
   let prevAfHome;
-  let prevAfltSpace;
   let serverHandle;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevAfltSpace = process.env.AFLT_SPACE;
     userHome = mkHome();
     serveHome = path.join(userHome, '.agentfleet');
     fs.mkdirSync(serveHome, { recursive: true, mode: 0o700 });
@@ -139,7 +136,6 @@ describe('dashboard space switcher', () => {
     seedSessions(otherHome, 'other-space');
     process.env.HOME = userHome;
     process.env.AGENTFLEET_HOME = serveHome;
-    delete process.env.AFLT_SPACE;
   });
 
   afterEach(async () => {
@@ -151,8 +147,6 @@ describe('dashboard space switcher', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevAfltSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevAfltSpace;
     try {
       require('../lib/util').resetSpaceSelection();
     } catch (_) {
@@ -396,7 +390,6 @@ describe('dashboard space switcher', () => {
     const prevAf = process.env.AGENTFLEET_HOME;
     process.env.HOME = emptyUser;
     process.env.AGENTFLEET_HOME = emptyServe;
-    delete process.env.AFLT_SPACE;
     try {
       const dashboard = loadDashboard(emptyServe, emptyUser);
       serverHandle = dashboard.createDashboardServer({
@@ -622,9 +615,8 @@ describe('dashboard space switcher', () => {
     process.env.AGENTFLEET_ID = 'parent-session';
     process.env.AGENTFLEET_REGISTRY = path.join(serveHome, 'sessions.json');
     try {
-      const env = runner.spaceChildEnv(otherHome, otherSpace);
+      const env = runner.spaceChildEnv(otherHome);
       assert.equal(env.AGENTFLEET_HOME, path.resolve(otherHome));
-      assert.equal(env.AFLT_SPACE, otherSpace);
       assert.equal(env.AGENTFLEET_ID, undefined);
       assert.equal(env.AGENTFLEET_REGISTRY, undefined);
     } finally {

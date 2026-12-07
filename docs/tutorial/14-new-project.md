@@ -161,7 +161,7 @@ same definition: phase ids, checks, gates, models, prompt files and
 
 `aflt loop start` needs no dashboard. To also watch it in the browser, serving applies
 the project `space` recorded by `aflt init` when you run `dashboard --serve` from that
-folder (or honor `AFLT_SPACE` / `--space`). `--space tile-dungeon` is the explicit,
+folder (or honor `--space`). `--space tile-dungeon` is the explicit,
 safe choice when you want to be sure which home the dashboard shows:
 
 ```bash

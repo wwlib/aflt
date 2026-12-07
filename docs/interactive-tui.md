@@ -14,41 +14,53 @@ Without them, `aflt --interactive` prints that install hint and exits `1`.
 
 ## Launch
 
-Requires a TTY (without one it exits `1` with a message and never hangs) and a project (a named space, same rules as other commands):
+Requires a TTY (without one it exits `1` with a message and never hangs). The live view shows every project (named space under `~/.agentfleet/spaces/`) at once, so it takes no project:
 
 ```bash
-aflt --space myproject --interactive
-aflt --space myproject --interactive --select my-loop    # select that loop
-aflt --space myproject --interactive --view loops        # select the first loop
-aflt --space myproject --interactive --view alerts       # select the first row that needs you
+aflt --interactive
+aflt --interactive --select my-loop                 # select that loop
+aflt --interactive --select myproject/my-loop       # the same, when two projects have a loop of that name
+aflt --interactive --view loops                     # select the first loop
+aflt --interactive --view alerts                    # select the first row that needs you
 ```
 
-`-i` is **not** the live view flag (it remains the resume/import picker).
+A global `--space` is ignored here (never an error); press `P` to show one project. `-i` is **not** the live view flag (it remains the resume/import picker).
+
+Each loop and session row belongs to its project: its status, whether its runner is alive, its details, log, making-of page and dashboard link (`?space=<project>`), and every key that acts on it use that project, whatever folder or project you started the live view from. Reading many projects stays cheap: a project with no loops and no sessions is skipped after a quick check, and a project whose files have not changed and that has nothing running reuses its last reading for up to 30 seconds.
 
 ## Layout
 
 ```
- aflt · project quick-cli                                            3 needs you · updated 14:12:31
+ aflt · all projects                                                 3 needs you · updated 14:12:31
 ┌──────────────────────────────────────┐┌──────────────────────────────────────────────────────────┐
-│ Loops                                ││ quick-cli                                                │
+│ Loops · quick-cli                    ││ quick-cli                                                │
 │ ▾ quick-cli       loop · running     ││ Running · step 2 of 4 · m1-count                         │
 │     m0-init        finished          ││ Started 14:00 · 12m 0s so far                            │
-│   ● m1-count       running           ││ AI: Cursor · claude-opus-5-5-high                        │
-│     eval           not started       ││ Limits: none · 41k tokens · 6 runs                       │
+│   ● m1-count       running           ││ Project: quick-cli                                       │
+│     eval           not started       ││ AI: Cursor · claude-opus-5-5-high                        │
+│     plan-next      planning next st… ││ Limits: none · 41k tokens · 6 runs                       │
 │ ▾ quick-cli-2   ! loop · waiting fo… ││ Cost so far: 41k tokens                                  │
-│     m2-json        waiting for you   ││                                                          │
-│ ▸ old-loop        loop · finished    ││ Now: m1-count, working (try 1)                           │
-│ Other sessions                       ││ Last: m0-init passed                                     │
-│   ! fix-tests      waiting for you   ││                                                          │
+│     m1-count       finished          ││                                                          │
+│     m2-json        waiting for you   ││ Now: m1-count, working (try 1)                           │
+│ ▾ stale-loop    ! loop · not running ││ Last: m0-init passed                                     │
+│     m0             not started       ││                                                          │
+│ ▸ old-loop        loop · finished    ││ Notes (1)                                                │
+│ Other sessions · quick-cli           ││   · m0-init used Auto; claude-opus-5.5 isn't available   │
+│   ! fix-tests      waiting for you   ││ (x2)                                                     │
+│     doc-bot        idle              ││                                                          │
+│                                      ││ Recent                                                   │
+│                                      ││   14:12 m1-count started                                 │
+│                                      ││   14:11 m0-init passed                                   │
+│                                      ││   14:00 m0-init started                                  │
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
 
  ↑↓ move  enter fold  p pause  x stop  m model  l log  ! next needing you  n new  ? help  q quit
 ```
 
-- **List (left).** Loops first, each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
+- **List (left).** Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
 - **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step, the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail.
 - **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. When the terminal is narrow, the less common keys drop out of the footer first (they still appear in `?` help).
-- **Header.** Project name, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
+- **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
 Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
 
@@ -75,7 +87,7 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `s` | session | Send a message |
 | `d` | anywhere | Open the dashboard, only shown when one is already running |
 | `n` | anywhere | Start a loop from a recipe or a one-off task |
-| `P` | anywhere | Switch project (when you have more than one) |
+| `P` | anywhere | Show one project or all of them (when you have more than one) |
 | `?` | anywhere | Help and settings |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
@@ -90,7 +102,7 @@ Every loop action calls the loop library and then makes sure something is runnin
 
 ## Starting something new (`n`, `aflt wizard`)
 
-`n` closes the live view and runs the start flow, which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt; a loop reopens the live view with the new loop selected (in the new project, if it made one).
+`n` closes the live view and runs the start flow, which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. A new loop comes back to the same live view with the loop selected (if `P` was hiding its project, all projects are shown again).
 
 `aflt wizard [recipe]` on a terminal runs the same flow, built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 
@@ -105,7 +117,7 @@ aflt wizard quick-example --set model=gpt-5
 2. **Which model?** — the one question asked by default. The list comes from the recipe's engine (`cursor-agent models` / `opencode models`, or Copilot's known ids). Type to filter (`opus 5.5` finds `claude-opus-5-5-high`); *All N models…* shows the full list; a typed id that is not listed can be used as is and is checked with the engine first. A rejected id is shown with the engine's message and a *did you mean* suggestion; it is never accepted or swapped silently. *Use Copilot or OpenCode instead…* switches the engine.
 3. **Summary** — every other setting as a plain line (folder, AI, approvals, tools, limits, git, brief) with **Start** / **Change a setting…** / **Cancel**. Changing a setting returns to the summary.
 4. **Progress** — one line per step while the steps run in the background (no per-step keys). The plan check runs by itself; when it finds a problem you get *Write the plan again* / *Start anyway* / *Open the plan in your editor* / *Show the full log* / *Stop here*. Problems that could push code or let the AI change its own tests cannot be skipped.
-5. **Live view** — `aflt --interactive --view loops --select <loop>` opens with the new loop selected.
+5. **Live view** — `aflt --interactive --view loops --select <project>/<loop>` opens with the new loop selected.
 
 Every question is a visible prompt; `Esc` goes back one question (from the first one it cancels). Recipes may add questions with `"ask": true` on a variable.
 
@@ -121,13 +133,13 @@ The terminal's own foreground and background everywhere; no background colors. T
 
 ## Under the hood
 
-Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js`, using the same read model as the dashboard, `lib/fleet-snapshot.js`; the live view never loads `lib/dashboard.js`), so keys stay responsive; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
+Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js` → `live/spaces-snapshot.js`, one `fleet-snapshot.collectStateForHome` per project; the live view never loads `lib/dashboard.js`), so keys stay responsive and the UI thread never reads state files; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
 
 Print a frame from built-in example data, without a terminal or any real loops:
 
 ```bash
 node scripts/aflti-live-snapshot.js
-node scripts/aflti-live-snapshot.js --select quick-cli-2 --keys "?" --columns 100 --rows 24
+node scripts/aflti-live-snapshot.js --select loop:quick-cli/quick-cli-2 --keys "?" --columns 100 --rows 24
 ```
 
-Tests: `test/interactive-live.test.js` (frame snapshot in `test/fixtures/aflti-live-frame.txt`; refresh with `UPDATE_SNAPSHOTS=1`), `test/interactive.test.js`.
+Tests: `test/interactive-live.test.js` (frame snapshot in `test/fixtures/aflti-live-frame.txt`; refresh with `UPDATE_SNAPSHOTS=1`), `test/interactive-spaces.test.js` (two projects), `test/interactive.test.js`.

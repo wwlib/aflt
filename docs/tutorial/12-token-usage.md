@@ -9,7 +9,7 @@
 - Know the per-call records loop phases keep (`calls.jsonl`) and the `aflt making-of` page
 - Stay honest about accuracy — no USD estimated from tokens
 
-Stay in the throwaway space: `--space tutorial` or `AFLT_SPACE=tutorial`. There is **no** `usage` subcommand on the CLI — token counts are recorded automatically on runs and turns.
+Stay in the throwaway space: pass `--space tutorial`. There is **no** `usage` subcommand on the CLI — token counts are recorded automatically on runs and turns.
 
 ## What gets recorded
 
@@ -221,9 +221,8 @@ aflt --space tutorial turns backfill --engine all --json
 ```bash
 aflt space create tutorial
 unset AGENTFLEET_HOME
-export AFLT_SPACE=tutorial   # or keep passing --space tutorial
-aflt space current
-aflt run "usage-probe" --engine cursor \
+aflt --space tutorial space current
+aflt --space tutorial run "usage-probe" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \
   --mode ask --cwd "$PWD" --timeout 180 --dry-run --json
 aflt help | grep -n output-format

@@ -61,7 +61,7 @@ Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--
 ### Dashboard shows the wrong space
 
 `aflt dashboard --serve` applies the project's `.agentfleet.json` `space` when
-you launch it from that project (or when `AFLT_SPACE` / `--space` is set);
+you launch it from that project (or when `--space` is set);
 otherwise it auto-picks the alphabetically first named space. If the wrong home
 is served, pass `--space <name>` explicitly — auto-pick may not match what you
 want. Port **8787** is the default bind when you do
@@ -72,7 +72,7 @@ unset AGENTFLEET_HOME
 aflt --space tutorial dashboard --serve
 ```
 
-`loop pause` and `loop stop` auto-apply the project space from `.agentfleet.json` like `loop run`; pass `--space <name>` or `AFLT_SPACE` when you need to override.
+`loop pause` and `loop stop` auto-apply the project space from `.agentfleet.json` like `loop run`; pass `--space <name>` when you need to override.
 
 ### Never print secrets
 
@@ -117,5 +117,4 @@ When finished with the whole tutorial, remove the throwaway space only after con
 
 ```bash
 aflt space remove tutorial --force
-unset AFLT_SPACE
 ```

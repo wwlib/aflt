@@ -87,9 +87,14 @@ as `m0 used Auto; claude-opus-5.5 isn't available`.
 ```bash
 mkdir -p ~/tmp/td && cd ~/tmp/td
 git init -b main
-export AFLT_SPACE=td-copilot
+aflt space create td-copilot
 export AGENTFLEET_ENGINE=copilot
 ```
+
+Pass `--space td-copilot` on each `aflt` command for this space (or let `aflt
+init` record `"space"` in the project's `.agentfleet.json`, after which commands
+run from the project folder pick it up). The `AFLT_SPACE` environment variable
+is no longer used.
 
 ## 5. Validate and run hello-aflt (from scratch)
 
@@ -105,11 +110,11 @@ mkdir -p ~/aflt-projects/td && cd ~/aflt-projects/td
 "$AFLT_HOME/examples/loops/hello-aflt/install.sh"
 # or: cp -R "$AFLT_HOME/examples/loops/hello-aflt/seed/." .
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
-export AFLT_SPACE=td-copilot   # required for loop run unless project .agentfleet.json records space (e.g. after aflt init)
+# --space is required for loop run unless the project .agentfleet.json records space (e.g. after aflt init)
 
-aflt loop validate .agentfleet/loop.json --json
-aflt loop run .agentfleet/loop.json --dry-run --json
-aflt loop run .agentfleet/loop.json
+aflt --space td-copilot loop validate .agentfleet/loop.json --json
+aflt --space td-copilot loop run .agentfleet/loop.json --dry-run --json
+aflt --space td-copilot loop run .agentfleet/loop.json
 ```
 
 The first phase, `seed-docs`, is a script phase (no AI call) that checks the repo
@@ -121,8 +126,8 @@ holds only the seed. M0 is a real agent build from `SPEC.md`, checked by
 Prefer this or **tmux** for unattended runs — not `nohup`.
 
 ```bash
-aflt loop start .agentfleet/loop.json --json   # starts a background runner; safe to repeat
-aflt --space td-copilot --interactive           # watch it (optional)
+aflt --space td-copilot loop start .agentfleet/loop.json --json   # starts a background runner; safe to repeat
+aflt --interactive                                               # watch it (optional; shows every project)
 ```
 
 The runner logs to `<home>/logs/loop-<name>.log`.
@@ -141,10 +146,10 @@ empty `git init` repo (M0 = `seed-m0.js`, no AI call).
 ## 6. Watch the dashboard
 
 ```bash
-AFLT_SPACE=td-copilot aflt dashboard --serve --port 8787
+aflt dashboard --serve --port 8787
 ```
 
-Open `http://127.0.0.1:8787/` → Loops tab. Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
+Open `http://127.0.0.1:8787/?space=td-copilot` → Loops tab (or pick the space in the Space dropdown). Each loop has a **Making of** button (`http://127.0.0.1:8787/making-of/hello-aflt`). If another dashboard already listens on 8787 (for example another named space’s serve), pass a free `--port`; each named space also records its own port (`aflt space ls`).
 
 ![Loops tab: hello-aflt completed with eval scores per phase](images/dashboard-loops.png)
 
@@ -161,16 +166,16 @@ The game itself runs from the game repo (`npm start`, default `http://127.0.0.1:
 After (or during) a run, one command writes a self-contained page with every AI call in order — the prompt, the reply, reasoning, every tool call with its result, tokens, and Copilot AI credits / dollars as Copilot recorded them — plus every commit in the game repo with its phase, files and diff, the M0 seed files, files changed per phase, eval outputs and the final build:
 
 ```bash
-AFLT_SPACE=td-copilot aflt making-of hello-aflt
+aflt --space td-copilot making-of hello-aflt
 # → ~/.agentfleet/spaces/td-copilot/loops/hello-aflt/making-of.html (open it in a browser)
 
-AFLT_SPACE=td-copilot aflt making-of hello-aflt --out ~/Desktop/hello-aflt-making-of.html \
+aflt --space td-copilot making-of hello-aflt --out ~/Desktop/hello-aflt-making-of.html \
   --build-url http://127.0.0.1:8792/          # link the playable build
-AFLT_SPACE=td-copilot aflt making-of hello-aflt --serve --port 8797   # live page + raw diffs
-AFLT_SPACE=td-copilot aflt making-of hello-aflt --out site/making-of.html --with-files
+aflt --space td-copilot making-of hello-aflt --serve --port 8797   # live page + raw diffs
+aflt --space td-copilot making-of hello-aflt --out site/making-of.html --with-files
 # → site/making-of.html + site/making-of-files/ (every commit diff and seed/eval/tracked file
 #   as a small HTML page, all linked) for any static host
-AFLT_SPACE=td-copilot aflt making-of hello-aflt --json    # summary: calls, tokens, credits/$, commits
+aflt --space td-copilot making-of hello-aflt --json    # summary: calls, tokens, credits/$, commits
 ```
 
 The top of the page: totals, a phase timeline and one row per phase with calls, tokens, credits, dollars, wall time and its commit. Copilot run:
@@ -210,11 +215,12 @@ export PATH="$HOME/.local/bin:$PATH"
 aflt doctor --strict
 mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
-export AFLT_SPACE=td-copilot AGENTFLEET_ENGINE=copilot
+export AGENTFLEET_ENGINE=copilot
 # optional: export COPILOT_MODEL=...
-aflt loop run .agentfleet/loop.json
-# another terminal:
-AFLT_SPACE=td-copilot aflt dashboard --serve --port 8787
+aflt space create td-copilot
+aflt --space td-copilot loop run .agentfleet/loop.json
+# another terminal (then open http://127.0.0.1:8787/?space=td-copilot):
+aflt dashboard --serve --port 8787
 ```
 
 ## Cursor one block
@@ -228,8 +234,9 @@ cursor-agent status
 aflt doctor --strict
 mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
-export AFLT_SPACE=td-cursor AGENTFLEET_ENGINE=cursor
-aflt loop run .agentfleet/loop.json
-# another terminal:
-AFLT_SPACE=td-cursor aflt dashboard --serve --port 8787
+export AGENTFLEET_ENGINE=cursor
+aflt space create td-cursor
+aflt --space td-cursor loop run .agentfleet/loop.json
+# another terminal (then open http://127.0.0.1:8787/?space=td-cursor):
+aflt dashboard --serve --port 8787
 ```

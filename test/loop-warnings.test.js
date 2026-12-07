@@ -82,7 +82,7 @@ function captureStderr(fn) {
 
 function af(args) {
   const env = { ...process.env, AGENTFLEET_HOME: home, HOME: home, AGENTFLEET_TEST_HERMETIC: '1' };
-  for (const k of ['AFLT_SPACE', 'AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
+  for (const k of ['AGENTFLEET_REGISTRY', 'AGENTFLEET_ID', 'AGENTFLEET_SESSION']) delete env[k];
   return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env, cwd, timeout: 60000 });
 }
 

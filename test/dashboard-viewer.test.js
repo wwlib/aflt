@@ -85,7 +85,7 @@ describe('dashboard is only a viewer', () => {
   let ensureCalls;
 
   beforeEach(() => {
-    prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME, AFLT_SPACE: process.env.AFLT_SPACE };
+    prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME };
     userHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-viewer-'));
     const fleetRoot = path.join(userHome, '.agentfleet');
     spaceHome = path.join(fleetRoot, 'spaces', spaceName);
@@ -93,7 +93,6 @@ describe('dashboard is only a viewer', () => {
     fs.writeFileSync(path.join(spaceHome, 'sessions.json'), JSON.stringify({ version: 1, sessions: [] }) + '\n');
     process.env.HOME = userHome;
     process.env.AGENTFLEET_HOME = fleetRoot;
-    delete process.env.AFLT_SPACE;
     ensureCalls = [];
     handle = null;
   });
@@ -217,7 +216,7 @@ describe('dashboard is only a viewer', () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.runner.started, true);
     assert.equal(launches.length, 1);
-    assert.deepEqual(launches[0].args.slice(1, 4), ['loop', 'resume', 'real-start']);
+    assert.deepEqual(launches[0].args.slice(1, 6), ['--space', 'viewer', 'loop', 'resume', 'real-start']);
     assert.equal(path.resolve(launches[0].home), path.resolve(spaceHome));
   });
 
@@ -256,7 +255,7 @@ describe('fleet snapshot and Herdr focus live outside the dashboard', () => {
   it('lib/interactive never loads lib/dashboard.js', () => {
     const script = `
       const fs = require('fs'), path = require('path');
-      const skip = new Set(['collector-worker.js', 'resume-worker.js', 'supervise-child.js']);
+      const skip = new Set(['collector-worker.js', 'session-worker.js']);
       const files = [];
       (function walk(d) {
         for (const f of fs.readdirSync(d)) {
@@ -388,7 +387,6 @@ describe('dashboard text and CLI', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-viewer-cli-'));
     try {
       const env = { ...process.env, HOME: tmp, AGENTFLEET_HOME: path.join(tmp, '.agentfleet'), AGENTFLEET_TEST_HERMETIC: '1' };
-      delete env.AFLT_SPACE;
       const help = spawnSync(process.execPath, [bin, 'dashboard', '--help'], { encoding: 'utf8', env });
       assert.equal(help.status, 0, help.stderr);
       assert.match(help.stdout, /--run-loops/);

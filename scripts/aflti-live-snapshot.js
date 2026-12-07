@@ -4,10 +4,11 @@
 /**
  * Render the live view headlessly with fixture data and print the frame.
  *
- *   node scripts/aflti-live-snapshot.js [--select loop:quick-cli-2] [--keys "j,j,?"]
+ *   node scripts/aflti-live-snapshot.js [--select loop:quick-cli/quick-cli-2] [--keys "j,j,?"]
  *     [--columns 110] [--rows 30]
  *
- * --select picks a row by key (loop:<name>, phase:<loop>:<id>, session:<id>);
+ * --select picks a row by key (loop:<project>/<name>, phase:<project>/<loop>:<id>,
+ * session:<project>/<id>);
  * --keys sends key tokens (up, down, enter, escape, or single characters)
  * before printing. Needs the optional ink and react packages.
  */
@@ -41,7 +42,6 @@ async function main() {
   const fixture = require(path.join(lib, 'live', 'fixture'));
 
   const store = createLiveStore({
-    project: 'quick-cli',
     services: fixture.fixtureServices(),
     formatTime: (iso) => fixture.utcTime(iso),
     headerTime: (iso) => fixture.utcTime(iso, true),
