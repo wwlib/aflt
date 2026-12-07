@@ -1,6 +1,6 @@
 # Making of aflt
 
-This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main ends at the merge of [PR #36](https://github.com/wwlib/aflt/pull/36) (`0816cfa`, 2026-12-06 22:46:57 -0500).
+This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main ends at the merge of [PR #38](https://github.com/wwlib/aflt/pull/38) (`11b5bb0`, 2026-12-06 23:09 -0500), right after [PR #36](https://github.com/wwlib/aflt/pull/36) (`0816cfa`, 22:46:57 -0500).
 
 | Date | Beat | Pointer |
 |------|------|---------|
@@ -94,6 +94,7 @@ Spaces stop being optional. [PR #17](https://github.com/wwlib/aflt/pull/17) trac
 - **A new start flow and live view.** `aflt wizard` and `n` in `aflt --interactive` ask start type, recipe, engine (Cursor or Copilot), model and project folder (prefilled with an unused name); everything else is on a summary screen. The neo-blessed TUI was replaced by an Ink live view of every project, with only the keys valid for the selected row.
 - **The dashboard stops running loops.** `aflt dashboard --serve` is a viewer; `--run-loops` (and `--scheduler-dry-run`) are deprecated.
 - **Follow-ups the same day.** `AFLT_SPACE` was removed (`aflt --interactive` ignores a global `--space`; every loop and wizard project carries its own space), then one token total for dashboard and TUI, live Cursor calls while a step runs, and a "last output N min ago" signal.
+- **Same night.** Minutes after #36, [PR #37](https://github.com/wwlib/aflt/pull/37) (`aflt setup --force` reaches the Herdr installers) and [PR #38](https://github.com/wwlib/aflt/pull/38) (new Herdr panel screenshot and refreshed Herdr docs) merged (04:09Z on the 7th, 23:09 ET on the 6th).
 
 Details are in [interactive-tui.md](interactive-tui.md), which is the user doc; the design record is [design/aflti-redesign.md](design/aflti-redesign.md).
 

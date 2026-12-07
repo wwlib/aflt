@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
   <img alt="version 1.11.0" src="https://img.shields.io/badge/version-1.11.0-blue"/>
-  <img alt="1354 tests passing" src="https://img.shields.io/badge/tests-1354%20passing-success"/>
+  <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
 </p>
@@ -117,6 +117,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 - **Models from the engine** — `aflt models` lists the ids the engine offers (Cursor and OpenCode lists saved for 24 h; known Copilot ids), and `aflt loop model <name> <id>` checks an id and switches a loop's model from its next phase.
 - **One token total, live progress** — the dashboard, live view and `aflt loop status` use one loop token count; Cursor calls appear while a step runs, with *last output N min ago*.
 - **Breaking: `AFLT_SPACE` removed** — select a space with `--space NAME` or a project `.agentfleet.json` `"space"`; a leftover `AFLT_SPACE` is ignored with a one-line note.
+- **Herdr: `aflt setup --force` and a new panel screenshot (PRs #37, #38)** — `--force` now reaches the Herdr template and panel installers; the Herdr section and tutorial 04 use a fresh screenshot of the aflt sessions panel.
 
 ## What's new (2026-12-05)
 
