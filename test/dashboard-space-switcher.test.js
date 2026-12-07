@@ -57,7 +57,6 @@ function loadDashboard(fleetHome, userHomeDir) {
   clearDashboardMods();
   process.env.AGENTFLEET_HOME = fleetHome;
   process.env.HOME = userHomeDir || fleetHome;
-  delete process.env.AFLT_SPACE;
   return require('../lib/dashboard');
 }
 
@@ -122,13 +121,11 @@ describe('dashboard space switcher', () => {
   let otherHome;
   let prevHome;
   let prevAfHome;
-  let prevAfltSpace;
   let serverHandle;
 
   beforeEach(() => {
     prevHome = process.env.HOME;
     prevAfHome = process.env.AGENTFLEET_HOME;
-    prevAfltSpace = process.env.AFLT_SPACE;
     userHome = mkHome();
     serveHome = path.join(userHome, '.agentfleet');
     fs.mkdirSync(serveHome, { recursive: true, mode: 0o700 });
@@ -139,7 +136,6 @@ describe('dashboard space switcher', () => {
     seedSessions(otherHome, 'other-space');
     process.env.HOME = userHome;
     process.env.AGENTFLEET_HOME = serveHome;
-    delete process.env.AFLT_SPACE;
   });
 
   afterEach(async () => {
@@ -151,8 +147,6 @@ describe('dashboard space switcher', () => {
     else process.env.HOME = prevHome;
     if (prevAfHome === undefined) delete process.env.AGENTFLEET_HOME;
     else process.env.AGENTFLEET_HOME = prevAfHome;
-    if (prevAfltSpace === undefined) delete process.env.AFLT_SPACE;
-    else process.env.AFLT_SPACE = prevAfltSpace;
     try {
       require('../lib/util').resetSpaceSelection();
     } catch (_) {
@@ -346,7 +340,7 @@ describe('dashboard space switcher', () => {
     assert.ok(titles.includes('other-space'));
     assert.ok(!titles.includes('serve-only'));
     assert.equal(state.dashboard.viewOnly, true);
-    assert.equal(state.dashboard.schedulerHere, false);
+    assert.ok(!Object.keys(state.dashboard).some((k) => /scheduler/i.test(k)), Object.keys(state.dashboard).join(','));
     assert.equal(state.dashboard.serveSpace, null);
     assert.equal(state.dashboard.viewSpace, otherSpace);
   });
@@ -396,7 +390,6 @@ describe('dashboard space switcher', () => {
     const prevAf = process.env.AGENTFLEET_HOME;
     process.env.HOME = emptyUser;
     process.env.AGENTFLEET_HOME = emptyServe;
-    delete process.env.AFLT_SPACE;
     try {
       const dashboard = loadDashboard(emptyServe, emptyUser);
       serverHandle = dashboard.createDashboardServer({
@@ -520,8 +513,7 @@ describe('dashboard space switcher', () => {
     );
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
-    assert.equal(res.body.viewWrite.schedulerHere, false);
-    assert.equal(res.body.viewWrite.schedulerNotice, null);
+    assert.ok(!Object.keys(res.body.viewWrite).some((k) => /scheduler/i.test(k)), Object.keys(res.body.viewWrite).join(','));
     assert.equal(process.env.AGENTFLEET_HOME, envBefore);
 
     const otherRegistry = JSON.parse(fs.readFileSync(path.join(otherHome, 'sessions.json'), 'utf8'));
@@ -530,7 +522,7 @@ describe('dashboard space switcher', () => {
     assert.ok(!serveRegistry.sessions[0].archived);
   });
 
-  it('viewed space reports scheduler status (no foreign-write notice)', async () => {
+  it('viewed space state carries no loop-starter state, even with --run-loops', async () => {
     const dashboard = loadDashboard(serveHome, userHome);
     serverHandle = dashboard.createDashboardServer({
       port: 0,
@@ -547,13 +539,11 @@ describe('dashboard space switcher', () => {
     const port = serverHandle.server.address().port;
     const other = await httpGet(port, `/api/state?${viewSpace.VIEW_SPACE_QUERY}=${otherSpace}`);
     assert.equal(other.status, 200);
-    assert.equal(other.body.dashboard.schedulerHere, false);
-    assert.equal(other.body.dashboard.schedulerNotice, null);
-    assert.ok(other.body.dashboard.schedulerStatus);
-    assert.equal(other.body.dashboard.schedulerStatus.attachedHere, false);
+    assert.ok(!Object.keys(other.body.dashboard).some((k) => /scheduler/i.test(k)), Object.keys(other.body.dashboard).join(','));
+    for (const row of other.body.dashboard.spaces) assert.equal(row.scheduler, undefined, row.name);
   });
 
-  it('loop resume in viewed space attaches a per-space scheduler', async () => {
+  it('with --run-loops, loop resume in viewed space attaches a per-space loop starter', async () => {
     const loopName = 'viewed-loop';
     fs.mkdirSync(path.join(otherHome, 'loops', loopName), { recursive: true });
     fs.writeFileSync(
@@ -607,8 +597,8 @@ describe('dashboard space switcher', () => {
       token
     );
     assert.equal(res.status, 200);
-    assert.equal(res.body.viewWrite.schedulerHere, true);
-    assert.equal(res.body.viewWrite.schedulerNotice, null);
+    // The opt-in loop starter launches it, so no separate runner is started.
+    assert.equal(res.body.runner, null);
     const st = loopLib.loadStateFromHome(otherHome, loopName);
     assert.equal(st.active, true);
     assert.equal(st.status, 'pending');
@@ -625,9 +615,8 @@ describe('dashboard space switcher', () => {
     process.env.AGENTFLEET_ID = 'parent-session';
     process.env.AGENTFLEET_REGISTRY = path.join(serveHome, 'sessions.json');
     try {
-      const env = runner.spaceChildEnv(otherHome, otherSpace);
+      const env = runner.spaceChildEnv(otherHome);
       assert.equal(env.AGENTFLEET_HOME, path.resolve(otherHome));
-      assert.equal(env.AFLT_SPACE, otherSpace);
       assert.equal(env.AGENTFLEET_ID, undefined);
       assert.equal(env.AGENTFLEET_REGISTRY, undefined);
     } finally {

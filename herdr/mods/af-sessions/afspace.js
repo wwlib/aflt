@@ -6,7 +6,7 @@
 // Not to be confused with Herdr's own spaces() (app workspaces).
 
 /** localStorage key for the picked aflt space ("" / missing = none). */
-export const AFLT_SPACE_KEY = "afltSpace";
+export const SPACE_STORAGE_KEY = "afltSpace";
 
 /** Same rule as aflt's validateSpaceName (lib/util.js). */
 const SPACE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -95,7 +95,7 @@ export function chooseAfltSpace(saved, names) {
 export function loadAfltSpace(storage) {
   try {
     if (!storage || typeof storage.getItem !== "function") return null;
-    return normalizeAfltSpace(storage.getItem(AFLT_SPACE_KEY));
+    return normalizeAfltSpace(storage.getItem(SPACE_STORAGE_KEY));
   } catch (_) {
     return null;
   }
@@ -105,7 +105,7 @@ export function loadAfltSpace(storage) {
 export function saveAfltSpace(storage, name) {
   try {
     if (!storage || typeof storage.setItem !== "function") return false;
-    storage.setItem(AFLT_SPACE_KEY, normalizeAfltSpace(name) || "");
+    storage.setItem(SPACE_STORAGE_KEY, normalizeAfltSpace(name) || "");
     return true;
   } catch (_) {
     return false;

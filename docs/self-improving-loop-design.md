@@ -39,7 +39,7 @@ flowchart TB
   build["Build phase<br/>Copilot / Cursor / opencode worker"]
   t1{"Tier 1: fast checks<br/>npm test, schema, guard, property tests"}
   t2{"Tier 2: live smoke + dashboard<br/>single-phase loop, dashboard --serve /api checks"}
-  t3{"Tier 3: tile-dungeon eval<br/>fresh AFLT_SPACE + temp repo, 2+ trials, live dashboard watch"}
+  t3{"Tier 3: tile-dungeon eval<br/>fresh --space + temp repo, 2+ trials, live dashboard watch"}
   gate{"Commit gate<br/>clean tree + Verified-by trailer"}
   keep(["Commit locally, next round"])
   esc(["Escalate to Stacey<br/>loop.needs_human webhook + bundle"])
@@ -69,7 +69,7 @@ PR #8's guard (`inspectLoopWorkdir` in `lib/loop.js`) refuses a cwd that is not 
 
 1. **Outer loop in a dedicated worktree.** `git worktree add ~/tmp/aflt-self origin/main`. The loop runs from a stable aflt install (for example `~/tmp/aflt-bin`), never from the worktree it edits, so the main checkout at `~/github/wwlib/aflt` stays clean.
 2. **A named workdir mode instead of `--allow-existing`.** Proposed `workdir.mode: "worktree"` passes only when the cwd is a clean git worktree on a fresh branch and is not the running package root. Until it lands, `--allow-existing` is the stopgap.
-3. **Fresh space and temp repo per inner run.** Each tile-dungeon trial gets `AFLT_SPACE=self-eval-<sha>-<n>` and a new `mkdtemp` git repo, so registries, sessions and loop state never mix with Stacey's own spaces.
+3. **Fresh space and temp repo per inner run.** Each tile-dungeon trial gets `--space self-eval-<sha>-<n>` and a new `mkdtemp` git repo, so registries, sessions and loop state never mix with Stacey's own spaces.
 4. **Non-colliding ports.** The runner picks a free port (listen on 0) and passes `PORT` to the game; the m0 seed already honors `PORT` (`server.js`: `process.env.PORT || 8792`). The dashboard keeps its own default 8787 or `--port`.
 5. **Post-run cleanup.** Spawn the inner loop detached, kill its process group at the end, then sweep `cursor-agent` worker-server processes started after the run began. Remove the eval space; keep the temp repo only when the trial failed.
 
@@ -119,7 +119,7 @@ In the PR #8 Copilot run, the worker left uncommitted edits to `scripts/eval/bot
 Tier 1 can start with focused `node --test` files for the touched modules, then the full suite. Property tests use `fast-check` as a devDependency only, so the shipped CLI stays zero-dependency. Good targets: registry and loop-state round-trips, and `aflt loop resume` being idempotent.
 
 > [!NOTE]
-> **Dashboard UI check (every eval, Stacey's requirement):** set `AFLT_SPACE` (or pass global `--space`) for the eval home, then start `aflt dashboard --serve --port FREE_PORT --json` — `--space` only preselects; confirm the UI / `?space=` is the eval home (absent `?space=` returns `needsSpace`, not a silent default) — then confirm `/api/state?space=<eval-space>`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
+> **Dashboard UI check (every eval, Stacey's requirement):** start `aflt --space EVAL_SPACE dashboard --serve --port FREE_PORT --json` (the dashboard starts with no space bound; `--space` only preselects, so query the APIs with `?space=EVAL_SPACE`), then confirm `/api/state`, `/api/loops`, `/api/loops/definitions` and `/api/loops/:name` return 200 with valid JSON, the running loop shows its live phase and attempt, the finished loop shows completed status, every phase and its score, and the page HTML loads with no server errors or port clash. An `aflt dashboard --snapshot trial-N.html` (plus `.svg`) is saved with each trial as visual evidence. A dashboard failure fails the tier, the same as a red test.
 
 ### Handling eval noise
 
@@ -291,11 +291,11 @@ The tile-dungeon runner, also a sketch:
 ```js
 // scripts/eval/tile-dungeon.js  (PROPOSED, zero-dependency CommonJS, loaded from the base commit)
 // 1. mkdtemp ~/tmp/aflt-td-<sha>-<n>, git init (satisfies inspectLoopWorkdir: empty, clean, outside aflt)
-// 2. AFLT_SPACE=self-eval-<sha>-<n>  -> fresh registry/state under ~/.agentfleet/spaces/
+// 2. --space self-eval-<sha>-<n>  -> fresh registry/state under ~/.agentfleet/spaces/
 // 3. PORT = free port from net.createServer().listen(0)  (never the 8792 default)
-// 4. spawn: node <candidate>/bin/af.js loop run <base>/examples/loops/hello-aflt/hello-aflt.json
+// 4. spawn: node <candidate>/bin/af.js --space <that-space> loop run <base>/examples/loops/hello-aflt/hello-aflt.json
 //    detached: true, so the whole process group can be signalled afterwards
-// 4b. alongside: AFLT_SPACE set; aflt dashboard --serve --space <that-space> --port <free2>; poll /api/loops/<name>
+// 4b. alongside: aflt dashboard --serve --space <that-space> --port <free2>; poll /api/loops/<name>
 //    for live phase state, then check completed status + phases; aflt dashboard --snapshot trial-<n>.html
 // 5. read eval/history.jsonl last line -> { overall, metrics }, plus wall time and engine
 // 6. finally: kill process group, sweep leftover cursor-agent worker-server PIDs started after t0,

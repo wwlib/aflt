@@ -201,7 +201,7 @@ describe('making-of recording, command and routes', () => {
   let repo;
   let defDir;
   const saved = {};
-  const ENV_KEYS = ['HOME', 'AGENTFLEET_HOME', 'AGENTFLEET_COPILOT_HOME', 'AGENTFLEET_CURSOR_HOME', 'AFLT_SPACE', 'AGENTFLEET_CURSOR_BIN'];
+  const ENV_KEYS = ['HOME', 'AGENTFLEET_HOME', 'AGENTFLEET_COPILOT_HOME', 'AGENTFLEET_CURSOR_HOME', 'AGENTFLEET_CURSOR_BIN'];
 
   beforeEach(() => {
     for (const k of ENV_KEYS) saved[k] = process.env[k];
@@ -213,7 +213,6 @@ describe('making-of recording, command and routes', () => {
     process.env.AGENTFLEET_HOME = home;
     process.env.AGENTFLEET_COPILOT_HOME = copilotHome;
     process.env.AGENTFLEET_CURSOR_HOME = path.join(home, '.cursor');
-    delete process.env.AFLT_SPACE;
     clearMods();
   });
 

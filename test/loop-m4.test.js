@@ -246,7 +246,8 @@ describe('aflt loop milestone 4 (plan-next)', () => {
     });
     const warned = loop.validateFile(writeLoopFile(cwd, 'warn.json', noCap));
     assert.equal(warned.ok, true);
-    assert.ok(warned.warnings.some((w) => /maxPhases/i.test(w)));
+    // Omitted maxPhases = intentional unlimited; no grow-unbounded warning.
+    assert.equal(warned.warnings.some((w) => /grow|phase limit|maxPhases/i.test(w)), false);
   });
 
   it('planned phases default to gate approve', () => {

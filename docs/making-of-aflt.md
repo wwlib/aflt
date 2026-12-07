@@ -1,6 +1,6 @@
 # Making of aflt
 
-This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main ends at the merge of [PR #34](https://github.com/wwlib/aflt/pull/34) (`76436d9`, 2026-12-05 13:26:48 -0500).
+This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main ends at the merge of [PR #36](https://github.com/wwlib/aflt/pull/36) (`0816cfa`, 2026-12-06 22:46:57 -0500).
 
 | Date | Beat | Pointer |
 |------|------|---------|
@@ -14,6 +14,7 @@ This is the history of the **aflt** project itself — how AgentFleet grew from 
 | 2026-12-02–03 | Wake/held messaging, allowAll, dispatch, tasks, `loop continue` | PRs #27–#31 → v1.6.0–1.10.0 |
 | 2026-12-04 | `aflt --interactive` TUI and recipe wizard | PR #33 → v1.11.0 |
 | 2026-12-05 | Wizard Do-not-disturb / `quick-example`; no-default-space dashboard; loop diagnose | PR #34 → `76436d9` |
+| 2026-12-05–06 | aflti redesign: start-flow questions, Ink live view, aflt runs its own loop runners, dashboard viewer only, `AFLT_SPACE` removed | PR #36 → `0816cfa` |
 
 ```mermaid
 timeline
@@ -26,6 +27,7 @@ timeline
     2-3 Dec 2026 : Wake/held messaging, allowAll : loop continue
     4 Dec 2026 : aflt --interactive TUI and recipe wizard
     5 Dec 2026 : Wizard Do-not-disturb and quick-example : No-default-space dashboard and loop diagnose
+    5-6 Dec 2026 : aflti redesign : Dashboard becomes a viewer, AFLT_SPACE removed
 ```
 
 ## Inception — 11 November 2026
@@ -82,6 +84,17 @@ Spaces stop being optional. [PR #17](https://github.com/wwlib/aflt/pull/17) trac
 
 ## Wizard defaults and no-default-space dashboard — 5 December 2026
 
-[PR #34](https://github.com/wwlib/aflt/pull/34) (merged 2026-12-05 13:26 ET / 18:26:49Z, `76436d9`) hardens the wizard and the multi-space dashboard together: **Do not disturb** (`plannedPhaseGate none`, unlimited budgets, `--no-gate`) plus a short built-in **`quick-example`** recipe (~4 minutes) beside `retro-rpg-example`; `aflt dashboard --serve` starts with **no space bound** (picker / `needsSpace`); cross-space `scheduler.lease` with `--scheduler-dry-run` and dead-runner recovery; shared **loop failure diagnosis** (`aflt loop status` / budget / retry); and optional per-phase **`title`** labels (`id · title`).
+[PR #34](https://github.com/wwlib/aflt/pull/34) (merged 2026-12-05 13:26 ET / 18:26:49Z, `76436d9`) hardens the wizard and the multi-space dashboard together: **Do not disturb** (`plannedPhaseGate none`, unlimited budgets, `--no-gate`) plus a short built-in **`quick-example`** recipe beside `retro-rpg-example`; `aflt dashboard --serve` starts with **no space bound** (picker / `needsSpace`); cross-space `scheduler.lease` with `--scheduler-dry-run` and dead-runner recovery (the scheduler was short-lived: [PR #36](https://github.com/wwlib/aflt/pull/36) made the dashboard a viewer and deprecated `--run-loops`); shared **loop failure diagnosis** (`aflt loop status` / budget / retry); and optional per-phase **`title`** labels (`id · title`).
+
+## The aflti redesign — 6 December 2026
+
+[PR #36](https://github.com/wwlib/aflt/pull/36) (`feat/aflti-redesign`, merged 2026-12-06 22:46:57 ET / 03:46:57Z on the 7th, merge commit `0816cfa`) lands the approved [aflti redesign spec](design/aflti-redesign.md) (written 23:41 ET on 5 December) as 15 commits in about 23 hours: 166 files, +20,487 / −8,168 lines. The aim was to keep every feature but replace the flow: starting a loop becomes a short question conversation in the normal terminal, and watching and steering becomes one live screen. The work went in roughly this order:
+
+- **Status truth, runners, models.** A loop that is not running now says so, with the fix; `aflt loop start` launches its own detached background runner (`ensureLoopRunner`), so no dashboard is needed to run a loop; model ids come from the engine (`lib/engine-models.js`, `aflt loop model`); validation warnings became quiet, structured objects.
+- **A new start flow and live view.** `aflt wizard` and `n` in `aflt --interactive` ask start type, recipe, engine (Cursor or Copilot), model and project folder (prefilled with an unused name); everything else is on a summary screen. The neo-blessed TUI was replaced by an Ink live view of every project, with only the keys valid for the selected row.
+- **The dashboard stops running loops.** `aflt dashboard --serve` is a viewer; `--run-loops` (and `--scheduler-dry-run`) are deprecated.
+- **Follow-ups the same day.** `AFLT_SPACE` was removed (`aflt --interactive` ignores a global `--space`; every loop and wizard project carries its own space), then one token total for dashboard and TUI, live Cursor calls while a step runs, and a "last output N min ago" signal.
+
+Details are in [interactive-tui.md](interactive-tui.md), which is the user doc; the design record is [design/aflti-redesign.md](design/aflti-redesign.md).
 
 From a registry that kept Cursor chats alive after reboot, aflt became the place that names spaces, runs multi-phase loops with real evals, records what the engines did, and hands a human (or another agent) a single command surface for the fleet.

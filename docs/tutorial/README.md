@@ -11,9 +11,7 @@ Create a **throwaway space** first so you never touch your real fleet home:
 ```bash
 unset AGENTFLEET_HOME
 aflt space create tutorial
-# then either:
-export AFLT_SPACE=tutorial
-# or pass --space tutorial on every command
+# then pass --space tutorial on every command
 ```
 
 That isolates registry, config, memory, dashboard port, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. An explicit `AGENTFLEET_HOME` overrides space selection, so keep it unset for these exercises. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
@@ -33,7 +31,7 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 | 08 | [Purge and orphans](08-purge.md) | `purge` / `archive` / `orphans`; dry-run first |
 | 09 | [Loops](09-loops.md) | validate / dry-run / status; examples; script phases; gates; plan-next; making-of |
 | 10 | [Eval](10-eval.md) | measure / score / report / gate / plateau; RUBRIC GUARD |
-| 11 | [Named spaces](11-spaces.md) | `--space` / `AFLT_SPACE`; create / list (ls) / current / remove; Herdr space picker |
+| 11 | [Named spaces](11-spaces.md) | `--space`; create / list (ls) / current / remove; Herdr space picker |
 | 12 | [Token usage](12-token-usage.md) | Per-turn `usage`, `usage-summary.json`, Copilot credits, recorded calls, History, memory rollup |
 | 13 | [Troubleshooting](13-troubleshooting.md) | Timeouts, PATH, no pkill, prompts from files, FAQ |
 | 14 | [New looped project](14-new-project.md) | Optional `aflt wizard quick-example`; then `aflt init` / `--guidance` / `--existing` / `--isolated`, `aflt loop init`, live-eval + approval gate order, cost at the gate |
@@ -44,6 +42,7 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 - [docs/CAPABILITIES.md](../CAPABILITIES.md) — engine × mode matrix and `aflt wait` outcomes
 - [docs/PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md) — project↔repo schema
 - [docs/cli-quickstart-loops.md](../cli-quickstart-loops.md) — run the hello-aflt tile-dungeon loop for real, watch it, review it with `aflt making-of`
+- [docs/interactive-tui.md](../interactive-tui.md) — `aflt --interactive` live view and the `aflt wizard` start flow; recipes: [docs/wizard-recipes.md](../wizard-recipes.md)
 - [docs/self-improve-runbook.md](../self-improve-runbook.md) — self-improving loop in a worktree
 - [docs/copilot-live-test.md](../copilot-live-test.md) — Copilot-only work Mac: validate / dry-run / live `hello-aflt`
 - [AGENTS.md](../../AGENTS.md) — agent-oriented command guide

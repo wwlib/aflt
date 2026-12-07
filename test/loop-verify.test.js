@@ -273,7 +273,7 @@ describe('dashboard serve (real child, no fakes)', () => {
           const state = await dashboardApi.httpRequest(h.port, '/api/state' + q);
           const loops = await dashboardApi.httpRequest(h.port, '/api/loops' + q);
           const root = await dashboardApi.httpRequest(h.port, '/');
-          // Bare / redirects to /?space= when --space / AFLT_SPACE preselects.
+          // Bare / redirects to /?space= when --space preselects.
           return { state: state.status, loops: loops.status, root: root.status };
         }
       );

@@ -6,7 +6,7 @@
 - Know what `purge` removes vs what `rm` keeps
 - Never run a worked example that deletes live data outside your throwaway tutorial space
 
-All examples below use `--space tutorial` (or `AFLT_SPACE=tutorial`). Use named spaces — do not point destructive commands at the fleet root or production homes.
+All examples below use `--space tutorial`. Use named spaces — do not point destructive commands at the fleet root or production homes.
 
 ## Soft hide: archive / unarchive
 

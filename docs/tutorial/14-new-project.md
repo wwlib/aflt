@@ -11,16 +11,39 @@
 ## 0. Optional: try the wizard first
 
 For a short end-to-end walkthrough (few phases, a couple of minutes), run the
-built-in **`quick-example`** recipe — either in the interactive Wizard view
-(`aflt --interactive`, then `4` / `w`) or as a dry-run preview:
+built-in **`quick-example`** recipe on a terminal:
 
 ```bash
-aflt wizard quick-example --dry-run --print
+aflt wizard quick-example                    # asks engine, model and folder, shows a summary, then starts
+aflt wizard quick-example --dry-run --print  # preview the steps; runs nothing
 ```
 
-That seeds a tiny Node CLI brief and the same init → loop init → review → run
-path this chapter covers by hand. Longer example: `retro-rpg-example`. Details:
-[wizard-recipes.md](../wizard-recipes.md).
+It asks three questions (which agent, which model, and which project folder;
+the folder is prefilled with a free name such as `quick-cli`, or `quick-cli-2`
+when that is taken), then shows every other setting with its
+default: folder, AI, approvals, tools, limits, git and brief. Pick **Start** or
+**Change a setting…**. The recipe then copies a tiny Node CLI brief and runs the same
+path this chapter covers by hand, one progress line per step:
+
+```
+◇  Brief is ready
+◇  Created project folder
+◇  Saved your AI settings
+◇  Saved starting docs (local commit)
+◇  Wrote the plan from the brief
+◇  Applied your approvals and limits
+◇  Checked the plan: 2 build steps, tests, planning step
+◇  Saved the loop (local commit)
+◇  Checked the loop file
+◇  Loop is running in the background
+```
+
+The loop keeps running in the background (no dashboard needed) and the live
+view opens with it selected. `n` in `aflt --interactive` starts the same flow.
+Running `aflt wizard quick-example` again after a failure picks up from the
+failed step. Longer example: `retro-rpg-example`. Details:
+[interactive-tui.md](../interactive-tui.md#starting-something-new-n-aflt-wizard)
+and [wizard-recipes.md](../wizard-recipes.md).
 
 ## 1. Pick a clean folder
 
@@ -132,17 +155,17 @@ budget: maxRuns=45 maxHours=4 maxPhases=10
 aflt loop validate .agentfleet/loop.json
 git add -A && git commit -m "Add aflt loop"     # the loop needs a clean repo
 aflt loop run .agentfleet/loop.json --dry-run
-aflt loop start .agentfleet/loop.json           # or: aflt loop run … in this terminal
+aflt loop start .agentfleet/loop.json           # background runner; or: aflt loop run … in this terminal
 ```
 
 The dashboard (Loops → Saved definitions) shows the
 same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
 
-Serving applies the project `space` recorded by `aflt init` when you run
-`dashboard --serve` from that folder (or honor `AFLT_SPACE` / `--space`).
-`--space tile-dungeon` is still the explicit, safe choice when you want to be
-sure which home the scheduler binds to:
+`aflt loop start` needs no dashboard. To also watch it in the browser, serving applies
+the project `space` recorded by `aflt init` when you run `dashboard --serve` from that
+folder (or honor `--space`). `--space tile-dungeon` is the explicit,
+safe choice when you want to be sure which home the dashboard shows:
 
 ```bash
 aflt --space tile-dungeon dashboard --serve
