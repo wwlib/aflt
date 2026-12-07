@@ -803,7 +803,8 @@ Global flags:
                             --select NAME (or PROJECT/NAME) selects that loop;
                             --view loops picks the first loop, --view alerts the
                             first row needing you. P shows one project or all;
-                            n starts something new; ? lists every key.
+                            n starts something new and returns to the live
+                            view; ? is a scrollable list of every key.
                             Does not use -i (reserved for resume/import picker).
   aflt wizard [<recipe>] [--set name=value ...]
                             On a terminal: asks which recipe, which agent

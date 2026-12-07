@@ -217,7 +217,7 @@ describe('live view frame (ink-testing-library)', () => {
       await until(() => store.selectedRow().key === 'phase:quick-cli/quick-cli:m1-count', 'down arrow');
       await until(() => /Add a count command with tests/.test(r.lastFrame()), 'phase detail with prompt');
       r.stdin.write('?');
-      await until(() => /Settings {3}b bell on/.test(r.lastFrame()), 'help screen');
+      await until(() => /Status words:/.test(r.lastFrame()), 'help screen');
       assert.match(r.lastFrame(), /b bell on\/off {2}h highlight on\/off {2}esc close/);
     } finally {
       r.unmount();
@@ -335,7 +335,7 @@ describe('live view keys', () => {
     const other = makeStore({ snapshot: snap });
     const v = other.store.view(SIZE);
     assert.ok(v.detail.lines.some((l) => l.text === 'LIMIT REACHED'));
-    assert.ok(v.detail.lines.some((l) => /token limit \(50000 of 40000\)/.test(l.text)));
+    assert.match(v.detail.lines.map((l) => l.text).join(' '), /token\s+limit\s+\(50000\s+of\s+40000\)/);
     await other.store.handleToken('f');
     await other.store.handleToken('y');
     assert.equal(other.store.state.overlay.type, 'input');
@@ -613,7 +613,7 @@ describe('footer keys match the key handler', () => {
     assert.deepEqual(loopActions.calls, []);
   });
 
-  it('a narrow footer drops only optional keys; what stays is still valid', () => {
+  it('a narrow footer drops only the lowest-priority keys; what stays is still valid', () => {
     const { store } = makeStore();
     const narrow = store.view({ columns: 80, rows: 24 });
     const valid = store.keysForSelected().map((k) => k.display);

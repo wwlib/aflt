@@ -32,34 +32,34 @@ Each loop and session row belongs to its project: its status, whether its runner
 
 ```
  aflt · all projects                                                 3 needs you · updated 14:12:31
-┌──────────────────────────────────────┐┌──────────────────────────────────────────────────────────┐
-│ Loops · quick-cli                    ││ quick-cli                                                │
-│ ▾ quick-cli       loop · running     ││ Running · step 2 of 4 · m1-count                         │
-│     m0-init        finished          ││ Started 14:00 · 12m 0s so far                            │
-│   ● m1-count       running           ││ Project: quick-cli                                       │
-│     eval           not started       ││ AI: Cursor · claude-opus-5-5-high                        │
-│     plan-next      planning next st… ││ Limits: none · 41k tokens · 6 runs                       │
-│ ▾ quick-cli-2   ! loop · waiting fo… ││ Cost so far: 41k tokens                                  │
-│     m1-count       finished          ││                                                          │
-│     m2-json        waiting for you   ││ Now: m1-count, working (try 1)                           │
-│ ▾ stale-loop    ! loop · not running ││ Last: m0-init passed                                     │
-│     m0             not started       ││                                                          │
-│ ▸ old-loop        loop · finished    ││ Notes (1)                                                │
-│ Other sessions · quick-cli           ││   · m0-init used Auto; claude-opus-5.5 isn't available   │
-│   ! fix-tests      waiting for you   ││ (x2)                                                     │
-│     doc-bot        idle              ││                                                          │
-│                                      ││ Recent                                                   │
-│                                      ││   14:12 m1-count started                                 │
-│                                      ││   14:11 m0-init passed                                   │
-│                                      ││   14:00 m0-init started                                  │
-└──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────┐┌───────────────────────────────────────────┐
+│ Loops · quick-cli                                   ││ quick-cli                                 │
+│ ▾ quick-cli       loop · running                    ││ Running · step 2 of 4 · m1-count          │
+│     m0-init        finished                         ││ Started 14:00 · 12m 0s so far             │
+│   ● m1-count       running                          ││ Project: quick-cli                        │
+│     eval           not started                      ││ AI: Cursor · claude-opus-5-5-high         │
+│     plan-next      planning next steps              ││ Limits: none · 41k tokens · 6 runs        │
+│ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
+│     m1-count       finished                         ││                                           │
+│     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │
+│ ▾ stale-loop    ! loop · not running                ││ Last: m0-init passed                      │
+│     m0             not started                      ││                                           │
+│ ▸ old-loop        loop · finished                   ││ Notes (1)                                 │
+│ Other sessions · quick-cli                          ││   · m0-init used Auto; claude-opus-5.5    │
+│   ! fix-tests      waiting for you                  ││ isn't available  (x2)                     │
+│     doc-bot        idle                             ││                                           │
+│                                                     ││ Recent                                    │
+│                                                     ││   14:12 m1-count started                  │
+│                                                     ││   14:11 m0-init passed                    │
+│                                                     ││   14:00 m0-init started                   │
+└─────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
 
- ↑↓ move  enter fold  p pause  x stop  m model  l log  ! next needing you  n new  ? help  q quit
+ ↑↓ move  enter fold  p pause  x stop  m model  l log  n new  P projects  ? help  q quit
 ```
 
-- **List (left).** Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
-- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step, the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail.
-- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. When the terminal is narrow, the less common keys drop out of the footer first (they still appear in `?` help).
+- **List (left).** The list is as wide as its longest status needs, up to about half the screen (so *waiting for you (approval)* is never cut at 120 columns); only a terminal too narrow for that cuts a row, with `…`. Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
+- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step, the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
+- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, limits `L`, jump `!`, log `l`, then `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` when a dashboard is already serving.
 - **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
 Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
@@ -88,21 +88,21 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `d` | anywhere | Open the dashboard, only shown when one is already running |
 | `n` | anywhere | Start a loop from a recipe or a one-off task |
 | `P` | anywhere | Show one project or all of them (when you have more than one) |
-| `?` | anywhere | Help and settings |
+| `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
 Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
 
 ### Overlays
 
-- **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
+- **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
 - **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
 - **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
-- **Help (`?`).** Every key, plus two settings: `b` bell when more rows need you, `h` highlight rows that need you. Each shows on or off.
+- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
 
 ## Starting something new (`n`, `aflt wizard`)
 
-`n` closes the live view and runs the start flow, which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. A new loop comes back to the same live view with the loop selected (if `P` was hiding its project, all projects are shown again).
+`n` closes the live view and runs the start flow in the same terminal (the process keeps hold of the terminal while the prompts run, so it cannot exit between the two screens), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. The live view always comes back: with the new loop selected after a start, unchanged after you cancel or if the flow fails (if `P` was hiding its project, all projects are shown again).
 
 `aflt wizard [recipe]` on a terminal runs the same flow, built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 

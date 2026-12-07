@@ -256,6 +256,33 @@ describe('start flow: questions', () => {
   });
 });
 
+describe('model question names its list honestly', () => {
+  function modelMessage(source, opts = {}) {
+    const env = tmpEnv();
+    try {
+      const s = sim(env, opts.sets ? { sets: opts.sets } : {}, { models: () => ({ models: [{ id: 'auto', name: 'Auto' }], ...source }) });
+      s.press('enter');
+      if (!opts.sets) s.press('enter');
+      assert.equal(s.state.screen, 'model');
+      return s.question.message;
+    } finally {
+      fs.rmSync(env.HOME, { recursive: true, force: true });
+    }
+  }
+
+  it("aflt's built-in fallback is not called a saved list; it says the engine could not be asked", () => {
+    const msg = modelMessage({ source: 'builtin', message: "Couldn't reach cursor-agent; only Auto is known to work." });
+    assert.equal(msg, "Which model?  Cursor · built-in list (couldn't ask Cursor for its models)");
+    assert.doesNotMatch(msg, /saved list/);
+  });
+
+  it('a live list, a saved list, and Copilot (no list command) each read as what they are', () => {
+    assert.equal(modelMessage({ source: 'live' }), 'Which model?  Cursor · live list from Cursor');
+    assert.equal(modelMessage({ source: 'cache' }), 'Which model?  Cursor · saved Cursor list (refreshed daily)');
+    assert.equal(modelMessage({ source: 'builtin' }, { sets: { engine: 'copilot' } }), 'Which model?  Copilot · known Copilot models');
+  });
+});
+
 describe('model picker loose match (ported from the polish worktree)', () => {
   const COPILOT = [
     { id: 'auto', name: 'Auto' },
