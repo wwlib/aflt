@@ -1,13 +1,15 @@
 # aflti redesign spec
 
-Status: approved by Andrew 2026-12-05; implementation on branch feat/aflti-redesign.
+Status: approved by Andrew 2026-12-05; implemented on branch feat/aflti-redesign
+(PRs 1-8 plus the follow-up in section 10). This document is the original design plus
+as-shipped behavior.
 Base: `origin/main` at `76436d9`. aflti here means the interactive UI that ships inside aflt
-(today: `aflt --interactive`, the Wizard tab, and `aflt wizard`).
+(`aflt --interactive` and `aflt wizard`).
 
-The goal: keep every feature, replace the flow. Starting a loop becomes a short prompt
+The goal: keep every feature, replace the flow. Starting a loop is a short prompt
 conversation in the normal terminal (like `npm create vite` or `gh repo create`). Watching and
-steering becomes one live screen (like lazygit or k9s). aflt does all the work; the dashboard
-only views and sends the same signals.
+steering is one live screen (like lazygit or k9s). aflt does all the work; the dashboard
+is a read-only viewer of every space (one common dashboard, SPACE dropdown or `?space=`).
 
 ## 1. Feature inventory (keep all of these)
 
@@ -16,7 +18,7 @@ Sources: `lib/interactive/index.js`, `keys.js`, `ui.js`, `viewmodel.js`, `alerts
 
 | Feature today | Where today | Where it goes |
 |---|---|---|
-| Launch, TTY guard, named space, `--space` | `index.js` `run()`, `args.js` | unchanged |
+| Launch, TTY guard | `index.js` `run()`, `args.js` | TUI takes no `--space`; each loop carries its own space (section 10) |
 | Optional UI deps with install hint | `blessed-load.js` | same pattern, new deps (section 8) |
 | Session list sorted by state, detail (prompt, last reply, log tail, follow) | Fleet view, `viewmodel.js`, `logtail.js` | live view, "Other sessions" group |
 | Loop list (name, status, phase) | Loops view (read-only in the TUI today) | live view, with actions |
@@ -25,8 +27,8 @@ Sources: `lib/interactive/index.js`, `keys.js`, `ui.js`, `viewmodel.js`, `alerts
 | Open in Herdr `o`, resume `r`, send message `m`, stop `x`, confirm `y`/`n` | `keys.js`, `actions.js` | live view keys (section 4) |
 | New headless run from `$EDITOR` `n` | `index.js` `startNewRunForm` | `n` asks "loop from recipe / one-off task" |
 | Refresh `R`, view switch `Tab` `1`-`4` `w`, help `?`, quit `q`/Ctrl-C | `keys.js` | live updates (no refresh), one screen, `?`, `q` |
-| Recipe picker: built-in + `$AGENTFLEET_HOME/recipes/` + `~/.agentfleet/recipes/` | `wizard/loader.js` | start flow question 1 |
-| Variables with defaults and validation (path, string, engine, model, choice, bool, tokenBudget, budgetLimit, port) | `wizard/vars.js`, `schema.js` | summary screen; only model is asked |
+| Recipe picker: built-in + `$AGENTFLEET_HOME/recipes/` + `~/.agentfleet/recipes/` | `wizard/loader.js` | start flow: recipe question (after start type when opened with `n`) |
+| Variables with defaults and validation (path, string, engine, model, choice, bool, tokenBudget, budgetLimit, port) | `wizard/vars.js`, `schema.js` | start flow asks engine, then model, then project folder; everything else is a filled-in default on the summary |
 | Resume saved wizard progress | `wizard/state.js`, `machine.js` | start flow detects unfinished setup |
 | Step kinds: edit-file, command, aflt, config-edit, review-gate, choice, ensure-dashboard | `wizard/controller.js` | headless recipe executor (section 9) |
 | Commit confirm; never `git push` unless `allowPush` | `machine.js` `needsCommitConfirm`, `refusesGitPush` | summary line "local commits, never pushes"; push rule unchanged |
@@ -126,20 +128,41 @@ Three parts. All three call aflt's library; none owns a runner.
 
 ### 3a. Start flow (`aflt wizard [recipe]` on a TTY; `n` in the live view)
 
-Runs in the normal terminal scrollback, not full screen: (1) recipe, skipped when given as an
-argument; (2) model, one question, list from the engine (section 6); (3) summary of every other
-setting as a filled-in default, then Start / Change a setting / Cancel; (4) progress lines while
-aflt runs the recipe steps itself, no per-step keys; (5) handoff to the live view with the new
-loop selected.
+Runs in the normal terminal scrollback, not full screen, in this order:
 
-Extra questions appear only when a default cannot work (folder exists, engine not installed).
-Brief, approvals, tool permission, limits, folder, and engine live under "Change a setting".
+1. Start type, when opened with `n` from the live view: "What do you want to start?" — a loop
+   from a recipe, or a one-off task. `aflt wizard` skips this and starts at the recipe.
+2. Recipe, skipped when given as an argument.
+3. Engine: "Which agent should do the work?" Cursor (default) or Copilot. An engine that is
+   not installed is still listed and marked "not installed here". OpenCode is not offered here
+   (it still works with `--set engine=opencode`).
+4. Model: the list for the chosen engine (section 6). Cursor's default is `auto`. Changing the
+   engine resets the model to that engine's default.
+5. Project folder: a text input prefilled with `<cwd>/<unused name>`. The unused name is the
+   recipe's default, then `base-2`, `base-3`, and so on. A name is taken if the folder, a named
+   space, or a loop of that name already exists. The last path segment is the project name; the
+   space and loop follow it (`aflt init {project} --space {project}`). Names are normalized
+   with `util.normalizeProjectName` (lowercase letters, digits, single dashes, at most 48
+   characters) when you press Enter; a note says if the name changed. The parent folder must
+   already exist.
+6. Summary of every other setting as a filled-in default, then Start / Change a setting /
+   Cancel. No jargon ("pin", "gate", "scheduler").
+7. Progress lines while aflt runs the recipe steps itself, no per-step keys.
+8. Handoff to the live view with the new loop selected, in the same process (no re-exec).
+
+Brief, approvals, tool permission, limits, and git live under "Change a setting". Back/Esc
+goes to the previous step.
 
 ### 3b. Live view (`aflt --interactive`)
 
-One full screen: list on the left (loops with their phases, then other sessions), detail on the
-right, footer with the keys valid for the selected row, refreshed by the existing collector
-worker. Status words follow section 7. Loop rows show loop status; only phase rows are agents.
+One full screen: list on the left (loops with their phases, grouped by project, then other
+sessions), detail on the right, footer with the keys valid for the selected row, refreshed by
+the existing collector worker. The TUI takes no `--space` parameter; a global `--space` is
+ignored and is not advertised in help. The view lists loops from every named space under the
+fleet root. Each row carries its own space and home; status, runner liveness, diagnosis, log
+tail, making-of and dashboard links (`?space=`), and every loop action use that space. `--select`
+accepts `loop` or `space/loop`. `P` filters to one project or all of them, in-process (no
+re-exec). Status words follow section 7. Loop rows show loop status; only phase rows are agents.
 
 ### 3c. Signals (approve and friends)
 
@@ -162,13 +185,16 @@ pid, do nothing; otherwise start a detached `aflt loop resume <name>` logging to
 `<home>/logs/loop-<name>.log` (today's `spawnLoopResume` in `lib/loop-space-runner.js`, moved out
 of the dashboard path). The CLI, aflti, and the dashboard share these functions; the dashboard
 calls the CLI (`aflt loop approve <name> --json`), hosts no scheduler, and the runner never
-learns it exists. `d` opens the dashboard only if one is already serving.
+learns it exists. There is one common dashboard for all spaces: `aflt dashboard --serve`
+starts with no space bound; the SPACE dropdown or `?space=` chooses which space to view. It
+is a read-only viewer. Never a dashboard port per space. `d` in the live view opens it only
+if one is already serving.
 
 ## 4. Screens
 
 Mockups are 80-ish columns. Model ids shown are examples of each engine's real format.
 
-**4.1 Start: recipe**
+**4.1 Start: recipe** (after start type when opened with `n`)
 
 ```
 ┌  aflt · start a loop
@@ -180,24 +206,47 @@ Mockups are 80-ish columns. Model ids shown are examples of each engine's real f
 └  ↑/↓ move · enter choose · ctrl-c cancel
 ```
 
-**4.2 Start: model** (list fetched while 4.1 was on screen)
+**4.2 Start: engine**
 
 ```
 ◇  Which recipe?  Quick CLI example
-◆  Which model?   Cursor · live list from cursor-agent
+◆  Which agent should do the work?
+│  ● Cursor
+│  ○ Copilot
+└  ↑/↓ move · enter choose · esc back
+```
+
+**4.3 Start: model** (list for the chosen engine)
+
+```
+◇  Which agent should do the work?
+│  Cursor
+◆  Which model?   Cursor · saved Cursor list (refreshed daily)
 │  ● Auto (default)                 auto
 │  ○ Claude Opus 5.5 High           claude-opus-5-5-high
 │  ○ Claude Sonnet 5.5 High         claude-sonnet-5-5-high
 │  ○ Composer 2.5                   composer-2.5
-│  ○ All 38 Cursor models…
-│  ○ Use Copilot or OpenCode instead…
+│  ○ All 350 Cursor models…
 └  ↑/↓ move · type to filter · enter choose · esc back
 ```
 
-**4.3 Start: summary and confirm**
+If the engine cannot be asked for its models, the label is "built-in list (couldn't ask
+Cursor for its models)", not "saved list".
+
+**4.4 Start: project folder** (prefilled with an unused name under the current folder)
 
 ```
-◇  Which model?   Claude Opus 5.5 High (Cursor)
+◇  Which model?   Auto (default)      auto
+◆  Project folder
+│  ~/aflt-projects/quick-cli█
+└  enter accept · type to edit · esc back
+```
+
+**4.5 Start: summary and confirm**
+
+```
+◇  Project folder
+│  ~/aflt-projects/quick-cli
 │  Ready to start "quick-cli"
 │    Folder      ~/aflt-projects/quick-cli (new)
 │    AI          Cursor · Claude Opus 5.5 High
@@ -220,7 +269,7 @@ Mockups are 80-ish columns. Model ids shown are examples of each engine's real f
 runs / tokens). "Start anyway" in the failure prompt below is not offered when a safety check
 fails (push allowed, protected paths missing).
 
-**4.4 Start: progress and handoff**
+**4.6 Start: progress and handoff**
 
 ```
 ◇  Starting quick-cli
@@ -250,33 +299,34 @@ If a step fails:
 └  enter choose · ↑/↓ move
 ```
 
-If the folder already exists, one question replaces the summary: "quick-cli already exists (its
-loop is running). Watch it / Start a new one as quick-cli-2 / Cancel".
+The folder question already suggests an unused name, so this is uncommon. If the chosen
+folder still exists, one question replaces the summary: "quick-cli already exists (its loop
+is running). Watch it / Start a new one as quick-cli-2 / Cancel".
 
-**4.5 Live view: list and detail**
+**4.7 Live view: list and detail**
 
 ```
- aflt · project quick-cli                         1 needs you · updated 14:12:31
+ aflt · all projects                              1 needs you · updated 14:12:31
 ┌ Loops ───────────────────────────┐┌ quick-cli ───────────────────────────────┐
 │▸ quick-cli      loop · running   ││ Running · step 2 of 5 · m1-count         │
 │    m0-init      finished   3m    ││ Started 14:00 · 12m so far               │
 │  ● m1-count     running    1m    ││ AI: Cursor · Claude Opus 5.5 High        │
 │    eval         not started      ││ Limits: none · 41k tokens · 6 runs       │
 │    plan-next    not started      ││                                          │
-│▸ quick-cli-2    loop · waiting ! ││ Now: m1-count, writing tests (try 1)     │
+│▸ quick-cli-2    loop · waiting ! ││ Now: m1-count · last output 12s ago     │
 │ Other sessions                   ││ Last: m0-init passed (npm test 12/12)    │
 │    doc-bot      idle             ││                                          │
 │                                  ││ Recent                                   │
 │                                  ││  14:12 m1-count started                  │
 │                                  ││  14:11 m0-init passed                    │
 └──────────────────────────────────┘└──────────────────────────────────────────┘
- ↑↓ move  enter fold  p pause  x stop  m model  l log  n new  ? help  q quit
+ ↑↓ move  enter unfold  c continue  m model  L limits  l log  n new  P projects  d dashboard  ? help  q quit
 ```
 
 Only phase rows (`m1-count`) can show the running dot. Loop rows read "loop · <status>" and never
 get Herdr, send, or resume-in-Herdr keys (they already refuse: `loop-container.js`).
 
-**4.6 Waiting for you (approval)**
+**4.8 Waiting for you (approval)**
 
 ```
 ┌ quick-cli-2 ──────────────────────────────────────────┐
@@ -296,19 +346,19 @@ get Herdr, send, or resume-in-Herdr keys (they already refuse: `loop-container.j
 `a` calls `requestApprove` then `ensureLoopRunner`. The footer flash reads "Approved. Running
 m2-json." Nothing else to press.
 
-**4.7 Change model (`m` on a loop)**
+**4.9 Change model (`m` on a loop)**
 
 ```
 ┌ Model for quick-cli ────────────────────────────────────┐
 │ Applies from the next step (eval). Current: Auto.        │
-│ Cursor · live list (38) · filter: opus_                  │
+│ Cursor · saved Cursor list (refreshed daily) · opus_     │
 │ ▸ Claude Opus 5.5 High        claude-opus-5-5-high       │
 │   Claude Opus 5.5 Max         claude-opus-5-5-max        │
 └──────────────────────────────────────────────────────────┘
  type to filter  ↑↓ move  enter use  esc cancel
 ```
 
-**4.8 Logs (`l`)**
+**4.10 Logs (`l`)**
 
 ```
  Log · m1-count (Cursor) · following                         ~/…/runs/3f9a/output.log
@@ -321,7 +371,7 @@ m2-json." Nothing else to press.
 On a loop row, `l` shows the runner log (`<home>/logs/loop-<name>.log`), where raw `WARNING:`
 lines and stack traces live. This is the only place raw output appears.
 
-**4.9 Help (`?`)**
+**4.11 Help (`?`)**
 
 ```
 ┌ Keys ────────────────────────────────────────────────────────────┐
@@ -334,16 +384,20 @@ lines and stack traces live. This is the only place raw output appears.
 │ Anywhere   n new loop or task · P switch project · ? help · q quit │
 │ Settings   b bell on/off · h highlight rows needing you            │
 └──────────────────────────────────────────────────────────────────┘
- esc close
+ ↑↓ scroll  b bell on/off  h highlight on/off  esc close
 ```
 
-**4.10 Empty states**
+Help is generated from the keymap so it cannot drift; every bound key appears, grouped by
+area, with a one-line legend of status words. Long status text wraps to the pane width and
+is only truncated when the terminal is narrower, with an ellipsis.
+
+**4.12 Empty states**
 
 No projects: "No projects yet. Press n to start a loop from a recipe." An empty project: "Nothing
 has run in quick-cli yet. Press n to start a loop." A failed status read: "Can't read status
 right now (l for details)" in the header. The footer still lists `n`, `P`, `?`, `q`.
 
-**4.11 Problem treatment (plain, deduped, actionable)**
+**4.13 Problem treatment (plain, deduped, actionable)**
 
 ```
 ┌ quick-cli ──────────────────────────────────────────────┐
@@ -383,21 +437,23 @@ Plus quitting the editor (`:q` Enter in vi) and a `y` override when a check fail
 retro-rpg-example, section 2). The polish worktree's script, run in baseline mode against this
 checkout's `lib/` with a fake runner, counts about 38 for quick-example and 40 for
 retro-rpg-example because it walks every field. The polish defaults-first flow measures 4 with
-the same script; the new flow matches that without the step list or the dashboard.
+the same script; the shipped flow keeps that idea, plus two extra questions (engine and
+project folder), without the step list or the dashboard.
 
 After:
 
 | Stage | Keys | Count |
 |---|---|---|
 | Pick recipe (skip with `aflt wizard quick-example`) | `Enter` | 1 (0) |
+| Engine: keep Cursor | `Enter` | 1 |
 | Model: second item in the list | `↓` `Enter` | 2 |
+| Project folder: accept the unused name | `Enter` | 1 |
 | Start | `Enter` | 1 |
 | Handoff to live view | automatic | 0 |
-| Total | | 4 (3) |
+| Total | | 6 (5) |
 
-Any of the first three suggestions costs at most 5. Typing a filter ("opus high") then `Enter`
-costs 3 plus typing. A test drives the start flow's pure step function with these keys and fails
-above 5 (section 9, PR 5).
+From the live view, `n` adds one more Enter for "loop from a recipe". A test drives the start
+flow's pure step function with these keys and fails above 7 (`scripts/aflti-keypress-count.js`).
 
 ## 6. Model picking per engine
 
@@ -543,7 +599,7 @@ non-TTY behavior (`--list`, `--dry-run --print`, `--set`) is unchanged. A headle
 executor reuses `controller`/`machine`/`state`/`runner`/`config-edit`/`checks` and runs steps
 without per-step keys. `edit-file` only seeds (editing is a summary option); `commits: true` is
 covered by the summary's "Makes local commits" line; `review-gate` runs its `checks`
-automatically (failures use the 4.4 prompt); `ensure-dashboard` is skipped; a `choice` that
+automatically (failures use the 4.6 prompt); `ensure-dashboard` is skipped; a `choice` that
 starts the loop becomes `aflt loop start` (PR 2); dry-run previews leave the default path. Each
 step gets a plain `progress` label; a variable may set `"ask": true` (only `model` by default).
 Rerunning a half-finished setup continues from the failed step and never repeats a step whose
@@ -554,7 +610,7 @@ changed answer that affects a finished step says so instead of reusing the old v
 Adds `@clack/prompts` to `optionalDependencies`. Until PR 7, the handoff opens today's
 `aflt --interactive` on the Loops view (add `--view loops`); the old Wizard tab is removed and
 `n`/`w` there runs the new flow. Includes `scripts/aflti-keypress-count.js` and a test that fails
-above 5 keys.
+above 7 keys (6 on the default path: recipe, engine, model, folder, start).
 
 **PR 6: Recipes.** Move both built-in recipes to the new fields; drop `ensure-scheduler` and the
 run choice; update `docs/wizard-recipes.md`, `docs/tutorial/14-new-project.md`. Old recipes still
@@ -603,3 +659,40 @@ still needs the dashboard to run a loop, and carries the section 2 model and re-
 | "Already started — press R then y" guard | DROP | `aflt loop start` is idempotent (PR 2, rule 7.6) |
 | `runInBackground` row; recipe edits that keep `ensure-dashboard` | DROP | loops always run in the background via `ensureLoopRunner` |
 | Recipe rewording (plain titles, `"ask": true` on `model`, `advanced` flags) | KEEP | PR 6 starting point |
+
+## 10. As shipped (follow-up on feat/aflti-redesign)
+
+These landed after PRs 1-8, from real runs of the new TUI, and are current behavior.
+
+**Space is derived, not passed to the TUI.** `aflt --interactive` takes no `--space`. Each
+wizard project gets its own space, named after the project (`aflt init {project} --space
+{project}`). The live view reads every named space; each loop row's own space home drives
+status, runner liveness, and actions. That also fixes a false "Not running, stopped
+unexpectedly" when the TUI was launched without `--space` and looked in the wrong home.
+
+**`AFLT_SPACE` is removed.** A space is selected only by a global `--space NAME` flag (CLI
+commands, not the TUI) or a project's `.agentfleet.json` `"space"`. Child processes get an
+explicit `--space`. A leftover `AFLT_SPACE` in the environment is ignored; on a terminal
+(not `--json`) aflt prints one line that it is no longer used.
+
+**One name for folder, space, and loop.** `util.normalizeProjectName` is shared by the
+wizard, `aflt init`, and `aflt loop init`. Existing names on disk are not renamed and still
+work (`--space` still accepts dots).
+
+**One token total.** The dashboard, the live view, and `aflt loop status [--json]` all use
+`loop.loopUsageTotals` over every step session in the loop's own space. When any step has
+engine-reported usage, the total counts reported turns only. Totals are marked estimated
+(`~`) only when nothing was reported.
+
+**Live Cursor calls and "last output".** While a Cursor loop step runs, stream-json events
+are recorded as they arrive, and the TUI, dashboard, making-of page, and `aflt loop status`
+show the running step's call count instead of 0 until it finishes. They also show
+`working · last output 2 min ago · 14 calls so far`. After 10 minutes without output
+(`QUIET_AFTER_MS`) the wording is `no output for N min`; the step is not called stopped.
+One-off `aflt run` sessions still record calls at the end of the run. The making-of page
+is a snapshot: reload it to see newer calls.
+
+**Live view polish.** Pressing `n` unmounts Ink, runs the start flow, and remounts; a stdin
+hold keeps the process alive across that handoff. The `?` help overlay is a complete key
+reference generated from the keymap. `P` and `d` appear in the footer when they would work
+(more than one project; a dashboard already serving).
