@@ -41,7 +41,7 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 - [docs/SETUP.md](../SETUP.md) — environment, Herdr, work-computer install, troubleshooting depth
 - [docs/CAPABILITIES.md](../CAPABILITIES.md) — engine × mode matrix and `aflt wait` outcomes
 - [docs/PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md) — project↔repo schema
-- [docs/cli-quickstart-loops.md](../cli-quickstart-loops.md) — run the hello-aflt tile-dungeon loop for real, watch it, review it with `aflt making-of`
+- [docs/cli-quickstart-loops.md](../cli-quickstart-loops.md) — start the Tile Quest RPG recipe from the live view, watch it, review it with `aflt making-of`; CLI hello-aflt is in the same page
 - [docs/interactive-tui.md](../interactive-tui.md) — `aflt --interactive` live view and the `aflt wizard` start flow; recipes: [docs/wizard-recipes.md](../wizard-recipes.md)
 - [docs/self-improve-runbook.md](../self-improve-runbook.md) — self-improving loop in a worktree
 - [docs/copilot-live-test.md](../copilot-live-test.md) — Copilot-only work Mac: validate / dry-run / live `hello-aflt`

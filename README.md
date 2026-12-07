@@ -41,16 +41,19 @@ The common thread: aflt turns agent work from a pile of terminal tabs into somet
 
 **For AI agents:** [AGENTS.md](AGENTS.md) — install, commands, engines, and how to delegate or orchestrate work from Cursor, Copilot, or OpenCode CLI.
 
-**New to aflt?** Start with the [tutorial](docs/tutorial/README.md) (throwaway `--space tutorial`, beginner → advanced). CLI loop quick start (hello-aflt tile dungeon, watch it in the dashboard, review it with `aflt making-of`): [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md). Copilot-only work Mac live test of `hello-aflt`: [docs/copilot-live-test.md](docs/copilot-live-test.md). Self-improve worktree runbook: [docs/self-improve-runbook.md](docs/self-improve-runbook.md).
+**New to aflt?** Start with the [tutorial](docs/tutorial/README.md) (throwaway `--space tutorial`, beginner → advanced). Live-view walkthrough (Tile Quest RPG recipe, dashboard, `aflt making-of`, then the CLI hello-aflt path): [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md). Copilot-only work Mac live test of `hello-aflt`: [docs/copilot-live-test.md](docs/copilot-live-test.md). Self-improve worktree runbook: [docs/self-improve-runbook.md](docs/self-improve-runbook.md).
 
 Zero npm runtime dependencies beyond **Node ≥20.10**. The npm name `aflt` is not published yet (`npm install -g aflt` 404s). Install from GitHub or a checkout (`npm install -g github:wwlib/aflt`, or `npm link` / `npm install -g .`), then optionally run `aflt setup` for machine config. Engine × mode behavior (liveness, completion, handoffs, `aflt wait`): [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Setup deep-dive: [docs/SETUP.md](docs/SETUP.md). Full history: [CHANGELOG.md](CHANGELOG.md). Project story: [docs/making-of-aflt.md](docs/making-of-aflt.md).
 
 ## Screenshots
 
-Live dashboard (`aflt dashboard --serve`):
+Live view (`aflt --interactive`) and dashboard (`aflt dashboard --serve`). Walkthrough: [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md).
 
-![aflt dashboard — star graph of a project, its loop master and phase sessions](docs/images/dashboard-graph.png)
-*Graph view (space `retro-rpg`, a completed loop): the project, its loop master and one node per phase session, colored by Working / Waiting / Idle / Completed / Failed.*
+![aflt live view — project retro-rpg-tui, loop running m0-init](docs/images/quickstart-loops/07-live-view-running.png)
+*Live view after the Tile Quest RPG start flow creates `retro-rpg-tui`: the loop is running **m0-init** (step 1 of 11), Copilot · Auto. Press `n` to start something new; `d` opens a dashboard that is already serving; `M` opens the making-of page.*
+
+![aflt dashboard — star graph of retro-rpg-tui with the live view, every phase completed](docs/images/quickstart-loops/12-dashboard-graph-finished.png)
+*Graph view (space `retro-rpg-tui`, a completed Copilot Auto loop on 6 December 2026): the project, its loop master and one node per phase session, colored by Working / Waiting / Idle / Completed / Failed. The live view on top shows the loop finished (37m 46s, 22.9M tokens, 11 runs).*
 
 ![aflt dashboard — history timeline, 7d preset](docs/images/dashboard-history.png)
 *History view (space `retro-rpg`, 7d preset, side panel hidden): the loop master and its phase sessions with an activity Gantt of completed/failed turn markers. The header's **Space** picker is how you choose a space now that `aflt dashboard --serve` starts with none bound.*
@@ -60,21 +63,24 @@ Live dashboard (`aflt dashboard --serve`):
 
 ### Herdr panel
 
-![Herdr desktop with the aflt sessions panel, space picker, and a Copilot agent tab](docs/images/herdr.png)
+![Herdr desktop with the loop-init-retro-rpg-tui Copilot tab and the aflt sessions list](docs/images/quickstart-loops/14-herdr-loop-init.png)
 
-*Herdr desktop with the bundled **aflt sessions** panel (lower left). The panel header shows the session count and an **aflt space picker** (here `retro-rpg-tui`; named spaces only, auto-selects the first when nothing valid is remembered). Every registered session in that space is listed with its project, branch, engine, live state and last activity; click one to focus its tab, adopt it, or resume it. Interactive `aflt new` / `aflt resume` open sessions as Herdr spaces/tabs (right); `aflt run` stays headless. Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
+*Herdr desktop during the `retro-rpg-tui` run: the **aflt sessions** list (lower left) shows the space's sessions, and the tab on the right is `loop-init-retro-rpg-tui` — the start-flow step that wrote `.agentfleet/loop.json` and the phase prompts. Interactive `aflt new` / `aflt resume` open sessions as Herdr spaces/tabs; `aflt run` stays headless. Press `o` in the live view to open a session that has a Herdr pane. Herdr's live status (working / waiting / idle) feeds the aflt dashboard.*
 
 Install the panel and layout with `aflt setup --apply --herdr` (or `aflt herdr-templates` and `aflt herdr-app install`), then `herdr-app do layout.switch --name af`. If the panel is already linked to another checkout, inspect `aflt herdr-app status` and use `aflt herdr-app install --force` to replace it (the old link is moved aside as a `.bak-` file). See [Herdr integration](#herdr-integration) below for details.
 
 ### Loops: the latest retro-rpg run
 
-A completed `retro-rpg` loop on Cursor (space `retro-rpg`, 4 December 2026): eight phases m0–m7 plus eval, a live-eval script step and plan-next, 296 AI calls, 581 tool calls, 80 minutes of wall time and 11 commits.
+A `retro-rpg-tui` loop from the Tile Quest RPG recipe on Copilot Auto (space `retro-rpg-tui`, 6 December 2026, America/New_York): eight phases m0-init through m8-eval plus a live-eval script step and plan-next, 389 AI calls, 600 tool calls, 37.5 minutes of wall time and 11 commits.
 
-![aflt dashboard Loops view: retro-rpg completed, phase tree with eval scores](docs/images/retro-rpg-loops.png)
-*Loops view (`aflt dashboard --serve`, space `retro-rpg`): run status, model, elapsed time, budget, token rollup, the plan → develop → evaluate → revise → next pipeline, and the phase tree with eval scores (15 after m0 up to 98.7 after m7, 99.3 on eval).*
+![aflt dashboard Loops view: retro-rpg-tui running m0-init, phase tree pending](docs/images/quickstart-loops/09-dashboard-loops-running.png)
+*Loops view (`aflt dashboard --serve`, space `retro-rpg-tui`) early in that run: status running, engine Copilot, model Auto, phase m0-init (Scaffold), the plan → develop → evaluate → revise → next pipeline, and the phase tree with later steps still pending. The dashboard is a viewer — loops already run in the background; Start / Resume / Approve / Retry start a runner only if nothing is running it.*
 
-![Making-of page for the retro-rpg loop: summary tiles, a colored phase timeline and the per-phase table](docs/images/making-of/retro-rpg-loop-making-of.png)
-*Making of for the same loop: calls, tokens and commits per phase. Cursor reports tokens but no cost, so no dollar figure is shown.*
+![Making-of page for the completed retro-rpg-tui loop: summary tiles, a colored phase timeline and the per-phase table](docs/images/quickstart-loops/13-making-of-complete.png)
+*Making of for the same loop after it finished: 389 AI calls, 600 tool calls, 21.89M input tokens, 186.7k output tokens, 11 commits. This run did not record Copilot AI credits (0 of 389 calls), so no dollar figure is shown.*
+
+![Tile Quest: the wanderer in Brackenford, quest Speak with the elder](docs/images/quickstart-loops/15-tile-quest-town.png)
+*The Tile Quest RPG this recipe builds (`npm start`, default `http://127.0.0.1:8812/`): the village of Brackenford, party stats, mini-map and message log.*
 
 ### Loops: the tile-dungeon runs
 
@@ -138,7 +144,7 @@ Regenerate the dashboard shots with `npm run screenshots` (needs Google Chrome, 
 
 ## What's new (2026-11-24)
 
-- **`aflt making-of <loop>`** — one self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot AI credits / $ as recorded), every commit with phase, files and diff, seed files, files per phase, eval outputs and a `--build-url` link to the build. `--serve`, `--with-files` (static export), `--json`. Also `/making-of/<loop>` and a **Making of** button on the dashboard Loops tab. Guide: [docs/cli-quickstart-loops.md §7](docs/cli-quickstart-loops.md#7-see-exactly-how-it-was-built-making-of).
+- **`aflt making-of <loop>`** — one self-contained page per loop: every AI call in order (prompt, reply, reasoning, tool calls + results, tokens, Copilot AI credits / $ as recorded), every commit with phase, files and diff, seed files, files per phase, eval outputs and a `--build-url` link to the build. `--serve`, `--with-files` (static export), `--json`. Also `/making-of/<loop>` and a **Making of** button on the dashboard Loops tab. Guide: [docs/cli-quickstart-loops.md §7](docs/cli-quickstart-loops.md#see-exactly-how-it-was-built-making-of).
 - **Recorded calls** — each loop phase archives the engine's own record under `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl` (one line per model call) and `session-context.json`. Loop phases run Cursor with `--output-format stream-json`.
 - **Usage fixes** — `usage-summary.json` counts a headless run once (`dedupedTurns`); Copilot usage carries `credits` / `usd` / `costBasis` from `copilotUsage.totalNanoAiu` (1e9 nano-AIU = 1 credit = $0.01). These costs are recorded, never estimated from tokens; token counts can still be estimated or partial when engine records are missing.
 - **`type: "script"` loop phases** — the eval command is the step: no worker AI call, session, fix attempts or `maxRuns` budget. hello-aflt's `seed-docs` and hello-aflt-seeded's `m0` use this; a live evaluator can still incur its own backend costs.
@@ -666,7 +672,7 @@ aflt space rehome --undo ~/.agentfleet/rehome/<timestamp>.manifest.json
 - **Plan-next (M4):** `type: "plan-next"` gives the configured engine the goal, history, and status notes and requires JSON at `$AGENTFLEET_HOME/loops/<name>/plan-next.json`. Copilot runs get a scoped write grant for that one file (plus loop state dir add-dir), not blanket path access. `{ "done": true }` ends planning (then optional `acceptanceEval` + completion); `{ "phases": [ … ] }` validates and inserts phases before the plan-next sentinel (default gate from `plannedPhaseGate`). Cap with `budget.maxPhases`. When `goal`/`acceptance` are set, completion writes an acceptance-summary status note.
 - **State:** `$AGENTFLEET_HOME/loops/<name>/state.json` (atomic writes) + `runner.lock`. Includes per-loop `usage` rollup from phase `usage-summary.json` (never estimates USD from tokens; Copilot `credits` / `usd` only as Copilot recorded them). `active` marks a loop that should be running. On `run`/`resume`, stale dead-pid locks are cleared and only lock-recorded child processes are reaped. After a crash, restart with `aflt loop resume <name> --detach` or `f` in `aflt --interactive` (nothing restarts it on its own).
 - **Unattended:** `aflt loop start` registers the loop and starts a detached background runner (one per name, lock respected); no dashboard is needed. Prefer that or **tmux** — not `nohup`. API: `GET /api/loops`, `GET /api/loops/:name`, `POST /api/loops/:name/{pause,resume,stop,approve,retry,budget,model}` (resume/approve/retry start a runner when none is running).
-- **Making of:** `aflt making-of <name> [--out file.html] [--serve [--port 8797]] [--build-url URL] [--with-files] [--json]` renders every recorded AI call (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $), every commit in the loop's repo with phase, files and diff, and the artifacts. After each phase aflt archives the engine record to `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl` + `session-context.json`, so the page still works after the engine prunes its own logs. A running Cursor step's stream-json events are appended to its `engine/cursor-*.stream.jsonl` file as they arrive and `calls.jsonl` is rebuilt every few seconds, so the page shows the running step's calls and `working · last output 2 min ago` (after 10 quiet minutes: `no output for 12 min`; the step is still running). Default output: `$AGENTFLEET_HOME/loops/<name>/making-of.html`. Walkthrough: [docs/cli-quickstart-loops.md §7](docs/cli-quickstart-loops.md#7-see-exactly-how-it-was-built-making-of).
+- **Making of:** `aflt making-of <name> [--out file.html] [--serve [--port 8797]] [--build-url URL] [--with-files] [--json]` renders every recorded AI call (prompt, reply, reasoning, tool calls + results, tokens, Copilot credits / $), every commit in the loop's repo with phase, files and diff, and the artifacts. After each phase aflt archives the engine record to `runs/<session>/engine/` and writes `runs/<session>/calls.jsonl` + `session-context.json`, so the page still works after the engine prunes its own logs. A running Cursor step's stream-json events are appended to its `engine/cursor-*.stream.jsonl` file as they arrive and `calls.jsonl` is rebuilt every few seconds, so the page shows the running step's calls and `working · last output 2 min ago` (after 10 quiet minutes: `no output for 12 min`; the step is still running). Default output: `$AGENTFLEET_HOME/loops/<name>/making-of.html`. Walkthrough: [docs/cli-quickstart-loops.md §7](docs/cli-quickstart-loops.md#see-exactly-how-it-was-built-making-of).
 - **Loop tokens:** the dashboard, `aflt --interactive` and `aflt loop status [--json]` share one loop total (`loop.loopUsageTotals`) read from the loop's own space: engine-reported turns when any exist (estimated ones are listed as *not counted*), marked estimated only when no engine reported usage.
 - **Dashboard UI (M3):** Loops view lists status / phase / attempt / elapsed / budget / token rollup, last engine output of the running step (*Now*), step pipeline, phase tree with eval scores, eval tails, History session links, a **Making of** button (`/making-of/<name>`); start / pause / resume / stop / approve; define/edit form (server-side `validateDefinition`; writes only under the allowed loops/definitions dirs). Also `POST /api/loops`, `GET /api/loops/definitions`, `POST /api/loops/start`, `POST /api/loops/:name/approve`, `GET|POST /api/loops/:name/definition`.
 - **Service:** `aflt service install|uninstall|status` — macOS LaunchAgent `dev.aflt.dashboard` for the dashboard server (named space: `dev.aflt.dashboard.<space>`); logs under `$AGENTFLEET_HOME/logs`; `--print` shows the plist without writing. Default `--port` comes from the space `config.json` when set.
@@ -960,7 +966,7 @@ See `af --help` / `aflt help` for the authoritative flag list. `aflt <command> -
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — engine × mode capability matrix and `aflt wait` outcomes
 - [docs/SETUP.md](docs/SETUP.md) — environment setup, Herdr, troubleshooting
 - [docs/PROJECT-REPO-METADATA.md](docs/PROJECT-REPO-METADATA.md) — project↔repo schema
-- [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md) — run the hello-aflt loop from the CLI, watch it, review it with `aflt making-of`
+- [docs/cli-quickstart-loops.md](docs/cli-quickstart-loops.md) — start the Tile Quest RPG recipe from the live view, watch it, review it with `aflt making-of`; CLI hello-aflt is in the same page
 - [docs/interactive-tui.md](docs/interactive-tui.md) — `aflt --interactive` live view (keys, start flow); design record: [docs/design/aflti-redesign.md](docs/design/aflti-redesign.md)
 - [docs/wizard-recipes.md](docs/wizard-recipes.md) — `aflt wizard` recipes and the start flow
 - [docs/self-improve-runbook.md](docs/self-improve-runbook.md) / [docs/self-improving-loop-design.md](docs/self-improving-loop-design.md) — self-improving loop runbook and design
