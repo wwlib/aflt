@@ -2296,7 +2296,11 @@ function cmdGuide(argv) {
   const wantPath = recoverBoolFlag(flags, 'path', args);
   const wantUrl = recoverBoolFlag(flags, 'url', args);
   if (wantPath && wantUrl) fail('use only one of --path / --url', { json: asJson });
-  const strip = ({ id, title, path: p, url, aliases, bytes }) => ({ id, title, path: p, url, aliases, bytes });
+  const strip = ({ id, title, path: p, url, aliases, bytes, group, virtual }) => {
+    const row = { id, title, path: p, url, aliases, bytes, group };
+    if (virtual) row.virtual = true;
+    return row;
+  };
 
   if (!args.length) {
     const list = guides.listGuides();
@@ -2308,7 +2312,16 @@ function cmdGuide(argv) {
     const kb = (n) => `${Math.max(1, Math.round(n / 1024))}K`.padStart(5);
     process.stdout.write(`aflt guides (${guides.PKG_ROOT})\n`);
     process.stdout.write('New to aflt? Read first: aflt guide start\n\n');
-    for (const g of list) process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
+    let lastGroup = null;
+    for (const g of list) {
+      const group = g.group || guides.GROUP_GUIDES;
+      if (group !== lastGroup) {
+        if (lastGroup != null) process.stdout.write('\n');
+        if (group !== guides.GROUP_GUIDES) process.stdout.write(`${group}\n`);
+        lastGroup = group;
+      }
+      process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
+    }
     process.stdout.write('\nPrint one: aflt guide <name>   (--path for the file, --url for GitHub)\n');
     return;
   }
@@ -2321,13 +2334,13 @@ function cmdGuide(argv) {
   const g = found.guide;
   if (asJson) {
     const out = { ok: true, ...strip(g) };
-    if (!wantPath && !wantUrl) out.text = guides.readGuide(g);
+    if (!wantPath && !wantUrl) out.text = guides.readGuideText(g);
     emitJson(out);
     return;
   }
   if (wantPath) process.stdout.write(`${g.path}\n`);
   else if (wantUrl) process.stdout.write(`${g.url}\n`);
-  else process.stdout.write(guides.readGuide(g));
+  else process.stdout.write(guides.readGuideText(g));
 }
 
 function cmdProjects(argv) {

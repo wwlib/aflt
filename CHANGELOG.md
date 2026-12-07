@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **`aflt guide` serves the README reference split** — lists `docs/reference/*.md` as `reference/<stem>` (bare-stem aliases when free; colliding `agent-docs` / `documentarian` stay on the templates), plus `whats-new`, `features`, `screenshots`, and `cli-commands-quickstart`. New virtual `reference` index (`reference-index`) is generated from that group; `aflt guide readme` appends the same list after the short README. Listing shows a reference group header; `--json` adds `group` and `virtual`. Tests: `test/guides-reference.test.js`.
+
 ## 1.12.0 (2026-12-07)
 
 - **Docs: README logos, retro-rpg screenshots, and Making of aflt** — logo row, refreshed dashboard shots, and `docs/making-of-aflt.md` (#35).
