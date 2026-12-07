@@ -78,6 +78,9 @@ function quickValues(env, sets = {}) {
   return { recipe, values: v.values };
 }
 
+/** Answers the start flow would otherwise ask for: keeps the recipe's default folder and name. */
+const QUICK_SETS = { engine: 'cursor', projectsDir: '~/aflt-projects', project: 'quick-cli' };
+
 function recordingUi() {
   const events = [];
   return {
@@ -157,7 +160,7 @@ describe('wizard executor: headless run of a recipe', () => {
     assert.equal(runOf(sh.calls, /\binit quick-cli/).length, 1);
 
     // The flow sees the unfinished setup and says where it picks up.
-    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { model: 'auto' }, env });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
     st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true }));
     assert.equal(st.screen, 'summary');
     assert.ok(flow.summaryLines(st).some((l) => /Picks up from: Writing the plan from the brief/.test(l)), flow.summaryLines(st).join('\n'));
@@ -186,7 +189,7 @@ describe('wizard executor: headless run of a recipe', () => {
     await ex.executeRecipe({ recipe: a.recipe, values: a.values, env, runner: sh.runner, afJs: '/X/af.js', ui: recordingUi().ui, decide: async () => 'stop' });
 
     const b = quickValues(env, { model: 'sonnet-4' });
-    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { model: 'sonnet-4' }, env });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'sonnet-4' }, env });
     st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true }));
     assert.ok(flow.summaryLines(st).some((l) => /Runs again with your new settings: Saved your AI settings/.test(l)), flow.summaryLines(st).join('\n'));
 
@@ -290,7 +293,7 @@ describe('wizard executor: facts for the summary', () => {
     const { recipe, values } = quickValues(env);
     const sh = fakeShell(env, values);
     await ex.executeRecipe({ recipe, values, env, runner: sh.runner, afJs: '/X/af.js', ui: recordingUi().ui });
-    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { model: 'auto' }, env });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
     const facts = ex.gatherFacts(st, { env, engineInstalled: () => true });
     assert.equal(facts.projectDirExists, true);
     assert.equal(facts.existingLoop.name, 'quick-cli');
@@ -309,13 +312,59 @@ describe('wizard executor: facts for the summary', () => {
 
   it('an engine that is not installed is said plainly before anything runs', () => {
     const env = tmpEnv();
-    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { model: 'auto' }, env });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
     const facts = ex.gatherFacts(st, { env, engineInstalled: (e) => e !== 'cursor' });
     st = flow.withFacts(flow.takeEffects(st).state, facts);
     assert.equal(st.screen, 'engine-missing');
     const q = flow.currentQuestion(st);
     assert.match(q.message, /Cursor isn't installed here/);
     assert.ok(q.options('').some((o) => o.value === 'use:copilot'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+});
+
+describe('wizard executor: suggested project name', () => {
+  const parentOf = (env) => path.join(env.HOME, 'work');
+  const startAt = (env) => {
+    fs.mkdirSync(parentOf(env), { recursive: true });
+    return flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: parentOf(env) });
+  };
+
+  it('the first free name: base, base-2, base-3; a folder, a named space or a loop in it each make a name taken', () => {
+    const env = tmpEnv();
+    assert.equal(startAt(env).answers.project, 'quick-cli');
+    fs.mkdirSync(path.join(parentOf(env), 'quick-cli'));
+    assert.equal(startAt(env).answers.project, 'quick-cli-2');
+    // A named space called quick-cli-2 (no folder) also counts.
+    fs.mkdirSync(path.join(env.HOME, '.agentfleet', 'spaces', 'quick-cli-2'), { recursive: true });
+    assert.equal(startAt(env).answers.project, 'quick-cli-3');
+    // A loop called quick-cli-3 in a space counts too.
+    fs.mkdirSync(path.join(env.HOME, '.agentfleet', 'spaces', 'quick-cli-3', 'loops', 'quick-cli-3'), { recursive: true });
+    assert.equal(startAt(env).answers.project, 'quick-cli-4');
+    assert.equal(ex.nextFreeName(path.join(parentOf(env), 'quick-cli'), env), 'quick-cli-4');
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('a setup that stopped part way keeps its name so the wizard picks it up', async () => {
+    const env = tmpEnv();
+    const { recipe, values } = quickValues(env);
+    const sh = fakeShell(env, values, { failLoopInit: 1 });
+    await ex.executeRecipe({ recipe, values, env, runner: sh.runner, afJs: '/X/af.js', ui: recordingUi().ui, decide: async () => 'stop' });
+    const st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: path.join(env.HOME, 'aflt-projects') });
+    assert.equal(st.answers.project, 'quick-cli');
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('a name used by a named space, without a folder, goes to the "already exists" question', () => {
+    const env = tmpEnv();
+    fs.mkdirSync(path.join(env.HOME, '.agentfleet', 'spaces', 'taken-name'), { recursive: true });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, project: 'taken-name', model: 'auto' }, env });
+    const facts = ex.gatherFacts(st, { env, engineInstalled: () => true });
+    assert.equal(facts.projectDirExists, false);
+    assert.equal(facts.nameTaken, 'space');
+    assert.equal(facts.nextFreeName, 'taken-name-2');
+    st = flow.withFacts(flow.takeEffects(st).state, facts);
+    assert.equal(st.screen, 'exists');
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 });

@@ -108,7 +108,7 @@ describe('wizard model lists', () => {
     let st = flow.createStartFlow({
       recipes: listRecipes({ env }),
       recipeId: 'retro-rpg-example',
-      sets: { engine: 'cursor', model: 'claude-opus-5-5-medium' },
+      sets: { engine: 'cursor', model: 'claude-opus-5-5-medium', projectsDir: '~/aflt-projects', project: 'retro-rpg' },
       env,
     });
     st = flow.withFacts(flow.takeEffects(st).state, { engineInstalled: { cursor: true, copilot: true, opencode: true } });

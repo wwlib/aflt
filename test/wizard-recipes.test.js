@@ -90,7 +90,7 @@ describe('built-in recipes use the new fields', () => {
 describe('advanced settings', () => {
   it('stay off the summary screen and are still under "Change a setting…"', () => {
     const env = tmpEnv();
-    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'retro-rpg-example', sets: { model: 'auto' }, env });
+    let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'retro-rpg-example', sets: { model: 'auto', engine: 'cursor', project: 'tile-quest' }, env });
     st = flow.withFacts(flow.takeEffects(st).state, { engineInstalled: { cursor: true, copilot: true, opencode: true } });
     assert.equal(st.screen, 'summary');
     assert.equal(flow.summaryLines(st).some((l) => /Dev server port/.test(l)), false, flow.summaryLines(st).join('\n'));

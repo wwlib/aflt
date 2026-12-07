@@ -110,16 +110,19 @@ Every loop action calls the loop library and then makes sure something is runnin
 npm i @clack/prompts
 aflt wizard                      # pick a recipe
 aflt wizard quick-example        # skip the recipe question
-aflt wizard quick-example --set model=gpt-5
+aflt wizard quick-example --set model=gpt-5   # skip the model question
+aflt wizard quick-example --set engine=copilot --set project=my-app
 ```
 
 1. **Which recipe?** — skipped when you name one. Built-ins: `quick-example`, `retro-rpg-example`; your own in `~/.agentfleet/recipes/` (see [wizard-recipes.md](wizard-recipes.md)).
-2. **Which model?** — the one question asked by default. The list comes from the recipe's engine (`cursor-agent models` / `opencode models`, or Copilot's known ids). Type to filter (`opus 5.5` finds `claude-opus-5-5-high`); *All N models…* shows the full list; a typed id that is not listed can be used as is and is checked with the engine first. A rejected id is shown with the engine's message and a *did you mean* suggestion; it is never accepted or swapped silently. *Use Copilot or OpenCode instead…* switches the engine.
-3. **Summary** — every other setting as a plain line (folder, AI, approvals, tools, limits, git, brief) with **Start** / **Change a setting…** / **Cancel**. Changing a setting returns to the summary.
-4. **Progress** — one line per step while the steps run in the background (no per-step keys). The plan check runs by itself; when it finds a problem you get *Write the plan again* / *Start anyway* / *Open the plan in your editor* / *Show the full log* / *Stop here*. Problems that could push code or let the AI change its own tests cannot be skipped.
-5. **Live view** — `aflt --interactive --view loops --select <project>/<loop>` opens with the new loop selected.
+2. **Which agent should do the work?** — Cursor or Copilot (Cursor is the default). An engine that is not installed here is still listed, marked *not installed here*.
+3. **Which model?** — the list comes from the engine you chose (`cursor-agent models`, or Copilot's known ids); Cursor's default is `auto`. Type to filter (`opus 5.5` finds `claude-opus-5-5-high`); *All N models…* shows the full list; a typed id that is not listed can be used as is and is checked with the engine first. A rejected id is shown with the engine's message and a *did you mean* suggestion; it is never accepted or swapped silently. Changing the engine starts the model back at Auto, since an id from one engine is not valid in another.
+4. **Project folder** — a text question prefilled with `<current folder>/<name>`, where the name is the recipe's default (for example `quick-cli`) or the first free one: `quick-cli`, `quick-cli-2`, `quick-cli-3`… A name is free when there is no folder of that name, no named space of that name, and no loop of that name in it. A setup of the same recipe that stopped part way keeps its name so it is picked up. The last part of the path is the project name. It is normalized to lowercase letters, digits and dashes (`Retro RPG v1.2` → `retro-rpg-v1-2`; you are told when it changes), and the folder, the space and the loop all use that one name. The folder must be inside a folder that already exists; a problem is shown as you press Enter.
+5. **Summary** — every other setting as a plain line (folder, AI, approvals, tools, limits, git, brief) with **Start** / **Change a setting…** / **Cancel**. Changing a setting returns to the summary.
+6. **Progress** — one line per step while the steps run in the background (no per-step keys). The plan check runs by itself; when it finds a problem you get *Write the plan again* / *Start anyway* / *Open the plan in your editor* / *Show the full log* / *Stop here*. Problems that could push code or let the AI change its own tests cannot be skipped.
+7. **Live view** — `aflt --interactive --view loops --select <project>/<loop>` opens with the new loop selected.
 
-Every question is a visible prompt; `Esc` goes back one question (from the first one it cancels). Recipes may add questions with `"ask": true` on a variable.
+Every question is a visible prompt; `Esc` goes back one question (from the first one it cancels). A value given with `--set` (`engine`, `model`, `project`, `projectsDir`) is not asked. Recipes may add questions with `"ask": true` on a variable. Recipe, engine, a model change, the suggested folder and Start are one key each: `scripts/aflti-keypress-count.js` counts 6 keys for `quick-example` (5 with the recipe named); the test fails above 7.
 
 **Rerunning.** Progress is saved per recipe and project folder under `~/.agentfleet/wizard-state/` and keeps step results only, never answers. Run `aflt wizard` again with the same recipe and folder and it picks up from the step that failed; finished steps are never repeated (the project folder, commits, the loop file and the loop itself). Answers always come from the current summary; if a changed answer affects a finished step, the summary says it runs again with the new settings. When the folder already holds a finished project the flow offers *Watch it*, *Start a new one as <name>-2*, or *Change a setting…*.
 

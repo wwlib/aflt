@@ -6,7 +6,10 @@
  * model" in the start flow (`aflt wizard`), up to the moment the steps start
  * running. Drives the pure flow (lib/interactive/wizard/start-flow.js) with
  * the same key semantics as the clack prompts; nothing runs and no engine is
- * asked (the model list is a fixed fake). Target: 4 keys; the test fails above 5.
+ * asked (the model list is a fixed fake). The flow asks the engine, the model
+ * and the project folder (one Enter each when the default is fine). Target: 6
+ * keys for quick-example (5 when the recipe is given on the command line); the
+ * test fails above 7.
  *
  * Usage:
  *   node scripts/aflti-keypress-count.js
@@ -42,7 +45,7 @@ function countKeypresses(opts = {}) {
     const recipeId = opts.recipe || 'quick-example';
     const recipes = listRecipes({ env });
     let executed = null;
-    const sim = flow.createSimulator(flow.createStartFlow({ recipes, env }), {
+    const sim = flow.createSimulator(flow.createStartFlow({ recipes, env, cwd: home }), {
       models: () => ({ source: 'live', models: FAKE_MODELS }),
       checkModel: () => ({ ok: true }),
       facts: () => ({ engineInstalled: { cursor: true, copilot: true, opencode: true } }),
@@ -63,19 +66,30 @@ function countKeypresses(opts = {}) {
     }
     sim.press('enter');
     steps.push('enter (recipe)');
-    // Model question: pick the first model that isn't the default.
-    while (sim.state.screen === 'model') {
-      const row = sim.rows[sim.cursor];
-      if (row && row.value.startsWith(flow.V.MODEL) && row.value !== `${flow.V.MODEL}auto`) {
+    // Engine (keep the default), model (first one that isn't the default), folder
+    // (keep the suggested one), then Start.
+    while (sim.state.screen !== 'summary' && steps.length < 40) {
+      const screen = sim.state.screen;
+      if (screen === 'engine') {
         sim.press('enter');
-        steps.push('enter (model)');
-        break;
+        steps.push('enter (engine)');
+      } else if (screen === 'model') {
+        const row = sim.rows[sim.cursor];
+        if (row && row.value.startsWith(flow.V.MODEL) && row.value !== `${flow.V.MODEL}auto`) {
+          sim.press('enter');
+          steps.push('enter (model)');
+        } else {
+          sim.press('down');
+          steps.push('down');
+        }
+      } else if (screen === 'setting') {
+        sim.press('enter');
+        steps.push('enter (folder)');
+      } else {
+        throw new Error(`unexpected screen ${screen}`);
       }
-      sim.press('down');
-      steps.push('down');
       guard(steps.length);
     }
-    // Summary: Start.
     if (sim.state.screen === 'summary') {
       sim.press('enter');
       steps.push('enter (start)');

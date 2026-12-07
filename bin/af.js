@@ -136,6 +136,8 @@ Usage:
                             [--isolated] [--force] [--json]
                             Start a looped project: folder (default ./<name>),
                             git init, a dedicated named space (or --space NAME),
+                            the folder, space and loop share one name: <name> in
+                            lowercase letters, digits and dashes (My.App -> my-app),
                             and starter SPEC.md / AGENTS.md / .agentfleet.json from a
                             few plain questions (TTY) or flags (--yes). Existing
                             docs are kept unless --force. Refuses a folder with
@@ -804,9 +806,12 @@ Global flags:
                             n starts something new; ? lists every key.
                             Does not use -i (reserved for resume/import picker).
   aflt wizard [<recipe>] [--set name=value ...]
-                            On a terminal: asks which recipe and which model,
-                            shows every other setting, then starts the loop and
-                            opens the live view (needs optional @clack/prompts).
+                            On a terminal: asks which recipe, which agent
+                            (Cursor or Copilot), which model and which project
+                            folder (prefilled with a free name; the name is
+                            lowercase letters, digits and dashes), shows every
+                            other setting, then starts the loop and opens the
+                            live view (needs optional @clack/prompts).
   aflt wizard --list [--json] | <recipe> [--set ...] --dry-run|--print [--json]
                             List or preview recipes (no execution). --set model=ID
                             is checked with the engine (--no-check skips).

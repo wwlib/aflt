@@ -30,7 +30,7 @@ const MODELS = [
 const INSTALLED = { engineInstalled: { cursor: true, copilot: true, opencode: true } };
 
 function sim(env, opts = {}, handlers = {}) {
-  return flow.createSimulator(flow.createStartFlow({ recipes: listRecipes({ env }), env, ...opts }), {
+  return flow.createSimulator(flow.createStartFlow({ recipes: listRecipes({ env }), env, cwd: env.HOME, ...opts }), {
     models: () => ({ source: 'live', models: MODELS }),
     checkModel: () => ({ ok: true }),
     facts: () => INSTALLED,
@@ -39,7 +39,7 @@ function sim(env, opts = {}, handlers = {}) {
 }
 
 describe('start flow: questions', () => {
-  it('recipe, then ONE model question, then the summary; Start runs with the current answers', () => {
+  it('recipe, then engine, then model, then project folder, then the summary; Start runs with the current answers', () => {
     const env = tmpEnv();
     let executed = null;
     const s = sim(env, {}, { execute: (values) => ((executed = values), null) });
@@ -47,12 +47,25 @@ describe('start flow: questions', () => {
     assert.deepEqual(s.rows.map((r) => r.value).slice(0, 2), ['quick-example', 'retro-rpg-example']);
     assert.ok(s.rows.some((r) => r.disabled && /Your recipes/.test(r.label)));
     s.press('enter');
+    // 1. Engine
+    assert.equal(s.state.screen, 'engine');
+    assert.equal(s.question.message, 'Which agent should do the work?');
+    assert.deepEqual(s.rows.map((r) => r.label), ['Cursor', 'Copilot']);
+    assert.equal(s.rows[s.cursor].value, 'cursor', 'Cursor is the default');
+    s.press('enter');
+    // 2. Model
     assert.equal(s.state.screen, 'model');
     assert.match(s.question.message, /^Which model\? {2}Cursor/);
     const labels = s.rows.map((r) => r.label);
     assert.match(labels[0], /^Auto \(default\)/);
     assert.ok(labels.includes('All 6 Cursor models…'), labels.join(' | '));
-    assert.ok(labels.includes('Use Copilot or OpenCode instead…'));
+    assert.ok(!labels.some((l) => /instead/.test(l)), 'the engine is its own question now');
+    s.press('enter');
+    // 3. Project folder: a text question prefilled with <cwd>/<name>
+    assert.equal(s.state.screen, 'setting');
+    assert.equal(s.question.kind, 'text');
+    assert.equal(s.question.message, 'Project folder');
+    assert.equal(s.question.initialValue, path.join(env.HOME, 'quick-cli'));
     s.press('enter');
     assert.equal(s.state.screen, 'summary');
     const ids = flow.summaryRows(s.state).map((r) => r.id);
@@ -60,13 +73,70 @@ describe('start flow: questions', () => {
     s.press('enter');
     assert.equal(executed.model, 'auto');
     assert.equal(executed.project, 'quick-cli');
+    assert.equal(executed.projectDir, path.join(env.HOME, 'quick-cli'));
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
-  it('a recipe on the command line skips the recipe question; Esc on the model then cancels', () => {
+  it('Esc goes back one question: folder -> model -> engine -> recipe', () => {
+    const env = tmpEnv();
+    const s = sim(env);
+    s.press('enter');
+    s.press('enter');
+    s.press('enter');
+    assert.equal(s.state.screen, 'setting');
+    s.press('escape');
+    assert.equal(s.state.screen, 'model');
+    s.press('escape');
+    assert.equal(s.state.screen, 'engine');
+    s.press('escape');
+    assert.equal(s.state.screen, 'recipe');
+    // Going forward again keeps working, and a changed engine is kept on the way back.
+    s.press('enter');
+    s.press('down');
+    s.press('enter');
+    assert.equal(flow.engineOf(s.state), 'copilot');
+    s.press('escape');
+    assert.equal(s.state.screen, 'engine');
+    assert.equal(s.rows[s.cursor].value, 'copilot');
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('the model list is the chosen engine\'s list', () => {
+    const env = tmpEnv();
+    const lists = { cursor: [{ id: 'auto', name: 'Auto' }, { id: 'cursor-only', name: 'Cursor Only' }], copilot: [{ id: 'auto', name: 'Auto' }, { id: 'claude-opus-5.5', name: 'Claude Opus 5.5' }] };
+    const asked = [];
+    const s = sim(env, { recipeId: 'quick-example' }, {
+      models: (engine) => (asked.push(engine), { source: 'live', models: lists[engine] }),
+    });
+    s.press('down');
+    s.press('enter');
+    assert.equal(s.state.screen, 'model');
+    assert.match(s.question.message, /^Which model\? {2}Copilot/);
+    const values = s.rows.map((r) => r.value);
+    assert.ok(values.includes(`${flow.V.MODEL}claude-opus-5.5`), values.join(' | '));
+    assert.ok(!values.includes(`${flow.V.MODEL}cursor-only`));
+    assert.deepEqual(asked, ['copilot']);
+    s.press('escape');
+    s.press('up');
+    s.press('enter');
+    assert.equal(flow.engineOf(s.state), 'cursor');
+    assert.ok(s.rows.map((r) => r.value).includes(`${flow.V.MODEL}cursor-only`));
+    assert.equal(flow.modelOf(s.state), 'auto', 'a model never carries over to another engine');
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('an engine that is not installed is still listed, and says so', () => {
+    const env = tmpEnv();
+    const s = sim(env, { recipeId: 'quick-example' }, { facts: () => ({ engineInstalled: { cursor: true, copilot: false } }) });
+    assert.equal(s.state.screen, 'engine');
+    assert.deepEqual(s.rows.map((r) => [r.label, r.hint]), [['Cursor', undefined], ['Copilot', 'not installed here']]);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('a recipe on the command line skips the recipe question; Esc on the first question then cancels', () => {
     const env = tmpEnv();
     const s = sim(env, { recipeId: 'quick-example' });
-    assert.equal(s.state.screen, 'model');
+    assert.equal(s.state.screen, 'engine');
     s.press('escape');
     assert.equal(s.state.screen, 'cancelled');
     const t = sim(env);
@@ -86,23 +156,22 @@ describe('start flow: questions', () => {
 
   it('typing filters the models loosely and offers a typed id that is not listed', () => {
     const env = tmpEnv();
-    const s = sim(env, { recipeId: 'quick-example' });
+    const s = sim(env, { recipeId: 'quick-example', sets: { engine: 'cursor' } });
     for (const ch of 'son') s.press(ch);
     assert.ok(s.rows.some((r) => r.value === `${flow.V.MODEL}sonnet-4`));
     assert.ok(!s.rows.some((r) => r.value === `${flow.V.MODEL}gpt-5`));
     for (const ch of 'net 9') s.press(ch);
     assert.equal(s.rows.some((r) => r.value.startsWith(flow.V.MODEL)), false);
     assert.equal(s.rows.some((r) => r.value.startsWith(flow.V.TYPED)), false, 'an id with a space is not offered');
-    const t = sim(env, { recipeId: 'quick-example' });
+    const t = sim(env, { recipeId: 'quick-example', sets: { engine: 'cursor' } });
     for (const ch of 'my-model') t.press(ch);
     assert.ok(t.rows.some((r) => r.value === `${flow.V.TYPED}my-model` && /Use "my-model"/.test(r.label)));
-    assert.ok(t.rows.some((r) => r.value === flow.V.ENGINE));
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
   it('a typed model is checked; a rejected one shows the engine message and "did you mean", never swapped', () => {
     const env = tmpEnv();
-    const s = sim(env, { recipeId: 'quick-example' }, {
+    const s = sim(env, { recipeId: 'quick-example', sets: { engine: 'cursor' } }, {
       checkModel: (engine, id) => ({ ok: false, message: `${id} isn't a Cursor model. Did you mean gpt-5?`, suggestion: 'gpt-5' }),
     });
     for (const ch of 'gpt5x') s.press(ch);
@@ -119,7 +188,7 @@ describe('start flow: questions', () => {
 
   it('"Change a setting…" edits a value and returns to the summary', () => {
     const env = tmpEnv();
-    const s = sim(env, { recipeId: 'quick-example', sets: { model: 'auto' } });
+    const s = sim(env, { recipeId: 'quick-example', sets: { model: 'auto', engine: 'cursor', project: 'quick-cli' } });
     assert.equal(s.state.screen, 'summary');
     s.press('down');
     s.press('enter');
@@ -138,7 +207,7 @@ describe('start flow: questions', () => {
   it('a setting that does not pass validation is shown and nothing starts', () => {
     const env = tmpEnv();
     let executed = false;
-    const s = sim(env, { recipeId: 'quick-example', sets: { model: 'auto', project: 'bad name!' } }, { execute: () => ((executed = true), null) });
+    const s = sim(env, { recipeId: 'quick-example', sets: { model: 'auto', engine: 'cursor', project: '!!!' } }, { execute: () => ((executed = true), null) });
     const st = flow.answer(s.state, flow.V.START);
     assert.equal(st.screen, 'summary');
     assert.ok(st.notes.some((n) => n.level === 'error' && /Project/.test(n.text)), JSON.stringify(st.notes));
@@ -202,7 +271,7 @@ describe('model picker loose match (ported from the polish worktree)', () => {
 
   function picker(env, engine, models) {
     return flow.createSimulator(
-      flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine }, env }),
+      flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine, project: 'picker-proj' }, env, cwd: env.HOME }),
       { models: () => ({ source: 'live', models }), checkModel: () => ({ ok: true }), facts: () => INSTALLED }
     );
   }
@@ -242,16 +311,17 @@ describe('model picker loose match (ported from the polish worktree)', () => {
 });
 
 describe('start flow: keypress budget', () => {
-  it('recipe, defaults, change only the model: 4 keys (fails above 5)', () => {
+  it('recipe, engine, change the model, folder, start: 6 keys, one Enter per extra question (fails above 7)', () => {
     const r = countKeypresses({ recipe: 'quick-example' });
     assert.equal(r.reachedRun, true);
     assert.equal(r.model, 'model-a');
-    assert.ok(r.count <= 5, `${r.count} keys: ${r.keys.join(', ')}`);
-    assert.equal(r.count, 4);
+    assert.ok(r.count <= 7, `${r.count} keys: ${r.keys.join(', ')}`);
+    assert.equal(r.count, 6);
+    assert.deepEqual(r.keys, ['enter (recipe)', 'enter (engine)', 'down', 'enter (model)', 'enter (folder)', 'enter (start)']);
     for (const id of listRecipes({ env: tmpEnv() }).filter((x) => x.valid).map((x) => x.id)) {
       const each = countKeypresses({ recipe: id });
       assert.equal(each.reachedRun, true, id);
-      assert.ok(each.count <= 5, `${id}: ${each.count} keys`);
+      assert.ok(each.count <= 7, `${id}: ${each.count} keys`);
     }
   });
 });
@@ -294,6 +364,9 @@ function fakeClack(script) {
   };
 }
 
+// A text prompt: Enter accepts the prefilled text.
+const accept = ({ raw }) => raw.initialValue;
+
 const pick = (re) => ({ options }) => {
   const o = options.find((x) => re.test(x.label) && !x.disabled);
   if (!o) throw new Error(`no option ${re} in ${options.map((x) => x.label).join(' | ')}`);
@@ -303,10 +376,11 @@ const pick = (re) => ({ options }) => {
 describe('start flow driver (clack injected)', () => {
   it('runs the questions as visible prompts, then the executor, then hands off to the live view', async () => {
     const env = tmpEnv();
-    const fc = fakeClack([pick(/^Quick CLI/), pick(/^GPT-5/), pick(/^Start$/)]);
+    const fc = fakeClack([pick(/^Quick CLI/), pick(/^Cursor$/), pick(/^GPT-5/), accept, pick(/^Start$/)]);
     let executed = null;
     const r = await runStartFlow({
       env,
+      cwd: env.HOME,
       clack: fc.clack,
       deps: {
         listModels: async () => ({ source: 'live', models: MODELS }),
@@ -322,11 +396,13 @@ describe('start flow driver (clack injected)', () => {
     });
     assert.deepEqual(r.handoff, { space: 'quick-cli', loop: 'quick-cli' });
     assert.equal(executed.values.model, 'gpt-5');
-    assert.deepEqual(fc.prompts.map((p) => p.kind), ['select', 'autocomplete', 'select']);
+    assert.deepEqual(fc.prompts.map((p) => p.kind), ['select', 'select', 'autocomplete', 'text', 'select']);
+    assert.deepEqual(fc.prompts.map((p) => p.message).slice(0, 2), ['Which recipe?', 'Which agent should do the work?']);
+    assert.equal(fc.prompts[3].raw.initialValue, path.join(env.HOME, 'quick-cli'));
     assert.ok(fc.shown.includes('Loop is running in the background'));
     assert.ok(fc.shown.some((t) => /Opening "quick-cli" in the live view/.test(t)));
     // The model prompt filters with what the user typed (clack calls options() with `this` = the prompt).
-    const ac = fc.prompts[1].raw;
+    const ac = fc.prompts[2].raw;
     const filtered = ac.options.call({ userInput: 'opus' }).map((o) => o.value);
     assert.ok(filtered.includes('model:opus-4'));
     assert.ok(!filtered.includes('model:gpt-5'));
@@ -339,6 +415,7 @@ describe('start flow driver (clack injected)', () => {
     const fc = fakeClack([pick(/^Quick CLI/), ({ CANCEL }) => CANCEL, ({ CANCEL }) => CANCEL]);
     const r = await runStartFlow({
       env,
+      cwd: env.HOME,
       clack: fc.clack,
       deps: { listModels: async () => ({ source: 'live', models: MODELS }), gatherFacts: () => INSTALLED },
     });
@@ -446,9 +523,10 @@ describe('start flow: no jargon (spec section 7)', () => {
     const env = tmpEnv();
     const strings = flowStrings(env);
     // Plus everything the clack driver prints in a full run with a failure prompt.
-    const fc = fakeClack([pick(/^Quick CLI/), pick(/^Auto/), pick(/^Start$/), pick(/^Show the full log/), pick(/^Stop here/)]);
+    const fc = fakeClack([pick(/^Quick CLI/), pick(/^Cursor$/), pick(/^Auto/), accept, pick(/^Start$/), pick(/^Show the full log/), pick(/^Stop here/)]);
     await runStartFlow({
       env,
+      cwd: env.HOME,
       clack: fc.clack,
       deps: {
         listModels: async () => ({ source: 'live', models: MODELS }),
