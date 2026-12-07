@@ -299,11 +299,20 @@ describe('loop runner and model changes', () => {
   let prev;
 
   beforeEach(() => {
-    prev = { HOME: process.env.HOME, AGENTFLEET_HOME: process.env.AGENTFLEET_HOME };
+    prev = {
+      HOME: process.env.HOME,
+      AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
+      AGENTFLEET_CURSOR_BIN: process.env.AGENTFLEET_CURSOR_BIN,
+      AGENTFLEET_COPILOT_BIN: process.env.AGENTFLEET_COPILOT_BIN,
+    };
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-loop-model-run-'));
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'af-loop-model-cwd-'));
     process.env.HOME = home;
     process.env.AGENTFLEET_HOME = home;
+    // Presence-only stubs: runLoop refuses a live engine CLI that is not installed,
+    // even when ensureSession/runPrompt are injected. Do not require cursor-agent or copilot.
+    process.env.AGENTFLEET_CURSOR_BIN = path.join(home, 'stub-cursor-agent');
+    process.env.AGENTFLEET_COPILOT_BIN = path.join(home, 'stub-copilot');
     spawnSync('git', ['init'], { cwd, encoding: 'utf8' });
     clearMods();
   });
