@@ -7,7 +7,9 @@
 - Install via documented commands without disturbing unrelated Herdr config
 - Follow [SETUP.md](../SETUP.md) and [RECIPE.md](../../herdr/mods/af-sessions/RECIPE.md) for depth
 
-Screenshot: [herdr.png](../images/herdr.png).
+![Herdr desktop with the aflt sessions panel, space picker, and a Copilot agent tab](../images/herdr.png)
+
+*The **aflt sessions** panel sits in the Herdr sidebar under Agents. The header shows the session count and a space picker (named spaces only). Click a session to focus, adopt, or resume it.*
 
 ## What Herdr is here
 
