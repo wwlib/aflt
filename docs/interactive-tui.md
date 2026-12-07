@@ -42,12 +42,12 @@ Each loop and session row belongs to its project: its status, whether its runner
 │ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
 │     m1-count       finished                         ││                                           │
 │     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │
-│ ▾ stale-loop    ! loop · not running                ││ Last: m0-init passed                      │
-│     m0             not started                      ││                                           │
-│ ▸ old-loop        loop · finished                   ││ Notes (1)                                 │
-│ Other sessions · quick-cli                          ││   · m0-init used Auto; claude-opus-5.5    │
-│   ! fix-tests      waiting for you                  ││ isn't available  (x2)                     │
-│     doc-bot        idle                             ││                                           │
+│ ▾ stale-loop    ! loop · not running                ││   last output 2 min ago · 14 calls so far │
+│     m0             not started                      ││ Last: m0-init passed                      │
+│ ▸ old-loop        loop · finished                   ││                                           │
+│ Other sessions · quick-cli                          ││ Notes (1)                                 │
+│   ! fix-tests      waiting for you                  ││   · m0-init used Auto; claude-opus-5.5    │
+│     doc-bot        idle                             ││ isn't available  (x2)                     │
 │                                                     ││ Recent                                    │
 │                                                     ││   14:12 m1-count started                  │
 │                                                     ││   14:11 m0-init passed                    │
@@ -58,7 +58,7 @@ Each loop and session row belongs to its project: its status, whether its runner
 ```
 
 - **List (left).** The list is as wide as its longest status needs, up to about half the screen (so *waiting for you (approval)* is never cut at 120 columns); only a terminal too narrow for that cuts a row, with `…`. Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
-- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step, the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
+- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step (while an AI step runs, the line under *Now:* says how long ago the engine last printed and how many calls it made so far: `last output 2 min ago · 14 calls so far`, `no output yet · started 3 min ago`, or after 10 quiet minutes `no output for 12 min` in yellow; a quiet step is still running and is not called stopped), the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
 - **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, limits `L`, jump `!`, log `l`, then `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` when a dashboard is already serving.
 - **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 

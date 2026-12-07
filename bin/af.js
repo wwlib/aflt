@@ -658,9 +658,14 @@ Usage:
                             Pause an active/running loop (runner yields; stays
                             registered until stop).
   aflt loop status [name] [--json]
-                            Show one loop's state, or list all loops. A loop
-                            waiting at a gate shows the cost so far (credits /
-                            $ when recorded, active time, tokens).
+                            Show one loop's state, or list all loops. Tokens are
+                            the engine-reported totals of all its steps (marked
+                            estimated only when no engine reported any). While
+                            an AI step runs: "last output N min ago" and its
+                            calls so far ("no output for N min" after 10 min
+                            of quiet; still running). A loop waiting for your
+                            OK shows the cost so far (credits / $ when
+                            recorded, active time, tokens).
   aflt loop stop <name> [--json]
                             Request stop (sets stopRequested; signals live runner).
   aflt loop resume <name> [--detach] [--json] [--force]
@@ -9529,7 +9534,16 @@ async function cmdLoop(argv) {
           `state: ${diagnose.plainStatus(result, { diagnosis: result.diagnosis }).text}`,
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
+          result.lastOutput && result.lastOutput.text
+            ? `now: working · ${result.lastOutput.text}` +
+              (result.lastOutput.calls ? ` · ${result.lastOutput.calls} call${result.lastOutput.calls === 1 ? '' : 's'} so far` : '')
+            : null,
           `runsUsed: ${result.runsUsed}`,
+          result.usage && result.usage.totalTokens != null
+            ? `tokens: ${result.usage.accuracy === 'estimated' ? '~' : ''}${result.usage.totalTokens} (${
+                result.usage.accuracy === 'estimated' ? 'estimated' : 'engine-reported'
+              }, ${result.usage.turnCount || 0} turn${result.usage.turnCount === 1 ? '' : 's'})`
+            : null,
           `model: ${result.model || 'engine default'} (${result.engine || 'default engine'})`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,

@@ -178,6 +178,8 @@ aflt --space td-copilot making-of hello-aflt --out site/making-of.html --with-fi
 aflt --space td-copilot making-of hello-aflt --json    # summary: calls, tokens, credits/$, commits
 ```
 
+During a run the page is a snapshot of that moment (reload for newer calls). A running Cursor step's calls appear as the engine makes them (aflt appends its stream-json events as they arrive and rebuilds the call list every few seconds), and the running step says `working · last output 2 min ago`, or `no output for 12 min` after 10 quiet minutes (the step is still running; the engine idle timeout, 15 minutes by default, is what ends it). Tokens for a Cursor run arrive when that run ends, because Cursor reports them once.
+
 The top of the page: totals, a phase timeline and one row per phase with calls, tokens, credits, dollars, wall time and its commit. Copilot run:
 
 ![Making-of summary for a Copilot hello-aflt run with credits and dollars per phase](images/making-of-copilot-costs.png)

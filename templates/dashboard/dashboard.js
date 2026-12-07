@@ -1400,7 +1400,8 @@ function renderLoopsListHtml(loops, selectedName) {
           ? 'phase ' + phaseLabel
           : null,
       loop.attempt != null ? 'attempt ' + loop.attempt : null,
-      loop.lastActivityAt ? 'last activity ' + formatAgo(loop.lastActivityAt) : null,
+      formatLoopLastOutput(loop.lastOutput) ||
+        (loop.lastActivityAt ? 'last activity ' + formatAgo(loop.lastActivityAt) : null),
       formatLoopElapsed(loop.elapsedMs),
       formatLoopBudget(loop.budget),
       formatLoopRowUsage(loop.usage) || null,
@@ -1491,8 +1492,8 @@ function formatLoopUsage(usage) {
         ? (usage.totalInput || 0) + (usage.outputTokens || 0)
         : null;
   if (total == null && !usage.turnCount) return '—';
-  const approx =
-    usage.accuracy === 'estimated' || usage.accuracy === 'partial' ? '~' : '';
+  // Loop totals are labeled estimated only when nothing was engine-reported.
+  const approx = usage.accuracy === 'estimated' ? '~' : '';
   function fmtTok(n) {
     if (n == null || !Number.isFinite(Number(n))) return '';
     const v = Number(n);
@@ -1508,14 +1509,24 @@ function formatLoopUsage(usage) {
   if (total != null) parts.push(approx + fmtTok(total) + ' tok');
   if (usage.turnCount) parts.push(usage.turnCount + ' turn' + (usage.turnCount === 1 ? '' : 's'));
   if (usage.accuracy) parts.push(String(usage.accuracy));
-  const estN = Number(usage.estimatedTurns) || 0;
-  if (estN > 0 && usage.accuracy !== 'estimated') {
-    parts.push(estN + ' estimated');
-  }
+  const left = Number(usage.estimatedTurnsNotCounted) || 0;
+  if (left > 0) parts.push(left + ' estimated not counted');
   const cost = formatUsageCost(usage);
   if (cost) parts.push(cost);
   else if (total != null) parts.push('cost unknown');
   return parts.length ? parts.join(' · ') : '—';
+}
+
+/**
+ * Running step's engine output ("working · last output 2 min ago · 14 calls
+ * so far"); words come from the server (loop-status-words lastOutputWords).
+ */
+function formatLoopLastOutput(lastOutput) {
+  if (!lastOutput || !lastOutput.text) return '';
+  const bits = ['working', String(lastOutput.text)];
+  const n = Number(lastOutput.calls) || 0;
+  if (n > 0) bits.push(n + ' call' + (n === 1 ? '' : 's') + ' so far');
+  return bits.join(' · ');
 }
 
 /**
@@ -1543,7 +1554,8 @@ function formatLoopRowUsage(usage) {
   const bits = [];
   if (Number.isFinite(total)) {
     bits.push(
-      (total >= 1e6 ? (Math.round(total / 1e5) / 10) + 'm' : total >= 1e3 ? Math.round(total / 1e3) + 'k' : String(total)) +
+      (usage.accuracy === 'estimated' ? '~' : '') +
+        (total >= 1e6 ? (Math.round(total / 1e5) / 10) + 'm' : total >= 1e3 ? Math.round(total / 1e3) + 'k' : String(total)) +
         ' tok'
     );
   }
@@ -1990,6 +2002,7 @@ function renderLoopDetailHtml(detail) {
         ? formatLocalDateTime(detail.lastActivityAt) + ' (' + formatAgo(detail.lastActivityAt) + ')'
         : '—',
     },
+    { k: 'Now', v: formatLoopLastOutput(detail.lastOutput) || '—' },
     { k: 'Elapsed', v: formatLoopElapsed(detail.elapsedMs) },
     { k: 'Budget', v: formatLoopBudget(detail.budget) },
     { k: 'Tokens', v: formatLoopUsage(detail.usage) },
@@ -2049,6 +2062,7 @@ function loopSyncSignature(loop) {
     loop.active ? 1 : 0,
     loop.updatedAt,
     Number.isFinite(elapsed) ? Math.floor(elapsed / 1000) : null,
+    loop.lastOutput ? [loop.lastOutput.text || null, loop.lastOutput.calls || 0] : null,
   ]);
 }
 
@@ -2200,7 +2214,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
     formatLoopElapsed, formatLoopBudget, formatLoopUsage, loopStatusClass, loopRowMetaExtras, renderLoopStepPipeline,
-    formatUsageCost, formatLoopRowUsage, formatLoopUsageNote,
+    formatUsageCost, formatLoopRowUsage, formatLoopUsageNote, formatLoopLastOutput,
     loopIsFinished, loopCanResume, loopResumeNeedsForce, formatLoopPhaseLabel,
     formatPhaseDisplayLabel, formatPhaseDisplayLabelHtml,
     loopSyncSignature, loopDetailNeedsSync,
