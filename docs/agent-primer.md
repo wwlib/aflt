@@ -165,5 +165,6 @@ Copilot folder-trust prompt in an interactive session: `aflt send <id> "1"`.
 | Spaces | `aflt guide tutorial/11-spaces` |
 | Install / environment problems | `aflt guide setup`, `aflt guide tutorial/13-troubleshooting` |
 | Messaging between sessions | `aflt guide tutorial/07-messaging` |
+| Long reference pages moved out of the README | `aflt guide reference`, `aflt guide reference/loop-runner`, `aflt guide caveats` |
 
 Get a file path instead of text with `--path`, or a GitHub link with `--url`.

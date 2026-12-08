@@ -143,6 +143,8 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 | Making of aflt | The project's own story | [docs/making-of-aflt.md](docs/making-of-aflt.md) |
 | Loop examples | `hello-eval`, `plan-next`, `self-improve`, [`hello-aflt`](examples/loops/hello-aflt/README.md), [`hello-aflt-seeded`](examples/loops/hello-aflt-seeded/README.md) | [examples/loops/](examples/loops/) |
 
+The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `features`, `screenshots` and the command-line quick start are printable with `aflt guide` (for example `aflt guide reference/loop-runner`); `aflt guide reference` is the index.
+
 **Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
 
 ## Tests

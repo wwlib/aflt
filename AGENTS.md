@@ -6,7 +6,7 @@ This guide is for **AI coding agents** (GitHub Copilot CLI, Cursor CLI / `cursor
 
 **New agent? Run `aflt guide start` first** — a ~6 KB primer (what aflt is, rules, core workflows, which guide to read next). This file is the long reference; search it rather than reading it whole.
 
-Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **`aflt guide [<name>] [--path|--url] [--json]`** lists and prints the guides shipped with the installed aflt (`start`, `loop-guide`, `agents`, `readme`, `orchestrator`, `setup`, `tutorial/09-loops`, `how-to/…`, …; listing shows each size); use it instead of searching for the npm install folder. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
+Prefer **`aflt help`** (or `aflt` with no args) for the full usage text. **`aflt guide [<name>] [--path|--url] [--json]`** lists and prints the guides shipped with the installed aflt (`start`, `loop-guide`, `agents`, `readme`, `orchestrator`, `setup`, `tutorial/09-loops`, `how-to/…`, `reference`, `reference/<page>`, `whats-new`, `features`, `screenshots`, `cli-commands-quickstart`, …; listing shows each size; `aflt guide readme` appends the reference-page list); use it instead of searching for the npm install folder. `aflt <command> --help` and `-h` now print help and exit `0` with no side effects (no sessions, files, or engine spawn).
 
 Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`; regenerate with `npm run screenshots` against a running `aflt dashboard --serve`). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
