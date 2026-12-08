@@ -25,7 +25,7 @@ npm install -g github:wwlib/aflt
 # Contributors / checkout:
 #   cd /path/to/aflt && npm link
 #   # or: npm install -g .
-#   # or: ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/{aflt,af,agentfleet}
+#   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
 Bin entries are `aflt`, `af`, and `agentfleet` (same CLI). Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on **PATH**. The CLI never edits your shell rc — print PATH instructions only; you edit them yourself.

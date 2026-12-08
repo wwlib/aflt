@@ -422,12 +422,12 @@ export AGENTFLEET_CURSOR_BIN="$HOME/.local/bin/cursor-agent"
 | `PATH` | Must include `~/.local/bin` (and Homebrew). |
 | `~/.config/herdr-core/templates/*.md` | `hc` agent templates (`aflt herdr-templates`). |
 | `~/.agentfleet/runs/<id>/` | Captured `aflt run` output (mode `0600`). |
-| `~/.agentfleet/results/<id>.md` | Worker handoff files from `aflt spawn` (see README “Master and worker agents”). |
+| `~/.agentfleet/results/<id>.md` | Worker handoff files from `aflt spawn` (see [orchestration](reference/orchestration.md)). |
 | `AGENTFLEET_ID` / `SESSION` / `MASTER` / `PARENT` / `RESULT` | Set on launched sessions / spawned workers for orchestration and messaging. |
-| `aflt msg` / `inbox` / `thread` / `aflt mcp` | Task-scoped messaging (off by default; see README “Messaging”). |
+| `aflt msg` / `inbox` / `thread` / `aflt mcp` | Task-scoped messaging (off by default; see [messaging](reference/messaging.md)). |
 | `AGENTFLEET_MSG_MAX_THREAD` / `AGENTFLEET_MSG_RATE` | Thread cap (default 6) and per-sender rate (default 10/60s). |
-| `aflt wait` / `aflt tail` / `aflt send` / `aflt stop` | Stage 2 master/worker controls (see README “Master and worker agents (stage 2)”). |
-| `aflt master` / `--send-grace` / `AGENTFLEET_SEND_GRACE` | Stage 3: bootstrap a master with `templates/orchestrator.md`; wait grace after interactive send (see README “Master and worker agents (stage 3)”). |
+| `aflt wait` / `aflt tail` / `aflt send` / `aflt stop` | Stage 2 master/worker controls (see [orchestration](reference/orchestration.md)). |
+| `aflt master` / `--send-grace` / `AGENTFLEET_SEND_GRACE` | Stage 3: bootstrap a master with `templates/orchestrator.md`; wait grace after interactive send (see [orchestration](reference/orchestration.md)). |
 | `AGENTFLEET_ROLE` / `AGENTFLEET_PLAN` | Set on `aflt master` launches (`master`; plan under `~/.agentfleet/plans/<id>.md`). |
 | `aflt wait --parent` | Wait on all children of a master (ids on the CLI still win). |
 | Copilot `--allow-tool=write(<result>)` | Pre-approves the handoff/plan path without `--force`; af falls back from stdout if the file is still missing. |
