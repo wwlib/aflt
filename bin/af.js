@@ -9579,6 +9579,9 @@ async function cmdLoop(argv) {
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
           result.lastError ? `lastError: ${result.lastError}` : null,
+          ...(Array.isArray(result.gateFailures) && result.gateFailures.length
+            ? ['failed gates:', ...result.gateFailures.map((g) => `  - ${g.reason}`)]
+            : []),
           result.staleNeedsHuman
             ? `needs-human.json is stale (status=${result.status}); the loop no longer needs a human`
             : null,

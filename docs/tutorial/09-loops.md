@@ -162,7 +162,7 @@ Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): when the eval 
 
 ## Eval contract (phase checks)
 
-Project evaluators may print JSON like `{ "overall": 87, "mode": "live", "tiers": { ... } }`. Phase checks can use **`eval.minOverall`**, **`eval.minTiers`**, and **`eval.noRegress`** (compare to the previous live line in `eval/history.jsonl`) instead of brittle regexes; `passRegex` still works for older loops.
+Project evaluators may print JSON like `{ "overall": 87, "mode": "live", "tiers": { ... } }`. Phase checks can use **`eval.minOverall`**, **`eval.minTiers`**, and **`eval.noRegress`** (compare to the previous live line in `eval/history.jsonl`) instead of brittle regexes; `passRegex` still works for older loops. When one of these gates fails (for example a tier missing from the JSON), the fix prompt, `aflt loop status` and the Loops tab name it (`Failed gates:` / `gateFailures`) and the phase keeps retrying; see [10 — Eval](10-eval.md).
 
 With those fields set, the check's **stdout should end with exactly one JSON score object**. Other output (a `node --test` report, progress lines) may come before it; send logs to stderr or a file. The runner reads stdout first and takes the last complete JSON object that has `overall`, `tiers` or `score` (any nesting depth, braces inside strings are fine), then falls back to stderr. If it finds none, the phase fails with `eval output contained no parseable score JSON (stdout N bytes; first 200 chars: …)` rather than a tier failure.
 
