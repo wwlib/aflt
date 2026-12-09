@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Docs: README points at 1.13.0** — the version badge and the Latest line now name 1.13.0, with a short summary of the 1.13.0 highlights.
+
 ## 1.13.0 (2026-12-09)
 
 - **Failed eval gates are named (#50)** — new `loop.evalGateFailures(evalSpec, result, opts)` returns every failed `minOverall` / `minTiers` / `noRegress` / `passRegex` gate as `{ gate, kind, reason }` (for example `minTiers.reference: tier missing from eval output (needs >= 80) (counts.reference=0: the dataset may have no cases for this tier yet)`; a note is added when the scorer said `ok: true`). `evalPassed` is a wrapper over it. A failed gate, including a missing tier, still retries up to `maxFixAttempts`. The phase stores `gateFailures`; the fix prompt starts with a `Failed gates:` list; the `loop.phase.eval_failed` history line and the final phase error name the gates; `needs-human.json` carries `gateFailures` and its `lastError` begins with `Failed gates: …`. `aflt loop status` prints a `failed gates:` block (also while retries run), `--json` / `/api/loops` carry `gateFailures` for the current phase and per pipeline phase, and the Loops tab lists them. Tests: `test/loop-eval-gate-failures.test.js`.
