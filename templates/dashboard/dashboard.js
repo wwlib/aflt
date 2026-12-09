@@ -1757,6 +1757,7 @@ function renderLoopPhaseCards(pipeline) {
         escapeHtml(p.lastError) +
         '</p>';
     }
+    html += renderLoopGateFailures(p.gateFailures, 'loops-phase-gates');
     if (p.lastEval && p.lastEval.text) {
       html +=
         '<pre class="loops-eval-tail" aria-label="Eval output">' +
@@ -1767,6 +1768,22 @@ function renderLoopPhaseCards(pipeline) {
   }
   html += '</div>';
   return html;
+}
+
+/** Failed eval gates (`{ gate, kind, reason }`) as a small list; '' when none. */
+function renderLoopGateFailures(list, cls) {
+  const gates = Array.isArray(list) ? list.filter((g) => g && typeof g === 'object') : [];
+  if (!gates.length) return '';
+  let html = '<div class="' + escapeHtml(cls) + '"><span class="k">failed gates</span><ul>';
+  for (const g of gates) {
+    html +=
+      '<li><code>' +
+      escapeHtml(g.gate || '') +
+      '</code> ' +
+      escapeHtml(g.reason || g.kind || '') +
+      '</li>';
+  }
+  return html + '</ul></div>';
 }
 
 /**
@@ -2089,6 +2106,10 @@ function renderLoopDetailHtml(detail) {
     html +=
       '<pre class="loops-eval-tail">' + escapeHtml(detail.currentEval.text) + '</pre>';
   }
+  if (Array.isArray(detail.gateFailures) && detail.gateFailures.length) {
+    html += '<div class="label">Failed gates</div>';
+    html += renderLoopGateFailures(detail.gateFailures, 'loops-detail-gates');
+  }
   if (detail.lastError) {
     html +=
       '<p class="loops-form-status error">' + escapeHtml(detail.lastError) + '</p>';
@@ -2113,6 +2134,7 @@ function loopSyncSignature(loop) {
     loop.updatedAt,
     Number.isFinite(elapsed) ? Math.floor(elapsed / 1000) : null,
     loop.lastOutput ? [loop.lastOutput.text || null, loop.lastOutput.calls || 0] : null,
+    Array.isArray(loop.gateFailures) ? loop.gateFailures.map((g) => (g ? [g.gate, g.reason] : null)) : null,
   ]);
 }
 
@@ -2268,7 +2290,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     loopIsFinished, loopCanResume, loopResumeNeedsForce, formatLoopPhaseLabel,
     formatPhaseDisplayLabel, formatPhaseDisplayLabelHtml,
     loopSyncSignature, loopDetailNeedsSync,
-    renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopDetailHtml, renderLoopGateBanner, renderLoopDiagnosisBanner, mergeEditedLoopPhase,
+    renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopGateFailures, renderLoopDetailHtml, renderLoopGateBanner, renderLoopDiagnosisBanner, mergeEditedLoopPhase,
     emptyLoopPhaseForm, escapeHtml, pluralCount,
     renderLoopPhaseHint, graphLoopPhaseNodes, sortHistoryChildren,
     sparkAxisModel, sparkChartHtml,

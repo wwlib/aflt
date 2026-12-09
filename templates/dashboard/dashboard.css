@@ -1035,6 +1035,20 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   margin-top: 0.2rem;
   line-height: 1.35;
 }
+.loops-phase-gates,
+.loops-detail-gates {
+  font-size: 0.8rem;
+  color: var(--state-failed, #dc2626);
+  margin-top: 0.25rem;
+}
+.loops-phase-gates ul,
+.loops-detail-gates ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1.1rem;
+}
+.loops-phase-gates .k {
+  font-weight: 600;
+}
 .loops-phase-tree {
   margin: 0.4rem 0 0.8rem;
   font-size: 0.85rem;
