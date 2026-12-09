@@ -514,6 +514,56 @@ function renderGraphHint(project, session) {
     escapeHtml(summary ? summary.moved : 'No Doc Bot summary recorded for this project.') + '</p>';
 }
 
+/** Graph tooltip for a command-only loop step (no agent, so no session id / engine). */
+function renderLoopPhaseHint(node) {
+  if (!node) return '';
+  return '<p>Step: <strong>' + escapeHtml(node.title || node.phaseId || '') + '</strong> · no agent</p>' +
+    '<p>Loop: <strong>' + escapeHtml(node.loopName || 'unknown') + '</strong></p>' +
+    '<p>Status: <strong>' + escapeHtml(node.status || 'pending') + '</strong></p>' +
+    (node.evalScore != null ? '<p>Eval score: <strong>' + escapeHtml(String(node.evalScore)) + '</strong></p>' : '') +
+    '<p>Command-only step: it runs a check, not an agent. Click to select the loop.</p>';
+}
+
+/**
+ * Graph step nodes for the command-only phases of visible loop roots
+ * (server `loopPhases`, same pipeline as the Loops tab).
+ */
+function graphLoopPhaseNodes(sessions) {
+  const out = [];
+  (sessions || []).forEach(function (sess) {
+    (sess && sess.loopPhases || []).forEach(function (phase) {
+      if (!phase || !phase.noAgent) return;
+      out.push({
+        id: phase.nodeId,
+        kind: 'phase',
+        noAgent: true,
+        label: phase.label || phase.id,
+        title: phase.title ? phase.id + ' · ' + phase.title : phase.id,
+        phaseId: phase.id,
+        phaseIndex: phase.index,
+        loopName: sess.loopName || null,
+        loopRootId: sess.id,
+        project: sess.project,
+        status: phase.status,
+        evalScore: phase.evalScore,
+        displayState: phase.displayState,
+        activityState: phase.activityState,
+        filterState: phase.filterState,
+        awaitingInput: phase.activityState === 'waiting',
+      });
+    });
+  });
+  return out;
+}
+
+/** Loop children carry `phaseOrder` (the Loops tab's phase order); it wins over the row sort. */
+function sortHistoryChildren(list, compare) {
+  const items = (list || []).slice();
+  const phased = items.length > 0 && items.every(function (n) { return n && n.phaseOrder != null; });
+  if (phased) return items.sort(function (a, b) { return a.phaseOrder - b.phaseOrder; });
+  return items.sort(compare);
+}
+
 function pluralCount(n, singular, plural) {
   const count = Number(n);
   const label = count === 1 ? singular : plural;
@@ -2242,6 +2292,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     loopSyncSignature, loopDetailNeedsSync,
     renderLoopsListHtml, renderLoopPhaseTree, renderLoopPhaseCards, renderLoopGateFailures, renderLoopDetailHtml, renderLoopGateBanner, renderLoopDiagnosisBanner, mergeEditedLoopPhase,
     emptyLoopPhaseForm, escapeHtml, pluralCount,
+    renderLoopPhaseHint, graphLoopPhaseNodes, sortHistoryChildren,
     sparkAxisModel, sparkChartHtml,
   };
 } else {
@@ -3741,6 +3792,20 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         });
       });
 
+      const nodeById = {};
+      nodes.forEach(function (n) { nodeById[n.id] = n; });
+      graphLoopPhaseNodes(sessions).forEach(function (phase, idx) {
+        const root = nodeById[phase.loopRootId] || { x: cx, y: cy };
+        const a = ((idx % 12) / 12) * Math.PI * 2;
+        nodes.push(Object.assign({}, phase, {
+          x: root.x + Math.cos(a) * params.sessionOrbit * 0.5,
+          y: root.y + Math.sin(a) * params.sessionOrbit * 0.5,
+          vx: 0,
+          vy: 0,
+          r: 6,
+        }));
+      });
+
       const sessionById = new Map(sessions.map(function (sess) { return [sess.id, sess]; }));
       (s.links || []).forEach(function (l) {
         links.push({
@@ -3840,7 +3905,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         let dx = b.x - a.x;
         let dy = b.y - a.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const ideal = l.kind === 'parent' ? params.linkIdealParent : params.linkIdealOther;
+        const ideal = l.kind === 'parent' || l.kind === 'loop-phase' || l.kind === 'previous-run'
+          ? params.linkIdealParent
+          : params.linkIdealOther;
         const f = ((dist - ideal) / dist) * 0.02 * alpha;
         dx *= f;
         dy *= f;
@@ -3928,11 +3995,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function renderGraphTooltip() {
       const id = hoverId || focusId || tooltipId;
-      const session = state && (state.sessions || []).find(function (s) { return s.id === id; });
-      const project = state && (state.projects || []).find(function (p) {
+      const phase = sim && (sim.nodes || []).find(function (n) { return n.kind === 'phase' && n.id === id; });
+      const session = !phase && state && (state.sessions || []).find(function (s) { return s.id === id; });
+      const project = !phase && state && (state.projects || []).find(function (p) {
         return p.id === id || (session && p.name === session.project);
       });
-      const nextId = session || project ? id : null;
+      const nextId = phase || session || project ? id : null;
       if (tooltipHovered && nextId && tooltipId === nextId) return;
       tooltipId = nextId;
       if (!tooltipId) {
@@ -3940,7 +4008,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         cancelTooltipHide();
       }
       graphTooltip.hidden = !tooltipId;
-      const html = renderGraphHint(project, session);
+      const html = phase ? renderLoopPhaseHint(phase) : renderGraphHint(project, session);
       if (graphTooltip.innerHTML !== html) graphTooltip.innerHTML = html;
       setHintText(tooltipId
         ? 'click for details · double-click an agent for Herdr · Esc to dismiss hint'
@@ -4017,7 +4085,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         let entry = graphNodes.get(n.id);
         if (!entry) {
           const g = document.createElementNS(ns, 'g');
-          const circle = document.createElementNS(ns, 'circle');
+          const circle = document.createElementNS(ns, n.kind === 'phase' ? 'rect' : 'circle');
           const label = document.createElementNS(ns, 'text');
           g.setAttribute('data-id', n.id);
           g.setAttribute('role', 'button');
@@ -4071,7 +4139,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           });
           function selectNode(ev) {
             ev.stopPropagation();
-            selectedId = n.id;
+            selectedId = n.kind === 'phase' ? n.loopRootId : n.id;
             renderDetail();
           }
           g.addEventListener('click', selectNode);
@@ -4098,11 +4166,26 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const c = entry.circle;
         const label = entry.label;
         g.setAttribute('class', 'node-hit' + (selectedId === n.id ? ' selected' : ''));
-        g.setAttribute('aria-label', n.kind === 'session' ? n.id + ' — ' + activityLabel(n) : n.label);
+        g.setAttribute(
+          'aria-label',
+          n.kind === 'session'
+            ? n.id + ' — ' + activityLabel(n)
+            : n.kind === 'phase'
+              ? n.title + ' — no agent — ' + (n.status || 'pending')
+              : n.label
+        );
         g.setAttribute('aria-pressed', String(selectedId === n.id));
-        c.setAttribute('cx', n.x);
-        c.setAttribute('cy', n.y);
-        c.setAttribute('r', n.r);
+        if (n.kind === 'phase') {
+          c.setAttribute('x', n.x - n.r);
+          c.setAttribute('y', n.y - n.r);
+          c.setAttribute('width', n.r * 2);
+          c.setAttribute('height', n.r * 2);
+          c.setAttribute('rx', 2);
+        } else {
+          c.setAttribute('cx', n.x);
+          c.setAttribute('cy', n.y);
+          c.setAttribute('r', n.r);
+        }
         const live =
           n.kind === 'project'
             ? n.filterState || n.displayState || 'idle'
@@ -4129,6 +4212,11 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           c.setAttribute('stroke', COLORS[live] || COLORS.idle);
           label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
           label.setAttribute('class', 'hub-label');
+          label.setAttribute('visibility', 'visible');
+        } else if (n.kind === 'phase') {
+          c.setAttribute('class', 'leaf phase no-agent ' + live);
+          label.setAttribute('y', n.y + n.r + GRAPH_LABEL_Y_OFFSET);
+          label.setAttribute('class', 'session-label phase-label');
           label.setAttribute('visibility', 'visible');
         } else {
           c.setAttribute(
@@ -4197,7 +4285,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     function sortSessionNodes(list, mode) {
-      return (list || []).slice().sort(sessionSortFn(mode)).map(function (node) {
+      return sortHistoryChildren(list, sessionSortFn(mode)).map(function (node) {
         return Object.assign({}, node, { children: sortSessionNodes(node.children, mode) });
       });
     }
@@ -4440,7 +4528,32 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }).filter(Boolean);
     }
 
+    /** Command-only loop step: no agent, so no markers, actions or children. */
+    function loopPhaseRowHtml(node) {
+      const filterKey = rowFilterState(node);
+      const depth = Math.max(0, node.depth || 0);
+      const bits = ['step ' + (Number(node.phaseIndex) + 1), 'command only'];
+      if (node.evalScore != null) bits.push('score ' + node.evalScore);
+      if (node.lastError) bits.push(node.lastError.length > 80 ? node.lastError.slice(0, 77) + '…' : node.lastError);
+      return '<div class="history-row loop-phase no-agent ' + esc(filterKey) +
+        (node.current ? ' current' : '') +
+        (selectedId === node.loopRootId ? ' selected' : '') +
+        '" role="treeitem" tabindex="0" data-id="' + esc(node.id) +
+        '" data-kind="loop-phase" data-loop-root="' + esc(node.loopRootId || '') +
+        '" data-filter-state="' + esc(filterKey) +
+        '" aria-level="' + (depth + 1) + '"' +
+        ' aria-label="' + esc(node.title + ' — no agent — ' + (node.status || 'pending')) + '"' +
+        ' style="padding-left:' + (1 + depth * 1.25).toFixed(2) + 'rem">' +
+        '<div class="history-label"><span class="twist phase-mark" aria-hidden="true">&#9643;</span>' +
+        '<span class="title" title="' + esc(node.title) + '">' + esc(node.title) + '</span>' +
+        '<span class="no-agent-badge">no agent</span>' +
+        '<span class="history-state ' + esc(filterKey) + '">' + esc(node.status || 'pending') + '</span>' +
+        '<span class="meta-bits">' + esc(bits.join(' · ')) + '</span>' +
+        '</div><div class="gantt-track"></div></div>';
+    }
+
     function historyRowHtml(node, range) {
+      if (node && node.kind === 'loop-phase') return loopPhaseRowHtml(node);
       const enriched = enrichHistoryNode(node);
       const isGroup = enriched.kind === 'no-sessions-group';
       const isProject = enriched.kind === 'project';
@@ -4467,7 +4580,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         if (wc) bits.push(wc + ' Working');
       } else if (isLoopGroup) {
         // A loop is a group of steps; its state comes from them, not from an engine.
-        bits.push('loop' + (kids.length ? ' · ' + kids.length + (kids.length === 1 ? ' step' : ' steps') : ''));
+        const steps = enriched.stepCount != null ? enriched.stepCount : kids.length;
+        bits.push('loop' + (steps ? ' · ' + steps + (steps === 1 ? ' step' : ' steps') : ''));
       } else {
         bits.push(enriched.engine || '');
       }
@@ -4489,6 +4603,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const archivedClass = !isProject && !isGroup && enriched.archived ? ' archived' : '';
       let html = '<div class="history-row ' +
         (isGroup ? 'group no-sessions' : isProject ? 'project' : isLoopGroup ? 'session loop-group' : 'session') +
+        (enriched.previousRun ? ' previous-run' : '') +
         ' ' + stateClass + archivedClass +
         (selectedId === enriched.id ? ' selected' : '') +
         '" role="treeitem" tabindex="0" data-id="' + esc(enriched.id) +
@@ -4507,6 +4622,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         '<span class="row-markers" aria-hidden="true">' +
         '<span class="row-waiting-mark">?</span><span class="row-working-mark"></span></span>' +
         '<span class="title" title="' + esc(label) + '">' + esc(label) + '</span>' +
+        (enriched.previousRun && enriched.runLabel
+          ? '<span class="previous-run-badge">' + esc(enriched.runLabel) + '</span>'
+          : '') +
         (isGroup
           ? ''
           : '<span class="history-state ' + esc(filterKey) + '">' + esc(ariaState) + '</span>') +
@@ -4832,6 +4950,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
             toggleCollapse(row.getAttribute('data-id'));
             return;
           }
+          if (kind === 'loop-phase') {
+            selectRow(row.getAttribute('data-loop-root'));
+            return;
+          }
           // Project rows (including sessionless memory folders) stay clickable for notes/docs.
           selectRow(row.getAttribute('data-id'));
         }
@@ -4899,7 +5021,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           dismissHistoryTooltip();
         } else if (ev.key === 'Enter' || ev.key === ' ') {
           if (typeof ev.preventDefault === 'function') ev.preventDefault();
-          selectRow(id);
+          selectRow(row.getAttribute('data-kind') === 'loop-phase' ? row.getAttribute('data-loop-root') : id);
         } else if (ev.key === 'ArrowRight' && expanded === 'false') {
           if (typeof ev.preventDefault === 'function') ev.preventDefault();
           toggleCollapse(id);
