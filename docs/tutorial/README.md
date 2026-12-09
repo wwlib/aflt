@@ -14,7 +14,7 @@ aflt space create tutorial
 # then pass --space tutorial on every command
 ```
 
-That isolates registry, config, memory, dashboard port, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. An explicit `AGENTFLEET_HOME` overrides space selection, so keep it unset for these exercises. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
+That isolates registry, config, memory, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. An explicit `AGENTFLEET_HOME` overrides space selection, so keep it unset for these exercises. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
 
 ## Suggested reading order
 
@@ -23,7 +23,7 @@ That isolates registry, config, memory, dashboard port, and LaunchAgent label un
 | 00 | [Overview](00-overview.md) | What aflt is / is not; sessions, engines, spaces, memory, dashboard, loops, eval |
 | 01 | [Install and setup](01-install.md) | npm install, PATH, `aflt doctor`, `aflt setup`, engines, completion |
 | 02 | [First session and run](02-first-run.md) | `new` / `run` / `resume` / `ls` / logs / timeouts / headless vs interactive |
-| 03 | [Dashboard](03-dashboard.md) | `dashboard --serve`, History/Graph/Loops, Gantt, snapshot, `aflt service` |
+| 03 | [Dashboard](03-dashboard.md) | `aflt dashboard`, History/Graph/Loops, Gantt, snapshot, `aflt service` |
 | 04 | [Herdr](04-herdr.md) | Panel, mod/layout paths, registry relationship; link to SETUP / RECIPE |
 | 05 | [Memory and docs](05-memory.md) | Memory repo, timeline, turns backfill, Doc Bot, documentarian / agentDocs |
 | 06 | [Notify](06-notify.md) | Webhooks, events, secrets, space default off |

@@ -1889,17 +1889,54 @@ describe('aflt dashboard', () => {
     const out = path.join(home, 'never-written.html');
     const snapshot = af(['dashboard', '--snapshot', out, '--capture-completions', '--json'], env());
     assert.equal(snapshot.status, 1);
-    assert.match(snapshot.stderr + snapshot.stdout, /requires --serve/);
+    assert.match(snapshot.stderr + snapshot.stdout, /does not apply to --snapshot/);
     assert.equal(fs.existsSync(out), false);
     const missing = af(['dashboard', '--serve', '--capture-completions', '--json'], env());
     assert.equal(missing.status, 1);
     assert.match(missing.stderr + missing.stdout, /requires a memory repo/);
+    const bare = af(['dashboard', '--capture-completions', '--json'], env());
+    assert.equal(bare.status, 1);
+    assert.match(bare.stderr + bare.stdout, /requires a memory repo/);
   });
 
-  it('CLI usage error without --serve or --snapshot', () => {
-    const r = af(['dashboard'], env());
+  it('rejects --scheduler-dry-run only with a snapshot', () => {
+    const out = path.join(home, 'never-written-dry.html');
+    const r = af(['dashboard', '--snapshot', out, '--scheduler-dry-run', '--json'], env());
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /--serve|--snapshot/);
+    assert.match(r.stderr + r.stdout, /does not apply to --snapshot/);
+    assert.equal(fs.existsSync(out), false);
+  });
+
+  it('parseDashboardMode: serve by default, --serve alias, snapshot forms', () => {
+    const { parseArgs } = require('../lib/util');
+    const mode = (argv) => {
+      const { args, flags } = parseArgs(argv);
+      return require('../lib/dashboard').parseDashboardMode(args, flags);
+    };
+    assert.deepEqual(mode([]), { serve: true, snapshot: null });
+    assert.deepEqual(mode(['--port', '8899', '--json']), { serve: true, snapshot: null });
+    assert.deepEqual(mode(['--serve']), { serve: true, snapshot: null });
+    assert.deepEqual(mode(['--serve', '--port', '8899']), { serve: true, snapshot: null });
+    assert.deepEqual(mode(['--snapshot', 'a.svg']), { serve: false, snapshot: 'a.svg' });
+    assert.deepEqual(mode(['--snapshot=b.html']), { serve: false, snapshot: 'b.html' });
+    assert.deepEqual(mode(['c.html']), { serve: false, snapshot: 'c.html' });
+    assert.match(mode(['--snapshot']).error, /requires a file path/);
+    assert.match(mode(['--serve', '--snapshot', 'a.svg']).error, /either --serve or --snapshot/);
+  });
+
+  it('bare-file snapshot CLI form still writes a snapshot', () => {
+    const out = path.join(home, 'bare-form.html');
+    const r = af(['dashboard', out, '--json'], env());
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).path, out);
+    assert.ok(fs.existsSync(out));
+  });
+
+  it('CLI --serve with --snapshot is a usage error', () => {
+    const r = af(['dashboard', '--serve', '--snapshot', path.join(home, 'x.svg')], env());
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /either --serve or --snapshot/);
+    assert.match(r.stderr, /usage: aflt dashboard \[--serve\]/);
   });
 
   it('archive/delete endpoints require loopback token and refresh SSE state', async () => {

@@ -60,7 +60,7 @@ Use `aflt help` or `aflt` with no args for the full command list. Subcommand `--
 
 ### Dashboard shows the wrong space
 
-`aflt dashboard --serve` starts with no space bound. `--space` (or the
+One `aflt dashboard` views every space. `--space` (or the
 project's `.agentfleet.json` `space` when you launch it from that project) only
 preselects the header **Space** dropdown; without either it shows the picker
 and never chooses a space for you. If the wrong space is shown, pick another in
@@ -70,7 +70,7 @@ not pass `--port`; it is not a special "default space" dashboard.
 
 ```bash
 unset AGENTFLEET_HOME
-aflt --space tutorial dashboard --serve
+aflt --space tutorial dashboard
 ```
 
 `loop pause` and `loop stop` auto-apply the project space from `.agentfleet.json` like `loop run`; pass `--space <name>` when you need to override.
@@ -97,7 +97,7 @@ Answer with `aflt send <id> "1"`.
 Prefer exact id or title. Agents and `--json` / non-TTY never get interactive pickers — exact-only with a did-you-mean hint.
 
 **Dashboard vs memory dashboard?**  
-The live activity UI is `aflt dashboard --serve`. Regenerating memory-repo `DASHBOARD.md` only is `aflt memory dashboard`.
+The live activity UI is `aflt dashboard`. Regenerating memory-repo `DASHBOARD.md` only is `aflt memory dashboard`.
 
 **Notify firing from a lab space?**  
 New spaces start with notify off. Do not set `AFLT_NOTIFY_URL` globally while using a tutorial space unless you intend webhooks there.

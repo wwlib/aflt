@@ -72,7 +72,7 @@ aflt --space tutorial turns backfill --engine all --json
 
 - Dry-run by default; pass **`--apply`** to write
 - Idempotent (dedupe); can patch existing rows missing a prompt
-- Does **not** write memory status-notes (that stays `dashboard --serve --capture-completions`)
+- Does **not** write memory status-notes (that stays `aflt dashboard --capture-completions`)
 - Copilot: events.jsonl; Cursor: unique transcript when mapped; OpenCode: read-only `opencode.db`
 
 ## Project status notes

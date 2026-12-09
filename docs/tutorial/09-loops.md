@@ -32,8 +32,8 @@ New project? [14 — New looped project](14-new-project.md) walks through `aflt 
 **Unattended runs:** use **`aflt loop start <file>`**. It registers the loop and starts a
 background runner (logging to `<home>/logs/loop-<name>.log`); no dashboard is needed, and
 running it again says "already running". Watch it with `aflt --interactive` ([live view](../interactive-tui.md)), or
-`aflt dashboard --serve` as an optional viewer (Loops tab; pass `--space` so the UI
-preselects that home — bare serve starts unbound (picker / `?space=`)), or run the loop inside **tmux**
+`aflt dashboard` as an optional viewer (Loops tab; pass `--space` so the UI
+preselects that home, or pick it in the Space dropdown / `?space=`), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use `aflt loop start` or tmux.
 `loop approve`, `loop retry`, `loop budget --resume` and `loop resume --detach` start a
 background runner the same way when none is running. The dashboard never starts or
@@ -186,7 +186,7 @@ During improve rounds the dashboard shows the round (`improve-r2 (round 2/3)`, `
 
 ## Dashboard Loops UI
 
-`aflt loop start` registers a loop and starts its own background runner, so loops run with no dashboard. `aflt dashboard --serve` only shows them (the deprecated `--run-loops` flag, removed in the next release, brings back the old in-process loop starter). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop root in History is a group (`loop · N steps`, counting every phase): it shows Working or Waiting when one of its steps does, and is never Working without a live runner. Its rows follow the Loops tab's phase order; command-only (`script`) phases show as **no agent** step rows (dashed squares in Graph) with status and eval score, and earlier starts of the same loop sit under it as **previous run (stopped)** ([03 — Dashboard](03-dashboard.md), issue #48); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
+`aflt loop start` registers a loop and starts its own background runner, so loops run with no dashboard. `aflt dashboard` only shows them (the deprecated `--run-loops` flag, removed in the next release, brings back the old in-process loop starter). Loops view: list, phase pipeline, eval tails, History links, start/pause/resume/stop/approve, define/edit form, and a **Making of** button. The loop root in History is a group (`loop · N steps`, counting every phase): it shows Working or Waiting when one of its steps does, and is never Working without a live runner. Its rows follow the Loops tab's phase order; command-only (`script`) phases show as **no agent** step rows (dashed squares in Graph) with status and eval score, and earlier starts of the same loop sit under it as **previous run (stopped)** ([03 — Dashboard](03-dashboard.md), issue #48); Pause/Stop disable when the loop is finished, and Resume only when status is paused / stopped / failed / `needs_human`.
 
 When a loop's `cwd` is missing or refused, the runner (or the deprecated
 `--run-loops` starter) marks it `failed`, records `loop.scheduler.blocked`, and
@@ -244,7 +244,7 @@ After (or during) a real loop run, `aflt making-of <name>` writes one self-conta
 - every commit in the loop's repo with its phase, files and diff;
 - artifacts: seed files, files changed per phase, eval outputs, the final tree, and an optional `--build-url` link to the playable build.
 
-`--serve [--port 8797]` serves it live; `aflt dashboard --serve` also serves it at `/making-of/<name>?space=<space>` (the Loops tab's **Making of** button adds `?space=`; see [03 — Dashboard](03-dashboard.md)). `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
+`--serve [--port 8797]` serves it live; `aflt dashboard` also serves it at `/making-of/<name>?space=<space>` (the Loops tab's **Making of** button adds `?space=`; see [03 — Dashboard](03-dashboard.md)). `--with-files` writes every diff and artifact as small linked pages next to the HTML for static hosting. `--json` prints a summary (calls, tool calls, tokens, credits / $, commits).
 
 ```bash
 aflt --space tutorial making-of hello-eval --json   # after a real hello-eval run in this space

@@ -21,7 +21,7 @@ aflt --space tutorial <command> …
 - When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
 - Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
-- **No `--space` and no project space** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard --serve`** starts with no space bound (UI picker / `?space=`; `--space` preselects only). **`aflt --interactive`** shows every named space; it ignores `--space` (press `P` to show one project). `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
+- **No `--space` and no project space** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard`** serves every named space from one process (UI picker / `?space=`; `--space` preselects only). **`aflt --interactive`** shows every named space; it ignores `--space` (press `P` to show one project). `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
 - **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
 
 ## Commands
@@ -47,17 +47,16 @@ Text:
 ```text
 created space tutorial
   path: …/.agentfleet/spaces/tutorial
-  port: 8788          # first free ≥8788; 8787 and 8792 are reserved and never allocated
   memoryRepo: …/.agentfleet/spaces/tutorial/memory
   service: dev.aflt.dashboard.tutorial
   notify: off
 ```
 
-JSON fields include `ok`, `name`, `path`, `port`, `memoryRepo`, `serviceLabel`, `notifyEnabled: false`. Creating a name that already exists fails with `space already exists: <name> (…)`.
+JSON fields include `ok`, `name`, `path`, `port` (`null` — new spaces get no dashboard port), `memoryRepo`, `serviceLabel`, `notifyEnabled: false`. Creating a name that already exists fails with `space already exists: <name> (…)`.
 
 Selecting a space with `--space` does not create its folder by itself; `space create` (or the first command that writes state) does.
 
-New space config records: unique dashboard port, `notify.enabled: false`, isolated `memoryRepo`, LaunchAgent label `dev.aflt.dashboard.<space>`.
+New space config records: `notify.enabled: false`, isolated `memoryRepo`, LaunchAgent label `dev.aflt.dashboard.<space>`. It does not record a dashboard port: one `aflt dashboard` serves every space. Older spaces may still have `dashboard.port`; it is read but no longer needed.
 
 ### List / current
 
@@ -68,14 +67,14 @@ aflt --space tutorial space current
 
 ```text
 current: (none)
-  tutorial  …/.agentfleet/spaces/tutorial  port=8788  label=dev.aflt.dashboard.tutorial
+  tutorial  …/.agentfleet/spaces/tutorial  port=-  label=dev.aflt.dashboard.tutorial
 ```
 
 With `--space tutorial` selected:
 
 ```text
 current: tutorial
-  tutorial  …/.agentfleet/spaces/tutorial  port=8788  label=dev.aflt.dashboard.tutorial
+  tutorial  …/.agentfleet/spaces/tutorial  port=-  label=dev.aflt.dashboard.tutorial
 ```
 
 Without a space selected, `space current` prints `(none)` (JSON: `space: null`, `label: null`).
@@ -134,7 +133,7 @@ unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`
 already selected one, and the command runs from the project (or when run/start
 receives a definition path under it). `--space` still wins when set.
 
-The live dashboard you **start** is unbound (picker + SSE for the shell). Use the
+One live dashboard covers every space. Use the
 header **Space** dropdown or `?space=` to **read and write** another home in the
 same tab; `making-of` links follow that view. Cross-space loop start/resume lands
 state in the viewed home and starts that loop's background runner there; no
@@ -143,7 +142,7 @@ dashboard is needed for loops to run. There is one dashboard for every space;
 
 ```bash
 unset AGENTFLEET_HOME
-aflt --space tutorial dashboard --serve
+aflt --space tutorial dashboard   # preselects ?space=tutorial
 ```
 
 ## Test-space workflow

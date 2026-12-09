@@ -76,7 +76,7 @@ Use `--space self-improve` on every command. The runner uses the worktree as `cw
 ### Watch progress
 
 ```bash
-aflt dashboard --serve --port 8789
+aflt dashboard --port 8789
 ```
 
 Open `http://127.0.0.1:8789/?space=self-improve` (Loops view). Avoid 8787 if another dashboard already uses it. **Making of** on the loop (or `http://127.0.0.1:8789/making-of/self-improve?space=self-improve`) shows every AI call, commit, diff and artifact.

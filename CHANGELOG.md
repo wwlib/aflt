@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **`aflt dashboard` serves by default; spaces get no dashboard port** — plain `aflt dashboard` now serves exactly like `--serve`, which stays accepted as an alias (LaunchAgent, `aflt service install`, and scripts keep passing it). `--snapshot <file>` and the bare-file snapshot form are unchanged; `--capture-completions` and `--run-loops` / `--scheduler-dry-run` conflict only with a snapshot instead of requiring `--serve`. Startup no longer prints the stale "no space bound — choose one in the UI" line (the URL comes first; a preselected space is still noted). `aflt space create` (CLI, dashboard **New space**, `aflt init`) no longer allocates or writes `dashboard.port` into the new space's `config.json`; `createSpace(name, { port })` still records one when a caller passes it explicitly (there is no CLI flag). Legacy `dashboard.port` values and `aflt dashboard --port` keep working. `/api/spaces` rows report `configuredPort: null` when a space records no port, and `port: null` when it also has no live dashboard (was a 8787 fallback). Help, completions, README, AGENTS.md, `docs/reference/`, tutorials, and live-test docs updated. Tests: `test/dashboard.test.js`, `test/always-use-spaces.test.js`, `test/named-spaces.test.js`, `test/space-ports.test.js`.
 - **Docs: README points at 1.13.0** — the version badge and the Latest line now name 1.13.0, with a short summary of the 1.13.0 highlights.
 
 ## 1.13.0 (2026-12-09)

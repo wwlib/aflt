@@ -2,7 +2,7 @@
 
 **Goals**
 
-- Start `aflt dashboard --serve` on the right host/port for your space
+- Start `aflt dashboard` (one server views every space)
 - Know History vs Graph vs Loops, and the Gantt timeline
 - Distinguish the live UI from `aflt memory dashboard`
 - Optionally install the macOS LaunchAgent via `aflt service`
@@ -13,14 +13,14 @@ Screenshots: [dashboard-graph.png](../images/dashboard-graph.png), [dashboard-hi
 
 ```bash
 unset AGENTFLEET_HOME
-aflt --space tutorial dashboard --serve
-# defaults: --host 127.0.0.1 --port 8787 (or the space's recorded port)
+aflt --space tutorial dashboard
+# defaults: --host 127.0.0.1 --port 8787; --serve is an accepted alias
 ```
 
-Named spaces get a unique dashboard port (8788+ by default, or pass `--port`) in their `config.json` when created, skipping reserved ports **8787** and **8792**, ports another space records, and ports already in use (`dashboard --serve` notes its port in `dashboard-serve.json` with `multiSpace: true`). **`aflt dashboard --serve`** starts with **no space bound** — pick one in the Space dropdown or open `?space=NAME`. `--space` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). The dashboard only shows loops; it never starts them on its own (loops run in the background after `aflt loop start`). Open the URL printed by the server.
+Plain `aflt dashboard` serves; `--serve` is still accepted (the LaunchAgent and scripts pass it). One dashboard views every space, so new spaces record no dashboard port (a legacy `dashboard.port` in a space's `config.json` is still read, and `--port` picks another). The server notes its port in `dashboard-serve.json` with `multiSpace: true`. Pick a space in the Space dropdown or open `?space=NAME`. `--space` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). The dashboard only shows loops; it never starts them on its own (loops run in the background after `aflt loop start`). Open the URL printed by the server.
 
 ```bash
-aflt --space tutorial dashboard --serve --port 8790 --host 127.0.0.1
+aflt --space tutorial dashboard --port 8790 --host 127.0.0.1
 ```
 
 Binding beyond loopback (LAN) is possible with `--host`, but write/action endpoints stay loopback-only with an action token. Prefer `127.0.0.1` while learning.
@@ -39,8 +39,7 @@ Herdr focus) apply to whichever space you are **viewing** — the header **Space
 dropdown or `?space=<name>` on the URL.
 
 The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
-`(default)` row for the fleet-root home). The dashboard starts with no space
-bound. With no `?space=`, a space preselected by `--space NAME` (or the
+`(default)` row for the fleet-root home). With no `?space=`, a space preselected by `--space NAME` (or the
 project's `.agentfleet.json` `space`) opens first, else a still-valid saved
 pick; otherwise the dropdown asks you to choose (`/api/state` returns
 `needsSpace`) — it never picks the first named space for you. Once a space is
@@ -50,13 +49,14 @@ instead of the fleet root. The choice is stored in `localStorage` and mirrored
 in the URL (`?space=` wins on reload). When you view a space this process is not
 serving, the meta line notes that writes land in that space.
 
-You do not need a second `dashboard --serve` on another port just to inspect or
+You do not need a second `aflt dashboard` on another port just to inspect or
 mutate another space from one tab. Loops in any space keep running whether or
 not a dashboard is open.
 
 `GET /api/spaces` lists each named space with its **live** bind when a dashboard
-is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and keeps the
-config.json port as `configuredPort`. A serve on an ephemeral port (even in the
+is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and keeps a
+legacy config.json port as `configuredPort`. Both are `null` when the space
+records no port and no dashboard serves it. A serve on an ephemeral port (even in the
 8800–8820 band reserved for game verify) still reports live.
 
 ## History, Graph, Gantt, Loops
@@ -65,7 +65,7 @@ config.json port as `configuredPort`. A serve on an ephemeral port (even in the
 
 **Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run.
 
-History and Graph show **every phase of a loop**, in the same order as the Loops tab, under the loop's `loop-<name>` row (issue #48). Phases with a prompt are the agent sessions they started, unchanged. Command-only phases (`type: "script"`: no prompt, so no agent session) are lighter **step** rows with a **no agent** badge, the phase status (`passed`, `failed`, `pending`, …) and the eval score when there is one; in Graph they are small dashed squares labeled `<phase> · <score>` / `no agent`. Their status and score come from the same loop state as the Loops tab. Clicking a step selects its loop. When a loop was started more than once (for example `aflt loop run --fresh`), the earlier `loop-<name>` runner rows are folded under the current one, marked **previous run (stopped)** and shown as Completed, with their own phase sessions still nested under them; nothing is deleted. These rows are also drawn in the `--snapshot` SVG/HTML. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, and starting, resuming, approving or retrying a loop there starts its background runner in that space. Extra ports (8788+ recorded per space) are optional — pick a free port (`aflt space list --json`); never reuse a port another app already binds.
+History and Graph show **every phase of a loop**, in the same order as the Loops tab, under the loop's `loop-<name>` row (issue #48). Phases with a prompt are the agent sessions they started, unchanged. Command-only phases (`type: "script"`: no prompt, so no agent session) are lighter **step** rows with a **no agent** badge, the phase status (`passed`, `failed`, `pending`, …) and the eval score when there is one; in Graph they are small dashed squares labeled `<phase> · <score>` / `no agent`. Their status and score come from the same loop state as the Loops tab. Clicking a step selects its loop. When a loop was started more than once (for example `aflt loop run --fresh`), the earlier `loop-<name>` runner rows are folded under the current one, marked **previous run (stopped)** and shown as Completed, with their own phase sessions still nested under them; nothing is deleted. These rows are also drawn in the `--snapshot` SVG/HTML. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, and starting, resuming, approving or retrying a loop there starts its background runner in that space. A second server on another port (`--port N`) is optional — pick a free port; never reuse a port another app already binds.
 
 Shared state vocabulary: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
 

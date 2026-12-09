@@ -74,17 +74,16 @@ Expect a soft warn if Cursor is missing (`cursor_bin` does not fail the command)
 A live hello-aflt run writes sessions under `$AGENTFLEET_HOME`. Use a **named space** so you do not touch the default `~/.agentfleet` home:
 
 ```bash
-aflt space create copilot-live   # once; picks a free dashboard port (8788+)
+aflt space create copilot-live   # once
 aflt space current               # or: aflt --space copilot-live space current
 ```
 
 Then pass `--space copilot-live` on every `aflt` command (the `AFLT_SPACE` environment variable is no longer used). Explicit `AGENTFLEET_HOME` always wins over spaces.
 
-Default dashboard bind port is **8787** when a space has no recorded `dashboard.port`. A new space records its own port in that space’s `config.json`. Inspect with:
+New spaces get no dashboard port: one `aflt dashboard` (default bind **8787**, or `--port N`) views every space through `?space=`. Inspect the space with:
 
 ```bash
 aflt --space copilot-live space current --json
-# or read ~/.agentfleet/spaces/copilot-live/config.json → dashboard.port
 ```
 
 ---
@@ -223,7 +222,7 @@ Budget (from the definition): `maxRuns` 40, `maxHours` 8, `maxPhases` 16. This c
 Optional second terminal — live UI (one dashboard for every space; port 8787 unless `--port`):
 
 ```bash
-aflt dashboard --serve
+aflt dashboard
 # open http://127.0.0.1:8787/?space=copilot-live  → Loops view
 ```
 
@@ -256,7 +255,7 @@ Prefer **`--json`** for metrics. Human text is a short summary; JSON includes (f
 
 ### Dashboard Loops view
 
-With `aflt dashboard --serve` on the space’s port:
+With `aflt dashboard` open on `?space=copilot-live`:
 
 - **List row:** name, status, current phase, attempt, elapsed, budget (`N/M runs · H/h`), tokens and recorded cost (`6.1m tok · 278.8 credits · $2.79`)
 - **Detail:** Started / Updated (local time), step pipeline, phase tree with **eval scores**, eval output tails, History session links, **Tokens** rollup (`formatLoopUsage`: e.g. `6.1m tok · 9 turns · reported · 278.8 credits · $2.79`; `cost unknown` only when the engine recorded no cost, e.g. Cursor), plus a note when totals were recomputed from per-session records
@@ -418,7 +417,7 @@ aflt --space copilot-live loop run "$DEF" --fresh
 
 # observe
 aflt --space copilot-live loop status hello-aflt --json
-aflt dashboard --serve   # Loops view at http://127.0.0.1:8787/?space=copilot-live
+aflt dashboard   # Loops view at http://127.0.0.1:8787/?space=copilot-live
 ```
 
 Stop a runaway runner with `aflt --space copilot-live loop stop hello-aflt` only (exact name). Never use `pkill` / `killall` or pattern-matched kills.

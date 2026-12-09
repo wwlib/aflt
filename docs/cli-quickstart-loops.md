@@ -127,10 +127,10 @@ The loop keeps running in the background if you quit the live view. `?` is the f
 The dashboard is a viewer: it never starts or restarts loops on its own. Loops run in the background after the wizard (or `aflt loop start`). **Start**, **Resume**, **Approve**, and **Retry** on the Loops tab start that loop's runner only if nothing is already running it.
 
 ```bash
-aflt dashboard --serve
+aflt dashboard
 ```
 
-`--serve` starts with **no space bound**. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken). In the live view, press **`d`** when a dashboard is already serving.
+One dashboard shows every space. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken). In the live view, press **`d`** when a dashboard is already serving.
 
 ![Dashboard Graph view for space retro-rpg-tui: the project, loop master, loop-init session, and running m0-init](images/quickstart-loops/08-dashboard-graph-early.png)
 
@@ -317,7 +317,7 @@ aflt --interactive          # then press n, pick Tile Quest RPG example
 # aflt space create td-copilot
 # aflt --space td-copilot loop run .agentfleet/loop.json
 # another terminal (then open http://127.0.0.1:8787/?space=td-copilot):
-# aflt dashboard --serve --port 8787
+# aflt dashboard --port 8787
 ```
 
 ### Cursor one block
@@ -337,5 +337,5 @@ aflt --interactive          # then press n; pick Cursor when asked which agent
 # aflt space create td-cursor
 # aflt --space td-cursor loop run .agentfleet/loop.json
 # another terminal (then open http://127.0.0.1:8787/?space=td-cursor):
-# aflt dashboard --serve --port 8787
+# aflt dashboard --port 8787
 ```

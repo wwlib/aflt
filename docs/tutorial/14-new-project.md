@@ -163,12 +163,12 @@ same definition: phase ids, checks, gates, models, prompt files and
 `improveModel`. Editing there keeps fields the form has no input for.
 
 `aflt loop start` needs no dashboard. To also watch it in the browser, serving applies
-the project `space` recorded by `aflt init` when you run `dashboard --serve` from that
+the project `space` recorded by `aflt init` when you run `aflt dashboard` from that
 folder (or honor `--space`). `--space tile-dungeon` is the explicit,
 safe choice when you want to be sure which home the dashboard shows:
 
 ```bash
-aflt --space tile-dungeon dashboard --serve
+aflt --space tile-dungeon dashboard
 ```
 
 ## 5. The gate after live-eval (or M0)

@@ -64,7 +64,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Making of** — `aflt making-of <loop>`: every AI call, commit, diff and artifact of a loop run, with recorded cost.
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
-- **Live dashboard** — `aflt dashboard --serve` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
+- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
 - **Memory** — opt-in `aflt memory` repo: per-project timelines and a root `DASHBOARD.md` in a local git tree.
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.

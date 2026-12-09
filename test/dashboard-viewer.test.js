@@ -382,18 +382,25 @@ describe('dashboard text and CLI', () => {
     assert.deepEqual(bad, []);
   });
 
-  it('--run-loops needs --serve and is documented as going away', () => {
+  it('--run-loops conflicts with --snapshot and is documented as going away', () => {
     const bin = path.join(ROOT, 'bin', 'af.js');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-viewer-cli-'));
     try {
       const env = { ...process.env, HOME: tmp, AGENTFLEET_HOME: path.join(tmp, '.agentfleet'), AGENTFLEET_TEST_HERMETIC: '1' };
-      const help = spawnSync(process.execPath, [bin, 'dashboard', '--help'], { encoding: 'utf8', env });
+      const help = spawnSync(process.execPath, [bin, 'dashboard', '--help'], { encoding: 'utf8', env, timeout: 15000 });
       assert.equal(help.status, 0, help.stderr);
       assert.match(help.stdout, /--run-loops/);
       assert.match(help.stdout, /deprecated/i);
-      const bad = spawnSync(process.execPath, [bin, 'dashboard', '--run-loops'], { encoding: 'utf8', env });
+      const snap = path.join(tmp, 'snap.svg');
+      const bad = spawnSync(process.execPath, [bin, 'dashboard', '--snapshot', snap, '--run-loops'], {
+        encoding: 'utf8',
+        env,
+        timeout: 15000,
+      });
+      assert.equal(bad.signal, null, 'dashboard must exit on its own');
       assert.notEqual(bad.status, 0);
-      assert.match(bad.stderr, /--serve/);
+      assert.match(bad.stderr, /--snapshot/);
+      assert.equal(fs.existsSync(snap), false);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

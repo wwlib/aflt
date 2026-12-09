@@ -18,7 +18,7 @@
 | `aflt ls` / `aflt sync` | List sessions / persist Herdr evidence |
 | `aflt timeline` | Read-only project session tree |
 | `aflt projects` | Read-only project↔repo mappings + validation |
-| `aflt dashboard` | Live activity UI, loops view only (`--serve`) or SVG/HTML snapshot (≠ memory dashboard) |
+| `aflt dashboard` | Live activity UI (serves by default; loops view only) or SVG/HTML snapshot (≠ memory dashboard) |
 | `aflt making-of` | Every AI call, commit, diff and artifact of a loop run (HTML; `--serve`, `--with-files`, `--json`) |
 | `aflt turns backfill` | Import interactive turns into `runs/<id>/turns.jsonl` |
 | `aflt memory` | Opt-in project-memory repo (init / sync / dashboard / config / doc / status; sync/config `--commit`/`--push`) |

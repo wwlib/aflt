@@ -260,7 +260,7 @@ _af() {
       COMPREPLY=( $(compgen -W "--json --project" -- "${cur}") )
       ;;
     dashboard)
-      COMPREPLY=( $(compgen -W "--serve --port --host --snapshot --json --capture-completions --space" -- "${cur}") )
+      COMPREPLY=( $(compgen -W "--port --host --snapshot --json --capture-completions --run-loops --scheduler-dry-run --space --serve" -- "${cur}") )
       ;;
     guide|guides)
       COMPREPLY=( $(compgen -W "$(aflt guide --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).guides.map(g=>g.id).join(" "))}catch{}})') --path --url --json" -- "${cur}") )

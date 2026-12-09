@@ -211,6 +211,57 @@ describe('always-use-spaces policy', () => {
     }
   });
 
+  it('bare aflt dashboard serves (no --serve) and starts with the URL, no space prompt', async () => {
+    const net = require('net');
+    const { spawn } = require('child_process');
+    const probe = net.createServer();
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const freePort = probe.address().port;
+    await new Promise((r) => probe.close(r));
+
+    const env = { ...process.env, HOME: home, AFLT_NO_PORT_PROBE: '1' };
+    delete env.AGENTFLEET_HOME;
+    delete env.AFLT_SPACE;
+    const child = spawn(process.execPath, [afJs, 'dashboard', '--host', '127.0.0.1', '--port', String(freePort)], {
+      env,
+      cwd: home,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c) => {
+      stdout += c;
+    });
+    child.stderr.on('data', (c) => {
+      stderr += c;
+    });
+    try {
+      const url = `http://127.0.0.1:${freePort}/`;
+      for (let i = 0; i < 200 && !stdout.includes(url); i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(stdout.includes(url), `no URL printed; stderr=${stderr} stdout=${stdout}`);
+      const res = await new Promise((resolve, reject) => {
+        require('http').get(`${url}api/spaces`, (r) => {
+          let body = '';
+          r.on('data', (c) => (body += c));
+          r.on('end', () => resolve({ status: r.statusCode, body }));
+        }).on('error', reject);
+      });
+      assert.equal(res.status, 200);
+      assert.equal(stdout.split('\n')[0], url);
+      assert.doesNotMatch(stdout + stderr, /no space bound|choose (one|a space)/i);
+    } finally {
+      if (child.exitCode == null && child.signalCode == null) {
+        child.kill('SIGTERM');
+        await new Promise((r) => child.once('exit', r));
+      }
+    }
+  });
+
   it('dashboard --serve does not auto-pick the first named space', async () => {
     const net = require('net');
     const { spawn } = require('child_process');
