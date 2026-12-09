@@ -75,7 +75,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 ## Screenshots
 
 ![aflt live view — project retro-rpg-tui, loop running m0-init](docs/images/quickstart-loops/07-live-view-running.png)
-*Live view after the Tile Quest RPG start flow creates `retro-rpg-tui`: the loop is running **m0-init** (step 1 of 11), Copilot · Auto. Press `n` to start something new; `d` opens a dashboard that is already serving; `M` opens the making-of page.*
+*Live view after the Tile Quest RPG start flow creates `retro-rpg-tui`: the loop is running **m0-init** (step 1 of 11), Copilot · Auto. Press `n` to start something new; `d` opens the dashboard (starting it if needed); `M` opens the making-of page.*
 
 ![aflt dashboard — star graph of retro-rpg-tui with the live view, every phase completed](docs/images/quickstart-loops/12-dashboard-graph-finished.png)
 *Graph view of the finished loop: the project, its loop master and one completed node per phase session. The live view on top shows the loop finished (37m 46s, 22.9M tokens, 11 runs).*

@@ -420,7 +420,7 @@ describe('live view keys', () => {
   it('session keys: o opens in Herdr, s sends a typed message', async () => {
     const { store, sessionActions } = makeStore();
     selectKey(store, 'session:quick-cli/fix');
-    assert.match(store.view(SIZE).footerText, /o open in Herdr {2}s send message {2}x stop {2}l log/);
+    assert.match(store.view(SIZE).footerText, /o open in Herdr {2}s send message {2}x stop/);
     await store.handleToken('o');
     await store.handleToken('s');
     for (const ch of 'hi') await store.handleToken(ch);
@@ -440,11 +440,34 @@ describe('live view keys', () => {
     assert.equal(store.state.overlay, null);
   });
 
-  it('d shows only when a dashboard is already serving', async () => {
+  it('d is always listed; with no dashboard serving it starts one, then opens it', async () => {
     const opened = [];
-    const without = makeStore();
-    assert.doesNotMatch(without.store.view(SIZE).footerText, /d dashboard/);
-    assert.equal(await without.store.handleToken('d'), false);
+    const ensured = [];
+    const without = makeStore({
+      services: {
+        findDashboard: () => null,
+        ensureDashboard: async (o) => {
+          ensured.push(o);
+          return { ok: true, url: 'http://127.0.0.1:8787/?space=quick-cli', baseUrl: 'http://127.0.0.1:8787/' };
+        },
+        openUrl: async (u) => opened.push(u),
+      },
+    });
+    selectKey(without.store, 'session:quick-cli/doc');
+    assert.match(without.store.view(SIZE).footerText, /d dashboard/);
+    assert.equal(await without.store.handleToken('d'), true);
+    assert.deepEqual(ensured, [{ space: 'quick-cli' }]);
+    assert.deepEqual(opened, ['http://127.0.0.1:8787/?space=quick-cli']);
+    assert.equal(without.store.state.flash, 'Opened the dashboard: http://127.0.0.1:8787/?space=quick-cli');
+    assert.equal(without.store.state.dashboardUrl, 'http://127.0.0.1:8787/');
+
+    const failing = makeStore({ services: { findDashboard: () => null, ensureDashboard: async () => ({ ok: false, url: null }), openUrl: async (u) => opened.push(u) } });
+    await failing.store.handleToken('d');
+    assert.match(failing.store.state.flash, /Start it with: aflt dashboard$/);
+    assert.equal(failing.store.state.flashError, true);
+    assert.equal(opened.length, 1, 'nothing opened when it could not start');
+
+    opened.length = 0;
     const withDash = makeStore({
       services: { findDashboard: () => 'http://127.0.0.1:8790/?space=quick-cli', openUrl: async (u) => opened.push(u) },
     });
@@ -535,7 +558,7 @@ describe('live view keys', () => {
     const empty = makeStore({ snapshot: { generatedAt: fixture.AT, sessions: [], loops: { loops: [] } } });
     const v = empty.store.view(SIZE);
     assert.equal(v.empty, 'Nothing has run yet. Press n to start a loop.');
-    assert.match(v.footerText, /n new {2}P projects {2}\? help {2}q quit/);
+    assert.match(v.footerText, /n new {2}P projects {2}d dashboard {2}\? help {2}q quit/);
     const none = createLiveStore({ noProjects: true, services: fixture.fixtureServices({ listProjects: () => [] }) });
     none.setSnapshot({ generatedAt: fixture.AT, sessions: [], loops: { loops: [] } }, null);
     assert.equal(none.view(SIZE).empty, 'No projects yet. Press n to start a loop from a recipe.');
