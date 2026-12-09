@@ -75,6 +75,8 @@ and phase `eval.*` checks in `.agentfleet/loop.json`. Human briefs live under
 | `protected.fromPhase` | Eval milestone id — fixture/scorer paths lock after that phase |
 | `budget.maxTokens` | Optional cap on total recorded tokens (skipped when usage unknown) |
 
+With `minOverall` / `minTiers` / `noRegress`, the check's stdout should end with exactly one JSON score object; other output may precede it, and logs belong on stderr or in a file. The runner parses the last score-like object in stdout (then stderr) and reports `eval output contained no parseable score JSON (…)` when there is none.
+
 **live-eval ordering:** script phase `live-eval` immediately after the eval milestone, then `gate: "approve"` on the following phase so the human sees a live baseline at the gate. Details: [09 — Loops](09-loops.md) (eval contract + gates), [14 — New project](14-new-project.md).
 
 ## Self-improve example
