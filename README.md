@@ -29,9 +29,9 @@
 
 ## Quick start
 
-1. **Install** from a checkout: `git clone https://github.com/wwlib/aflt && cd aflt && npm install && npm link` (or symlink `bin/af.js`; see [Install](#install)). You also need an engine CLI installed and signed in: Cursor (`cursor-agent`) or GitHub Copilot (`copilot`).
-2. **Open the live view:** `aflt --interactive` (needs a terminal; it shows every project at once).
-3. **Press `n`** to start the wizard: choose *A loop from a recipe*, pick a recipe (*Quick CLI example* is short; *Tile Quest RPG example* builds a game), then the agent, the model and the project folder, and **Start**. The loop keeps running in the background and the live view comes back with it selected.
+1. **Install** with npm from GitHub: `npm install -g github:wwlib/aflt` (contributors can clone and `npm link`; see [Install](#install)). You also need an engine CLI installed and signed in: Cursor (`cursor-agent`) or GitHub Copilot (`copilot`).
+2. **Open the wizard:** `aflt --interactive --view wizard` (needs a terminal). Plain `aflt --interactive` opens the main live view instead; press `n` there to start the wizard.
+3. **Set up the loop:** choose *A loop from a recipe*, pick a recipe (*Quick CLI example* is short; *Tile Quest RPG example* builds a game), then the agent, the model and the project folder, and **Start**. The loop keeps running in the background and the live view comes back with it selected.
 
 ![Start flow: What do you want to start? A loop from a recipe is selected](docs/images/quickstart-loops/01-wizard-start-type.png)
 
@@ -90,10 +90,13 @@ More (History, Sessions, Loops, Herdr panel, tile-dungeon runs, making-of with C
 
 ## Install
 
-aflt is **not yet published on the npm registry** (`npm install -g aflt` returns 404). Install from a checkout; it needs **Node ≥ 20.10**:
+The simplest install is **npm from GitHub**. aflt is **not yet published on the npm registry** (`npm install -g aflt` returns 404). It needs **Node ≥ 20.10** and **git**:
 
 ```bash
-git clone https://github.com/wwlib/aflt && cd aflt && npm install && npm link
+npm install -g github:wwlib/aflt
+
+# Contributors, from a checkout:
+# git clone https://github.com/wwlib/aflt && cd aflt && npm install && npm link
 # or, instead of npm link, symlink the three command names:
 # for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
