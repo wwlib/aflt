@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.12.0" src="https://img.shields.io/badge/version-1.12.0-blue"/>
+  <img alt="version 1.13.0" src="https://img.shields.io/badge/version-1.13.0-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.12.0):** the aflti redesign — an Ink live view for every project, a start flow that asks engine, model and project folder, loops that start their own background runners, and a viewer-only dashboard — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.13.0):** loop eval and dashboard fixes — failed eval gates are named in retries, needs-human.json and status, History and Graph show every loop phase (including command-only steps) and fold earlier runs under the current one, eval score JSON is found after other output, and a slimmer README whose reference pages are served by `aflt guide` — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
