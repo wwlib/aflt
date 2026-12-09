@@ -513,6 +513,22 @@ body {
 .history-state.failed { color: var(--state-failed); border-color: var(--state-failed); }
 .history-row.session.waiting .history-state,
 .history-row.session.awaiting-input .history-state { border-style: dashed; }
+/* Command-only loop step: lighter row, square mark, "no agent" badge. */
+.history-row.loop-phase { opacity: 0.78; }
+.history-row.loop-phase .title { font-weight: 400; font-style: italic; }
+.history-row.loop-phase .phase-mark { color: var(--cp-text-muted); cursor: default; }
+.history-row.loop-phase.current { opacity: 1; }
+.no-agent-badge,
+.previous-run-badge {
+  flex: 0 0 auto;
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.25rem;
+  border: 1px dashed var(--cp-border-strong);
+  color: var(--cp-text-muted);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+}
+.history-row.previous-run { opacity: 0.7; }
 .history-row.group.no-sessions {
   color: var(--cp-text-muted);
   opacity: 0.92;
@@ -1515,6 +1531,16 @@ a.loops-btn { display: inline-block; text-decoration: none; }
 .leaf.completed { fill: var(--state-completed); }
 .leaf.failed { fill: var(--state-failed); }
 .leaf.awaiting-input { fill: var(--state-waiting); }
+/* Command-only loop step (no agent): small dashed square, translucent fill. */
+.leaf.phase {
+  fill-opacity: 0.35;
+  stroke: var(--cp-node-color);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 2;
+}
+.phase-label { fill: var(--cp-text-muted); font-size: 10px; font-weight: 400; }
+.edge.loop-phase,
+.edge.previous-run { stroke-dasharray: 3 3; }
 .waiting-indicator { pointer-events: none; }
 .waiting-ring {
   fill: none;
