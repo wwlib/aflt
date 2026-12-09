@@ -157,6 +157,12 @@ real backend exists:
   `eval.noRegress` (compare to the previous live line in `eval/history.jsonl`)
   instead of fragile regexes. Legacy `passRegex` still works when the contract
   fields are omitted.
+- **Score output rule** — with `minOverall` / `minTiers` / `noRegress`, the
+  check's stdout should end with exactly one JSON score object. Other output
+  (test reports, progress) may come before it; send logs to stderr or a file.
+  aflt parses stdout first (the last complete object with `overall`, `tiers` or
+  `score`, any nesting depth), then stderr. When no score JSON is found the
+  phase fails with `eval output contained no parseable score JSON (…)`.
 - **Fixture tier coverage (eval milestone)** — before `protected.fromPhase` locks
   paths, the eval milestone must seed **every tier** named in human guidance
   (use the tier names your scorer defines — for example memory `facts`,
@@ -189,7 +195,11 @@ real backend exists:
 - **Freeze eval assets** — after the eval milestone, set loop-level
   `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
   so only that milestone (and earlier phases) could write those paths; later
-  phases and improve rounds must not edit them.
+  phases and improve rounds must not edit them. Protect scorer code and
+  fixtures (`scripts/eval/**`, `eval/fixtures/**`, `eval/*.mjs`), not all of
+  `eval/**`. Entries are evaluated in order (last match wins); `!pattern`
+  excludes a path again. `eval/history.jsonl` is never protected unless listed
+  exactly, so the live eval may append to it.
 - **Live eval script phase** — add `"type": "script"` with
   `eval.command: node scripts/eval/eval.js --json --live --write`,
   `eval.minOverall` and/or `eval.minTiers` and/or `eval.noRegress` (not

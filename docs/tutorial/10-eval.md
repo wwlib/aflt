@@ -75,6 +75,25 @@ and phase `eval.*` checks in `.agentfleet/loop.json`. Human briefs live under
 | `protected.fromPhase` | Eval milestone id — fixture/scorer paths lock after that phase |
 | `budget.maxTokens` | Optional cap on total recorded tokens (skipped when usage unknown) |
 
+With `minOverall` / `minTiers` / `noRegress`, the check's stdout should end with exactly one JSON score object; other output may precede it, and logs belong on stderr or in a file. The runner parses the last score-like object in stdout (then stderr) and reports `eval output contained no parseable score JSON (…)` when there is none.
+
+**When a gate fails:** the runner names every gate that failed. The fix prompt sent to the agent starts with a block like this:
+
+```text
+Failed gates:
+- minTiers.reference (missing_tier): minTiers.reference: tier missing from eval output (needs >= 80) (counts.reference=0: the dataset may have no cases for this tier yet) (the scorer reported ok: true, but this gate failed)
+```
+
+The same names appear in the `loop.phase.eval_failed` history line, in `aflt loop status` (`failed gates:`, also while retries run), `--json` (`gateFailures`) and the Loops tab. A missing tier is treated like any other failed gate: the phase keeps retrying up to `maxFixAttempts`, so check the dataset or config that produces the tier before changing source. If the loop then stops for a human, `needs-human.json` carries the same list, and its `lastError` begins with `Failed gates: …`:
+
+```json
+"gateFailures": [
+  { "gate": "minTiers.reference", "kind": "missing_tier", "reason": "minTiers.reference: tier missing from eval output (needs >= 80) …" }
+]
+```
+
+Kinds: `no_score_json`, `missing_overall`, `below_min`, `no_tiers`, `missing_tier`, `regressed`, `invalid_regex`, `no_match`.
+
 **live-eval ordering:** script phase `live-eval` immediately after the eval milestone, then `gate: "approve"` on the following phase so the human sees a live baseline at the gate. Details: [09 — Loops](09-loops.md) (eval contract + gates), [14 — New project](14-new-project.md).
 
 ## Self-improve example
