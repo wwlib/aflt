@@ -1567,6 +1567,7 @@ async function cmdLoopInit(argvRest) {
     process.stderr.write(`WARNING (isolation): ${w.message}\n`);
   }
   if (!result.ok) {
+    printWarnings(result.warnings);
     process.stderr.write(`loop init failed: ${result.error || 'the draft did not pass the checks'}\n`);
     for (const e of result.errors || []) process.stderr.write(`  error: ${e}\n`);
     if (result.attempts && result.attempts.length) {
@@ -2255,8 +2256,12 @@ async function cmdWizard(argv) {
     fail(result.error || 'wizard failed');
     return;
   }
-  if (result.json) emitJson(result.json);
-  else if (result.text) process.stdout.write(result.text);
+  const warnings = result.warnings || [];
+  if (result.json) emitJson(warnings.length ? { ...result.json, warnings } : result.json);
+  else {
+    printWarnings(warnings);
+    if (result.text) process.stdout.write(result.text);
+  }
 }
 
 /** aflt models: model ids an engine accepts (live list, 24 h cache, or built-in). */
@@ -9919,9 +9924,11 @@ async function cmdLoop(argv) {
         keepOwnModel: result.keepOwnModel,
         checked: Boolean(result.check && result.check.checked),
         copies: result.copies,
+        warnings: result.warnings || [],
       });
       return;
     }
+    printWarnings(result.warnings);
     const lines = [
       result.phaseId
         ? `Phase ${result.phaseId} of loop "${result.name}" will use ${result.model} the next time it runs.`
