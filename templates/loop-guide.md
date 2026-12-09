@@ -195,7 +195,11 @@ real backend exists:
 - **Freeze eval assets** — after the eval milestone, set loop-level
   `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
   so only that milestone (and earlier phases) could write those paths; later
-  phases and improve rounds must not edit them.
+  phases and improve rounds must not edit them. Protect scorer code and
+  fixtures (`scripts/eval/**`, `eval/fixtures/**`, `eval/*.mjs`), not all of
+  `eval/**`. Entries are evaluated in order (last match wins); `!pattern`
+  excludes a path again. `eval/history.jsonl` is never protected unless listed
+  exactly, so the live eval may append to it.
 - **Live eval script phase** — add `"type": "script"` with
   `eval.command: node scripts/eval/eval.js --json --live --write`,
   `eval.minOverall` and/or `eval.minTiers` and/or `eval.noRegress` (not
