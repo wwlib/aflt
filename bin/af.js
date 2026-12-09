@@ -9515,6 +9515,7 @@ async function cmdLoop(argv) {
             `${pad(row.name, 24)} ${pad(row.status, 10)} active=${row.active ? 'y' : 'n'} phase=${phaseCol} updated=${row.updatedAt || '-'}` +
               (row.gate && row.gate.waiting && row.gate.costSoFar ? ` cost=${row.gate.costSoFar.text}` : '') +
               (row.diagnosis ? `  << ${row.diagnosis.kind}: ${row.diagnosis.reason}` : '') +
+              (row.staleNeedsHuman ? `  (needs-human.json is stale (status=${row.status}))` : '') +
               '\n'
           );
           if (row.diagnosis) {
@@ -9578,6 +9579,9 @@ async function cmdLoop(argv) {
           `stopRequested: ${result.stopRequested}`,
           `pauseRequested: ${result.pauseRequested}`,
           result.lastError ? `lastError: ${result.lastError}` : null,
+          result.staleNeedsHuman
+            ? `needs-human.json is stale (status=${result.status}); the loop no longer needs a human`
+            : null,
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
