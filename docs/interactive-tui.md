@@ -1,92 +1,148 @@
-# `aflt --interactive` terminal UI
+# `aflt --interactive` live view
 
-Optional terminal UI built with [neo-blessed](https://www.npmjs.com/package/neo-blessed) (optional dependency).
+One screen that answers three questions: what is running, does anything need me, and what should I do about it. It is built with [Ink](https://www.npmjs.com/package/ink) and React (both optional dependencies, loaded only when you open the live view).
 
 ## Install
 
 From the aflt package directory:
 
 ```bash
-npm i neo-blessed
+npm i ink react
 ```
+
+Without them, `aflt --interactive` prints that install hint and exits `1`.
 
 ## Launch
 
-Requires a TTY and a named space (same rules as other commands):
+Requires a TTY (without one it exits `1` with a message and never hangs). The live view shows every project (named space under `~/.agentfleet/spaces/`) at once, so it takes no project:
 
 ```bash
-aflt --space myspace --interactive
+aflt --interactive
+aflt --interactive --select my-loop                 # select that loop
+aflt --interactive --select myproject/my-loop       # the same, when two projects have a loop of that name
+aflt --interactive --view loops                     # select the first loop
+aflt --interactive --view alerts                    # select the first row that needs you
 ```
 
-`-i` is **not** the TUI flag (it remains the resume/import picker).
+A global `--space` is ignored here (never an error); press `P` to show one project. `-i` is **not** the live view flag (it remains the resume/import picker).
 
-## Views
+Each loop and session row belongs to its project: its status, whether its runner is alive, its details, log, making-of page and dashboard link (`?space=<project>`), and every key that acts on it use that project, whatever folder or project you started the live view from. Reading many projects stays cheap: a project with no loops and no sessions is skipped after a quick check, and a project whose files have not changed and that has nothing running reuses its last reading for up to 30 seconds.
 
-| Key | View |
-|-----|------|
-| `Tab` (cycles) or `1` | Fleet (sessions) |
-| `2` | Loops |
-| `3` | Alerts |
-| `4` or `w` | Wizard (multi-step project recipes) |
+## Layout
 
-## Wizard
+```
+ aflt · all projects                                                 3 needs you · updated 14:12:31
+┌─────────────────────────────────────────────────────┐┌───────────────────────────────────────────┐
+│ Loops · quick-cli                                   ││ quick-cli                                 │
+│ ▾ quick-cli       loop · running                    ││ Running · step 2 of 4 · m1-count          │
+│     m0-init        finished                         ││ Started 14:00 · 12m 0s so far             │
+│   ● m1-count       running                          ││ Project: quick-cli                        │
+│     eval           not started                      ││ AI: Cursor · claude-opus-5-5-high         │
+│     plan-next      planning next steps              ││ Limits: none · 41k tokens · 6 runs        │
+│ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
+│     m1-count       finished                         ││                                           │
+│     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │
+│ ▾ stale-loop    ! loop · not running                ││   last output 2 min ago · 14 calls so far │
+│     m0             not started                      ││ Last: m0-init passed                      │
+│ ▸ old-loop        loop · finished                   ││                                           │
+│ Other sessions · quick-cli                          ││ Notes (1)                                 │
+│   ! fix-tests      waiting for you                  ││   · m0-init used Auto; claude-opus-5.5    │
+│     doc-bot        idle                             ││ isn't available  (x2)                     │
+│                                                     ││ Recent                                    │
+│                                                     ││   14:12 m1-count started                  │
+│                                                     ││   14:11 m0-init passed                    │
+│                                                     ││   14:00 m0-init started                   │
+└─────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
 
-Project wizards walk through data-driven recipes (built-in under `lib/interactive/recipes/`, plus user recipes in `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/`). Built-ins include `quick-example` (short CLI loop) and `retro-rpg-example`. See [wizard-recipes.md](wizard-recipes.md).
+ ↑↓ move  enter fold  p pause  x stop  m model  l log  n new  P projects  ? help  q quit
+```
 
-Flow:
+- **List (left).** The list is as wide as its longest status needs, up to about half the screen (so *waiting for you (approval)* is never cut at 120 columns); only a terminal too narrow for that cuts a row, with `…`. Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
+- **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step (while an AI step runs, the line under *Now:* says how long ago the engine last printed and how many calls it made so far: `last output 2 min ago · 14 calls so far`, `no output yet · started 3 min ago`, or after 10 quiet minutes `no output for 12 min` in yellow; a quiet step is still running and is not called stopped), the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
+- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, limits `L`, jump `!`, log `l`, then `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` when a dashboard is already serving.
+- **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
-1. **Picker** — choose a recipe (`j`/`k`, `Enter`). `q` exits the interactive UI.
-2. **Variables** — split layout: scrollable variable list (label, current value, type) with `>` on the selected row; field hints or model/engine pick lists in the side pane when open; resolved JSON preview in the bottom pane (sized to the pane; box title only, no duplicate heading). Text entry: type literally, **`Enter`** save, **`Esc`** cancel, **`Backspace`** deletes. If a saved state file exists for this recipe + variables, you are asked **Resume previous progress? (`y`/`n`)** before continuing. `r` continues to steps when everything validates.
-3. **Steps** — split view: step list, detail (commands with variables substituted, review gate, commit preview), and an **output** pane. `r` runs the selected step (not necessarily the machine cursor). Failed steps show **`r` retry** (failed step, even if selection moved), **`s` skip**, **`a` abort**; moving to another step clears the failure prompt. Empty Fleet/Loops/Alerts views show a short dim placeholder line.
+Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
 
-State persists under `$AGENTFLEET_HOME/wizard-state/` (atomic write; declining resume keeps the old file until a new run overwrites it). The wizard never runs `git push` unless a step sets `allowPush: true` and you confirm. Steps with `commits: true` show the exact `git` command(s) and cwd; press **`y`** to run once.
+## Keys
 
-`aflt` step kinds spawn `node <package>/bin/af.js …` (same CLI as your install).
+| Key | Where | What it does |
+|-----|-------|--------------|
+| `↑` `↓` / `j` `k` | anywhere | Move |
+| `enter` | loop | Fold / unfold its steps |
+| `!` | anywhere | Jump to the next row that needs you |
+| `a` | loop or step waiting for approval | Approve and continue |
+| `f` | loop with a problem | Do the suggested fix: start it now, start it again, try the failed step again, raise or remove the limit that stopped it |
+| `p` | running loop | Pause after the current step |
+| `r` | paused or stopped loop | Start it again |
+| `x` | loop or busy session | Stop (asks first) |
+| `c` | finished loop | Continue with new steps from its loop file (asks first) |
+| `m` | loop | Change the model (applies from the next step) |
+| `L` | loop | Change a limit (tokens, runs, hours, steps) |
+| `M` | loop | Open the making-of page |
+| `t` | failed step | Try that step again (asks first) |
+| `l` | loop, step, session | Log (follows new lines; `F` stops following) |
+| `o` | session with a Herdr pane | Open it in Herdr |
+| `r` | session | Resume in Herdr (asks first) |
+| `s` | session | Send a message |
+| `d` | anywhere | Open the dashboard, only shown when one is already running |
+| `n` | anywhere | Start a loop from a recipe or a one-off task |
+| `P` | anywhere | Show one project or all of them (when you have more than one) |
+| `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
+| `q` / `Ctrl-C` | anywhere | Quit |
 
-Non-TTY: `aflt wizard --list`, `aflt wizard quick-example --dry-run --print [--json]` (or any recipe id).
+Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
 
-### Wizard keybindings (by phase)
+### Overlays
 
-Press **`?`** in Wizard view for phase-specific help in the overlay.
+- **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
+- **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
+- **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
+- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
 
-| Phase | Keys |
-|-------|------|
-| Picker | `j`/`k` move · `Enter` select · `q` quit interactive |
-| Variables | `j`/`k` move field · `Space`/`t` toggle bool · `Enter` open model/engine list or edit string/path/port · `e` edit text · `/` or `e` model free text when on **model** · `r` continue · `Esc`/`q` back to picker |
-| Model list | Label: *Which model should the loop use?* · `j`/`k` · `Enter` accept · `/`/`e` free text · `Esc` cancel |
-| Engine list | `j`/`k` · `Enter` accept (refreshes model list; keeps custom model or resets to default if invalid) |
-| Steps | `Tab` cycle views · `j`/`k` · `r` run · `s` skip · `e` edit command (this run only) · `f` output **follow:on/off** (tail when on) · `PageUp`/`PageDown` or `{`/`}` scroll Detail · `x` cancel child · `Esc`/`q` picker |
-| Choice step | `j`/`k` option · `Enter` run |
-| Review gate (pending) | `j`/`k` checklist · `[`/`]` prev/next step · `Space`/`t` toggle · `v` file pane · `r` run checks (passes when all ticked) · `y` override once checks failed (**one `r`, then one `y`**) |
-| Review gate (done) | `j`/`k` move step like any other step |
-| Commit confirm | `y` run · `Esc`/`N` cancel |
-| Failure | `r` retry · `s` skip · `a` abort |
+## Starting something new (`n`, `aflt wizard`)
 
-`Ctrl-C` quits immediately and sends **SIGTERM** to any child started by the wizard.
+`n` closes the live view and runs the start flow in the same terminal (the process keeps hold of the terminal while the prompts run, so it cannot exit between the two screens), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. The live view always comes back: with the new loop selected after a start, unchanged after you cancel or if the flow fails (if `P` was hiding its project, all projects are shown again).
 
-## Fleet / other views
+`aflt wizard [recipe]` on a terminal runs the same flow, built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 
-| Key | Action |
-|-----|--------|
-| `j` / `k` or arrows | Move selection |
-| `Enter` | Session detail (Fleet) |
-| `Esc` / `Backspace` | Back to list |
-| `f` | Toggle log follow (detail) |
-| `o` | Focus session in Herdr (background) |
-| `n` | New headless `aflt run` (editor prompt) |
-| `m` | Send follow-up message (confirm) |
-| `r` | Resume in Herdr (confirm) |
-| `x` | Stop session (confirm) |
-| `y` | Confirm pending action |
-| `N` | Cancel confirm |
-| `R` | Refresh snapshot now |
-| `a` | Acknowledge selected alert |
-| `A` | Clear all alerts |
-| Status bar | Local **`HH:MM:SS`** time from snapshot `generatedAt` |
-| `b` / `h` / `H` | Toggle bell / alert highlight / alert count (flash confirms) |
-| `h` | Toggle alert row highlight |
-| `H` | Toggle alert count in status bar |
-| `?` | Help overlay |
-| `q` / `Ctrl-C` | Quit |
+```bash
+npm i @clack/prompts
+aflt wizard                      # pick a recipe
+aflt wizard quick-example        # skip the recipe question
+aflt wizard quick-example --set model=gpt-5   # skip the model question
+aflt wizard quick-example --set engine=copilot --set project=my-app
+```
 
-State collection runs in a worker thread so key handling stays responsive. Herdr is re-probed at most every 10 seconds inside the worker.
+1. **Which recipe?** — skipped when you name one. Built-ins: `quick-example`, `retro-rpg-example`; your own in `~/.agentfleet/recipes/` (see [wizard-recipes.md](wizard-recipes.md)).
+2. **Which agent should do the work?** — Cursor or Copilot (Cursor is the default). An engine that is not installed here is still listed, marked *not installed here*.
+3. **Which model?** — the list comes from the engine you chose (`cursor-agent models`, or Copilot's known ids); Cursor's default is `auto`. Type to filter (`opus 5.5` finds `claude-opus-5-5-high`); *All N models…* shows the full list; a typed id that is not listed can be used as is and is checked with the engine first. A rejected id is shown with the engine's message and a *did you mean* suggestion; it is never accepted or swapped silently. Changing the engine starts the model back at Auto, since an id from one engine is not valid in another.
+4. **Project folder** — a text question prefilled with `<current folder>/<name>`, where the name is the recipe's default (for example `quick-cli`) or the first free one: `quick-cli`, `quick-cli-2`, `quick-cli-3`… A name is free when there is no folder of that name, no named space of that name, and no loop of that name in it. A setup of the same recipe that stopped part way keeps its name so it is picked up. The last part of the path is the project name. It is normalized to lowercase letters, digits and dashes (`Retro RPG v1.2` → `retro-rpg-v1-2`; you are told when it changes), and the folder, the space and the loop all use that one name. The folder must be inside a folder that already exists; a problem is shown as you press Enter.
+5. **Summary** — every other setting as a plain line (folder, AI, approvals, tools, limits, git, brief) with **Start** / **Change a setting…** / **Cancel**. Changing a setting returns to the summary.
+6. **Progress** — one line per step while the steps run in the background (no per-step keys). The plan check runs by itself; when it finds a problem you get *Write the plan again* / *Start anyway* / *Open the plan in your editor* / *Show the full log* / *Stop here*. Problems that could push code or let the AI change its own tests cannot be skipped.
+7. **Live view** — `aflt --interactive --view loops --select <project>/<loop>` opens with the new loop selected.
+
+Every question is a visible prompt; `Esc` goes back one question (from the first one it cancels). A value given with `--set` (`engine`, `model`, `project`, `projectsDir`) is not asked. Recipes may add questions with `"ask": true` on a variable. Recipe, engine, a model change, the suggested folder and Start are one key each: `scripts/aflti-keypress-count.js` counts 6 keys for `quick-example` (5 with the recipe named); the test fails above 7.
+
+**Rerunning.** Progress is saved per recipe and project folder under `~/.agentfleet/wizard-state/` and keeps step results only, never answers. Run `aflt wizard` again with the same recipe and folder and it picks up from the step that failed; finished steps are never repeated (the project folder, commits, the loop file and the loop itself). Answers always come from the current summary; if a changed answer affects a finished step, the summary says it runs again with the new settings. When the folder already holds a finished project the flow offers *Watch it*, *Start a new one as <name>-2*, or *Change a setting…*.
+
+The start flow never pushes unless a recipe step sets `allowPush: true` (the summary's git line says so). Local commits are covered by the summary's *Makes local commits; never pushes* line. `aflt` steps run `node <package>/bin/af.js …` (same CLI as your install) in the project's own space.
+
+Non-TTY (unchanged): `aflt wizard --list [--json]`, `aflt wizard quick-example --dry-run --print [--json]`, `--set name=value`.
+
+## Colors
+
+The terminal's own foreground and background everywhere; no background colors. The selected row is inverse video. Color appears only on status words and dots (green running or finished, yellow waiting, red failed or stopped, dim not started). `NO_COLOR` turns color off (bold, dim and inverse stay).
+
+## Under the hood
+
+Status is read every few seconds in a worker thread (`lib/interactive/collector-worker.js` → `live/spaces-snapshot.js`, one `fleet-snapshot.collectStateForHome` per project; the live view never loads `lib/dashboard.js`), so keys stay responsive and the UI thread never reads state files; Herdr is probed at most every 10 seconds. Code: `lib/interactive/live/` (`rows.js` list, `keymap.js` the one table behind both the footer and the key handler, `detail.js`, `store.js`, `app.js` Ink components, `loop-actions.js`, `services.js`).
+
+Print a frame from built-in example data, without a terminal or any real loops:
+
+```bash
+node scripts/aflti-live-snapshot.js
+node scripts/aflti-live-snapshot.js --select loop:quick-cli/quick-cli-2 --keys "?" --columns 100 --rows 24
+```
+
+Tests: `test/interactive-live.test.js` (frame snapshot in `test/fixtures/aflti-live-frame.txt`; refresh with `UPDATE_SNAPSHOTS=1`), `test/interactive-spaces.test.js` (two projects), `test/interactive.test.js`.

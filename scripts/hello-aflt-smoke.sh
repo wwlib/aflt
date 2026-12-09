@@ -18,7 +18,6 @@ cleanup() {
 trap cleanup EXIT
 
 unset AGENTFLEET_HOME
-export AFLT_SPACE="$SPACE_NAME"
 export AGENTFLEET_ENGINE=cursor
 
 (

@@ -10,11 +10,11 @@ describe('nested eval env + failover display', () => {
       AFLT_NOTIFY_URL: 'http://x/hook',
       AFLT_NOTIFY_KEY: 'k',
       AFLT_NOTIFY_HEADER: 'X-Key',
-      AFLT_SPACE: 'self-eval-abc-t2',
+      AFLT_PROJECT: 'self-eval-abc-t2',
       PATH: '/bin',
     };
     assert.equal(notify.stripNotifyEnv(env), env);
-    assert.deepEqual(env, { AFLT_SPACE: 'self-eval-abc-t2', PATH: '/bin' });
+    assert.deepEqual(env, { AFLT_PROJECT: 'self-eval-abc-t2', PATH: '/bin' });
     assert.equal(notify.stripNotifyEnv(null), null);
   });
 

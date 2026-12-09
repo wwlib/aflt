@@ -4,9 +4,9 @@
 #   mkdir ~/my-dungeon && cd ~/my-dungeon
 #   /path/to/aflt/examples/loops/hello-aflt/install.sh
 # Then: git init && git add -A && git commit -m "Seed hello-aflt"
-#       aflt space create hello-aflt && export AFLT_SPACE=hello-aflt
-#       aflt loop validate .agentfleet/loop.json
-#       aflt loop run .agentfleet/loop.json
+#       aflt space create hello-aflt
+#       aflt --space hello-aflt loop validate .agentfleet/loop.json
+#       aflt --space hello-aflt loop run .agentfleet/loop.json
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 SEED="$ROOT/seed"
@@ -17,6 +17,6 @@ fi
 cp -R "$SEED/." .
 echo "install: copied hello-aflt seed into $(pwd)"
 echo "next: git init && git add -A && git commit -m 'Seed hello-aflt'"
-echo "      aflt space create hello-aflt && export AFLT_SPACE=hello-aflt"
-echo "      aflt loop validate .agentfleet/loop.json"
-echo "      aflt loop run .agentfleet/loop.json"
+echo "      aflt space create hello-aflt"
+echo "      aflt --space hello-aflt loop validate .agentfleet/loop.json"
+echo "      aflt --space hello-aflt loop run .agentfleet/loop.json"

@@ -1,0 +1,24 @@
+ aflt · all projects                                                 3 needs you · updated 14:12:31
+┌─────────────────────────────────────────────────────┐┌───────────────────────────────────────────┐
+│ Loops · quick-cli                                   ││ quick-cli                                 │
+│ ▾ quick-cli       loop · running                    ││ Running · step 2 of 4 · m1-count          │
+│     m0-init        finished                         ││ Started 14:00 · 12m 0s so far             │
+│   ● m1-count       running                          ││ Project: quick-cli                        │
+│     eval           not started                      ││ AI: Cursor · claude-opus-5-5-high         │
+│     plan-next      planning next steps              ││ Limits: none · 41k tokens · 6 runs        │
+│ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
+│     m1-count       finished                         ││                                           │
+│     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │
+│ ▾ stale-loop    ! loop · not running                ││ Last: m0-init passed                      │
+│     m0             not started                      ││                                           │
+│ ▸ old-loop        loop · finished                   ││ Notes (1)                                 │
+│ Other sessions · quick-cli                          ││   · m0-init used Auto; claude-opus-5.5    │
+│   ! fix-tests      waiting for you                  ││ isn't available  (x2)                     │
+│     doc-bot        idle                             ││                                           │
+│                                                     ││ Recent                                    │
+│                                                     ││   14:12 m1-count started                  │
+│                                                     ││   14:11 m0-init passed                    │
+│                                                     ││   14:00 m0-init started                   │
+└─────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
+
+ ↑↓ move  enter fold  p pause  x stop  m model  l log  n new  P projects  ? help  q quit

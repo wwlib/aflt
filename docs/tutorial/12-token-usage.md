@@ -9,7 +9,7 @@
 - Know the per-call records loop phases keep (`calls.jsonl`) and the `aflt making-of` page
 - Stay honest about accuracy — no USD estimated from tokens
 
-Stay in the throwaway space: `--space tutorial` or `AFLT_SPACE=tutorial`. There is **no** `usage` subcommand on the CLI — token counts are recorded automatically on runs and turns.
+Stay in the throwaway space: pass `--space tutorial`. There is **no** `usage` subcommand on the CLI — token counts are recorded automatically on runs and turns.
 
 ## What gets recorded
 
@@ -135,7 +135,7 @@ Expand a call to see what was new in that request, what the model returned (text
 
 ## Dashboard History
 
-When you open the live UI (`aflt dashboard`; pick the space in the header dropdown or preselect it with `--space` — see [03 — Dashboard](03-dashboard.md); History screenshot: [dashboard-history.png](../images/dashboard-history.png)):
+When you open the live UI (`aflt dashboard`; pick the space in the header dropdown, or pass `--space` to preselect it — see [03 — Dashboard](03-dashboard.md); History screenshot: [dashboard-history.png](../images/dashboard-history.png)):
 
 - **Tree rows** — compact token meta (`10.2k tok · 254:1`, with `~` when estimated/partial)
 - **Gantt marker hover** — a usage line like `10,155 in → 40 out (254:1) · reported`
@@ -143,6 +143,8 @@ When you open the live UI (`aflt dashboard`; pick the space in the header dropdo
 - **Per-turn bar chart** — input (top) vs output (bottom) for recent turns; estimated/partial bars are dashed / faded
 
 The Loops view shows the per-loop token rollup and recorded cost in each row and in the detail (`6.1m tok · 9 turns · reported · 278.8 credits · $2.79` for the Copilot Sonnet hello-aflt run; Cursor loops say `cost unknown` because Cursor records no cost). The rollup is recomputed at read time from the phase sessions' turns, de-duplicated (and mid-run estimated transcript turns are deferred until reported usage arrives), so loops recorded before the double-count fix show corrected totals (that Sonnet run's stored rollup said 10.4M tokens; it is 6.1M) with a note in the detail only when `usageRollupVersion` is missing; `state.json` is not rewritten. Copilot credits come from the same per-call usage records as the making-of page when older turns lack them. Use `aflt making-of` for per-call and per-phase figures.
+
+The dashboard, `aflt --interactive` and `aflt loop status [--json]` all get a loop's totals from the same function and always read the loop's own space, so they show the same number. When any step has engine-reported usage, the loop total counts reported turns only (a step killed before the engine reported anything leaves only an estimate; the detail says `1 estimated not counted`). The total is marked estimated (`~900 tok · 1 turn · estimated`) only when no step has reported usage. Cursor reports a run's tokens once, when the run ends, so a running Cursor step adds its tokens at the end; its calls show while it runs (see [the making-of page](../cli-quickstart-loops.md#see-exactly-how-it-was-built-making-of)).
 
 History lists each headless loop phase once (a matching Cursor transcript twin is dropped). Prompt teasers strip Cursor `<timestamp>` / `<user_query>` wrappers, then the plan-mode / pkill preamble.
 
@@ -221,9 +223,8 @@ aflt --space tutorial turns backfill --engine all --json
 ```bash
 aflt space create tutorial
 unset AGENTFLEET_HOME
-export AFLT_SPACE=tutorial   # or keep passing --space tutorial
-aflt space current
-aflt run "usage-probe" --engine cursor \
+aflt --space tutorial space current
+aflt --space tutorial run "usage-probe" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \
   --mode ask --cwd "$PWD" --timeout 180 --dry-run --json
 aflt help | grep -n output-format

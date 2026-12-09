@@ -22,10 +22,8 @@ const {
 } = require('../lib/interactive/viewmodel');
 const { readLogTail, tailForSession } = require('../lib/interactive/logtail');
 const { SnapshotCollector } = require('../lib/interactive/collector');
-const { loadBlessed, missingBlessedMessage } = require('../lib/interactive/blessed-load');
+const { loadInk, missingInkMessage } = require('../lib/interactive/ink-load');
 const { requireTty } = require('../lib/interactive/index');
-
-// Importing index does not start the TUI; avoid loadBlessed() here (can block on some terminals).
 
 describe('interactive args', () => {
   it('parseInteractiveArgv detects --interactive and strips it', () => {
@@ -174,12 +172,15 @@ parentPort.on('message', (msg) => {
   });
 });
 
-describe('interactive neo-blessed optional', () => {
-  it('missingBlessedMessage mentions npm i', () => {
-    assert.match(missingBlessedMessage(), /npm i neo-blessed/);
+describe('interactive ink optional', () => {
+  it('missingInkMessage names the packages to install', () => {
+    assert.match(missingInkMessage(), /npm i ink react/);
   });
-  it('loadBlessed is a function', () => {
-    assert.equal(typeof loadBlessed, 'function');
+  it('loadInk returns ink and React when installed', async () => {
+    const loaded = await loadInk();
+    assert.ok(loaded, 'ink and react are installed for tests');
+    assert.equal(typeof loaded.ink.render, 'function');
+    assert.equal(typeof loaded.React.createElement, 'function');
   });
 });
 

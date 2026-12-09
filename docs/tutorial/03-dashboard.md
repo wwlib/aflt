@@ -2,7 +2,7 @@
 
 **Goals**
 
-- Start `aflt dashboard` and switch between spaces in the UI
+- Start `aflt dashboard` (one server views every space)
 - Know History vs Graph vs Loops, and the Gantt timeline
 - Distinguish the live UI from `aflt memory dashboard`
 - Optionally install the macOS LaunchAgent via `aflt service`
@@ -13,55 +13,57 @@ Screenshots: [dashboard-graph.png](../images/dashboard-graph.png), [dashboard-hi
 
 ```bash
 unset AGENTFLEET_HOME
-aflt dashboard
-# defaults: --host 127.0.0.1 --port 8787; --serve is an optional alias
+aflt --space tutorial dashboard
+# defaults: --host 127.0.0.1 --port 8787; --serve is an accepted alias
 ```
 
-Plain `aflt dashboard` serves; you do not choose a space first. One dashboard shows every named space — switch with the Space dropdown or `?space=NAME`. Spaces do not need their own dashboard port: new spaces record none, and the server uses `--port` or 8787 (a legacy `dashboard.port` in a preselected space's `config.json` is still honored). The running server notes its port in `dashboard-serve.json` with `multiSpace: true`. `--space` / `AFLT_SPACE` / project `.agentfleet.json` `space` only **preselect** the view (redirect to `/?space=X`). One process schedules loops for every named space it can lease (skips spaces a live legacy per-space dashboard already owns). For safe inspection: `aflt dashboard --scheduler-dry-run` (or `AFLT_SCHEDULER_DRY_RUN=1`) attaches leases and reports what it would resume without starting loops. Open the URL printed by the server.
+Plain `aflt dashboard` serves; `--serve` is still accepted (the LaunchAgent and scripts pass it). One dashboard views every space, so new spaces record no dashboard port (a legacy `dashboard.port` in a space's `config.json` is still read, and `--port` picks another). The server notes its port in `dashboard-serve.json` with `multiSpace: true`. Pick a space in the Space dropdown or open `?space=NAME`. `--space` / project `.agentfleet.json` `space` only **preselect** (redirect to `/?space=X`). The dashboard only shows loops; it never starts them on its own (loops run in the background after `aflt loop start`). Open the URL printed by the server.
 
 ```bash
-aflt dashboard --port 8790 --host 127.0.0.1   # only when 8787 is taken
+aflt --space tutorial dashboard --port 8790 --host 127.0.0.1
 ```
 
 Binding beyond loopback (LAN) is possible with `--host`, but write/action endpoints stay loopback-only with an action token. Prefer `127.0.0.1` while learning.
 
 `--capture-completions` opts into writing Copilot Task Complete events as memory status notes. Activity collection does not change session lifecycle or Herdr, but may append local turns under `runs/<id>/turns.jsonl`.
 
-The server also starts a **loop scheduler**: registered active loops in the selected fleet can launch workers, update state, and write configured loop memory notes. Serving is therefore not always passive. A snapshot starts no scheduler.
+Serving does not run loops. Pressing **Start**, **Resume**, **Approve** or **Retry** on the Loops tab starts that loop's background runner if nothing is running it (the same thing `aflt loop start` does). If a runner crashes, nothing restarts it on its own: press `f` on the loop in `aflt --interactive`, or run `aflt loop resume <name> --detach`. The old `--run-loops` flag, which made the dashboard start and restart loops itself, is deprecated and goes away in the next release.
 
 Blocks until SIGINT/SIGTERM.
 
 ## Space switcher (read other fleets from one server)
 
-The dashboard is not bound to one space. Mutation APIs (archive, loop start/approve,
+The dashboard you start is the **serving** space: its SSE refresh always
+targets that home. Mutation APIs (archive, loop start/approve,
 Herdr focus) apply to whichever space you are **viewing** — the header **Space**
 dropdown or `?space=<name>` on the URL.
 
 The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
-`(default)` row for the fleet-root home). With no `?space=`, a dashboard started
-with `--space NAME` opens that space; otherwise a still-valid saved pick
-wins, else the first named space — and the UI puts `?space=` in the URL. If there
+`(default)` row for the fleet-root home). With no `?space=`, a space preselected by `--space NAME` (or the
+project's `.agentfleet.json` `space`) opens first, else a still-valid saved
+pick; otherwise the dropdown asks you to choose (`/api/state` returns
+`needsSpace`) — it never picks the first named space for you. Once a space is
+chosen the UI puts `?space=` in the URL. If there
 are no named spaces yet, it shows an empty state (`aflt space create <name>`)
 instead of the fleet root. The choice is stored in `localStorage` and mirrored
 in the URL (`?space=` wins on reload). When you view a space this process is not
-serving, the meta line notes that writes land there but the loop scheduler is not
-running for that space; the UI shows a short notice after cross-space loop actions.
+serving, the meta line notes that writes land in that space.
 
-You do not need a second `aflt dashboard` on another port to inspect,
-mutate, or schedule another space: one process leases and schedules active
-loops for every named space it can own.
+You do not need a second `aflt dashboard` on another port just to inspect or
+mutate another space from one tab. Loops in any space keep running whether or
+not a dashboard is open.
 
 `GET /api/spaces` lists each named space with its **live** bind when a dashboard
-is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and reports a legacy
-config.json `dashboard.port` as `configuredPort` (`null` when the space records
-none, which is the default for new spaces). A serve on an ephemeral port (even in the
+is up (`port`, `pid`, `dashboardUrl`, `dashboardLive: true`) and keeps a
+legacy config.json port as `configuredPort`. Both are `null` when the space
+records no port and no dashboard serves it. A serve on an ephemeral port (even in the
 8800–8820 band reserved for game verify) still reports live.
 
 ## History, Graph, Gantt, Loops
 
 **History** is the default tab: a collapsible project/session tree plus an **activity-only** Gantt (completed/failed turn markers). Turn markers show when a run finished — not live “working” spans. Headless loop phases appear once (Cursor transcript twins are dropped); prompt teasers strip Cursor wrappers and the plan-mode/pkill preamble. Status-note markers use the real time from the filename (America/New_York), not noon UTC. **Graph** is the optional star view (zoom/pan, Fit, Spread) with the same state colors.
 
-**Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (scheduler, pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, and starting, resuming or approving a loop there makes this server schedule that space’s loops too. A second dashboard on another port is never required; if you start one, pick a free `--port` and never reuse a port another app already binds.
+**Loops** is a separate tab: it lists `aflt loop` definitions and runners **in the fleet home you are viewing** (pause/resume, eval tails). Loop phase sessions also appear under their project in **History** once a phase has run. To inspect or change another space without a second server, use the header **Space** dropdown or `?space=<name>`; writes target the viewed space’s fleet home, and starting, resuming, approving or retrying a loop there starts its background runner in that space. A second server on another port (`--port N`) is optional — pick a free port; never reuse a port another app already binds.
 
 Shared state vocabulary: **Working** (green), **Waiting** (orange), **Idle** (gray), **Completed** (blue), **Failed** (red). Timeline presets: 24h / 7d / 30d / all; zoom and pan supported.
 

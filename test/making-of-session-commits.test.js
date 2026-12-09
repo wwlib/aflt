@@ -51,12 +51,11 @@ describe('session making-of commits', () => {
   const saved = {};
 
   beforeEach(() => {
-    for (const k of ['AGENTFLEET_HOME', 'HOME', 'AFLT_SPACE']) saved[k] = process.env[k];
+    for (const k of ['AGENTFLEET_HOME', 'HOME']) saved[k] = process.env[k];
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-mo-sess-'));
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'af-mo-sess-repo-'));
     process.env.HOME = home;
     process.env.AGENTFLEET_HOME = home;
-    delete process.env.AFLT_SPACE;
     clearMods();
   });
 
@@ -235,12 +234,11 @@ describe('baseSha registry and gitHeadSha', () => {
   const saved = {};
 
   beforeEach(() => {
-    for (const k of ['AGENTFLEET_HOME', 'HOME', 'AFLT_SPACE']) saved[k] = process.env[k];
+    for (const k of ['AGENTFLEET_HOME', 'HOME']) saved[k] = process.env[k];
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-basesha-'));
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'af-basesha-repo-'));
     process.env.HOME = home;
     process.env.AGENTFLEET_HOME = home;
-    delete process.env.AFLT_SPACE;
     clearMods();
   });
 

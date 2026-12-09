@@ -25,7 +25,7 @@ npm install -g github:wwlib/aflt
 # Contributors / checkout:
 #   cd /path/to/aflt && npm link
 #   # or: npm install -g .
-#   # or: ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/{aflt,af,agentfleet}
+#   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
 Bin entries are `aflt`, `af`, and `agentfleet` (same CLI). Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on **PATH**. The CLI never edits your shell rc — print PATH instructions only; you edit them yourself.
@@ -110,8 +110,8 @@ Projects created with `aflt init` record a **space** in `.agentfleet.json`. When
 `AGENTFLEET_HOME` is unset and you did not pass `--space`, these commands apply
 that space automatically (same as `aflt loop init`): **loop run**, **loop
 start**, **loop status**, **loop resume**, **loop approve**, **loop pause**, and
-**loop stop** apply that space from the project dir. Pass `--space <name>` (or
-`AFLT_SPACE`) when you need to override. An explicit `AGENTFLEET_HOME` still wins over the
+**loop stop** apply that space from the project dir. Pass `--space <name>` when
+you need to override. An explicit `AGENTFLEET_HOME` still wins over the
 recorded space; when both conflict, the CLI prints a warning. `unset
 AGENTFLEET_HOME` in your shell when you want `--space` / auto-space to work.
 

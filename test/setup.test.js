@@ -245,6 +245,102 @@ describe('aflt setup', () => {
     void before;
   });
 
+  describe('--herdr with a foreign panel / template', () => {
+    function herdrStubs() {
+      const hc = path.join(stubDir, 'hc');
+      fs.writeFileSync(hc, '#!/bin/sh\necho ok\n', { mode: 0o755 });
+      const herdrApp = path.join(stubDir, 'herdr-app');
+      fs.writeFileSync(herdrApp, '#!/bin/sh\necho ok\n', { mode: 0o755 });
+      return {
+        PATH: `${stubDir}${path.delimiter}${prevPath || '/usr/bin:/bin'}`,
+        AGENTFLEET_HC_BIN: hc,
+        AGENTFLEET_HERDR_APP_BIN: herdrApp,
+        HERDR_APP_HOME: path.join(home, '.config', 'herdr-app'),
+      };
+    }
+
+    function makeForeignPanel() {
+      const foreignTarget = path.join(home, 'foreign-panel');
+      fs.mkdirSync(foreignTarget, { recursive: true });
+      fs.writeFileSync(path.join(foreignTarget, 'index.js'), '// foreign\n');
+      const modsDir = path.join(home, '.config', 'herdr-app', 'mods');
+      fs.mkdirSync(modsDir, { recursive: true });
+      const modLink = path.join(modsDir, 'af-sessions');
+      fs.symlinkSync(foreignTarget, modLink);
+      return { foreignTarget, modsDir, modLink };
+    }
+
+    it('--force replaces a foreign panel link and moves it aside to .bak-<ts>', () => {
+      const herdrEnv = herdrStubs();
+      const { foreignTarget, modsDir, modLink } = makeForeignPanel();
+
+      // Preview with --force must not write.
+      const before = snapshotTree(path.join(home, '.config'));
+      const preview = af(['setup', '--herdr', '--force', '--json'], herdrEnv);
+      assert.equal(preview.status, 0, preview.stderr + preview.stdout);
+      const jp = JSON.parse(preview.stdout);
+      assert.equal(jp.mode, 'preview');
+      assert.ok(jp.herdr.panel.actions.some((a) => a.kind === 'mod' && a.action === 'backup'));
+      assert.deepEqual(snapshotTree(path.join(home, '.config')), before);
+      assert.equal(fs.readlinkSync(modLink), foreignTarget);
+
+      const applied = af(['setup', '--apply', '--herdr', '--force', '--json'], herdrEnv);
+      assert.equal(applied.status, 0, applied.stderr + applied.stdout);
+      const ja = JSON.parse(applied.stdout);
+      assert.equal(ja.ok, true);
+
+      // New link points at this package's panel, not the foreign one.
+      const pkgMod = path.join(__dirname, '..', 'herdr', 'mods', 'af-sessions');
+      assert.equal(fs.readlinkSync(modLink), pkgMod);
+
+      // Old link moved aside to a .bak-<ts> name, still pointing at foreign target.
+      const baks = fs
+        .readdirSync(modsDir)
+        .filter((n) => n.startsWith('af-sessions.bak-'));
+      assert.equal(baks.length, 1, baks.join(','));
+      assert.equal(fs.readlinkSync(path.join(modsDir, baks[0])), foreignTarget);
+      assert.ok(fs.existsSync(path.join(foreignTarget, 'index.js')));
+    });
+
+    it('without --force still refuses to overwrite a foreign panel link', () => {
+      const herdrEnv = herdrStubs();
+      const { foreignTarget, modsDir, modLink } = makeForeignPanel();
+
+      const applied = af(['setup', '--apply', '--herdr', '--json'], herdrEnv);
+      assert.notEqual(applied.status, 0, applied.stderr + applied.stdout);
+      const ja = JSON.parse(applied.stdout);
+      assert.equal(ja.ok, false);
+      assert.ok(
+        ja.errors.some((e) => /refusing to overwrite without --force/.test(e)),
+        JSON.stringify(ja.errors)
+      );
+      assert.equal(fs.readlinkSync(modLink), foreignTarget);
+      assert.deepEqual(
+        fs.readdirSync(modsDir).filter((n) => n.includes('.bak-')),
+        []
+      );
+    });
+
+    it('--force overwrites an existing differing template; without it the template is kept', () => {
+      const herdrEnv = herdrStubs();
+      const tplDir = path.join(home, '.config', 'herdr-core', 'templates');
+      fs.mkdirSync(tplDir, { recursive: true });
+      const tpl = path.join(tplDir, 'cursor.md');
+      fs.writeFileSync(tpl, 'custom\n');
+
+      const noForce = af(['setup', '--apply', '--herdr', '--json'], herdrEnv);
+      assert.equal(noForce.status, 0, noForce.stderr + noForce.stdout);
+      assert.equal(fs.readFileSync(tpl, 'utf8'), 'custom\n');
+
+      const forced = af(['setup', '--apply', '--herdr', '--force', '--json'], herdrEnv);
+      assert.equal(forced.status, 0, forced.stderr + forced.stdout);
+      assert.equal(
+        fs.readFileSync(tpl, 'utf8'),
+        fs.readFileSync(path.join(__dirname, '..', 'templates', 'cursor.md'), 'utf8')
+      );
+    });
+  });
+
   it('--memory registers only on --apply; preview creates nothing', () => {
     const memRepo = path.join(home, 'memory-repo');
     const preview = af(['setup', '--memory', memRepo, '--json']);

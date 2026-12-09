@@ -78,15 +78,13 @@ aflt space create copilot-live   # once
 aflt space current               # or: aflt --space copilot-live space current
 ```
 
-Then either export for the shell session:
+Then pass `--space copilot-live` on every `aflt` command (the `AFLT_SPACE` environment variable is no longer used). Explicit `AGENTFLEET_HOME` always wins over spaces.
+
+New spaces get no dashboard port: one `aflt dashboard` (default bind **8787**, or `--port N`) views every space through `?space=`. Inspect the space with:
 
 ```bash
-export AFLT_SPACE=copilot-live
+aflt --space copilot-live space current --json
 ```
-
-or pass `--space copilot-live` on every `aflt` command (flag wins over `AFLT_SPACE`). Explicit `AGENTFLEET_HOME` always wins over spaces.
-
-The space does not need its own dashboard port: one `aflt dashboard` (default `127.0.0.1:8787`) shows every space, and `--space copilot-live` just opens it on that space (`?space=copilot-live`).
 
 ---
 
@@ -179,31 +177,29 @@ mkdir -p ~/tmp/tile-dungeon-live && cd ~/tmp/tile-dungeon-live
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
 
 export AGENTFLEET_ENGINE=copilot
-export AFLT_SPACE=copilot-live
 # Optional: export COPILOT_MODEL=auto (unpinned runs fall back to auto anyway)
 
 # First run in this fleethome — --fresh is optional but safe.
 # Re-running after status=completed REQUIRES --fresh (else: "loop already completed").
-aflt loop run .agentfleet/loop.json --fresh
+aflt --space copilot-live loop run .agentfleet/loop.json --fresh
 # aflt --space copilot-live loop run .agentfleet/loop.json --fresh --json
 ```
 
 `aflt loop run` spawns a detached runner (you can close the launching shell), but
-for a long unattended run prefer **tmux** or **`aflt loop start`** + **`aflt
-dashboard`** — do not use `nohup`.
+for a long unattended run prefer **tmux** or **`aflt loop start`** (a background
+runner; no dashboard needed) — do not use `nohup`.
 
 ```bash
-# Option A: dashboard scheduler (recommended)
-aflt loop start .agentfleet/loop.json
-aflt --space copilot-live dashboard
+# Option A: background runner (recommended)
+aflt --space copilot-live loop start .agentfleet/loop.json
 # later: aflt --space copilot-live loop status hello-aflt
 # pause/stop need --space:
 aflt --space copilot-live loop stop hello-aflt
 
 # Option B: tmux
 tmux new -s hello-aflt
-export AGENTFLEET_ENGINE=copilot AFLT_SPACE=copilot-live
-aflt loop run .agentfleet/loop.json --fresh
+export AGENTFLEET_ENGINE=copilot
+aflt --space copilot-live loop run .agentfleet/loop.json --fresh
 # detach: Ctrl-b d — reattach: tmux attach -t hello-aflt
 ```
 
@@ -211,7 +207,7 @@ An existing tree (hello-aflt-improve, or `--fresh` after the game already has fi
 
 ```bash
 cd /path/to/existing-game
-aflt loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
+aflt --space copilot-live loop run /path/to/aflt/examples/loops/hello-aflt/hello-aflt-improve.json --allow-existing
 ```
 
 What this does (see example README):
@@ -223,14 +219,16 @@ What this does (see example README):
 
 Budget (from the definition): `maxRuns` 40, `maxHours` 8, `maxPhases` 16. This can take a long time — leave the process running; do not `pkill`/`killall`. To stop: `aflt --space copilot-live loop stop hello-aflt` (exact name).
 
-Optional second terminal — live UI (`--space` / `AFLT_SPACE` only preselects the view):
+Optional second terminal — live UI (one dashboard for every space; port 8787 unless `--port`):
 
 ```bash
-aflt --space copilot-live dashboard
-# open the printed URL (default http://127.0.0.1:8787/?space=copilot-live) → Loops view
+aflt dashboard
+# open http://127.0.0.1:8787/?space=copilot-live  → Loops view
 ```
 
-`--port N` overrides when 8787 is taken. Bind defaults to `127.0.0.1`.
+Or watch every project in the terminal with `aflt --interactive`.
+
+`--port N` overrides. Bind defaults to `127.0.0.1`.
 
 ---
 
@@ -257,7 +255,7 @@ Prefer **`--json`** for metrics. Human text is a short summary; JSON includes (f
 
 ### Dashboard Loops view
 
-With `aflt dashboard` running and the space selected:
+With `aflt dashboard` open on `?space=copilot-live`:
 
 - **List row:** name, status, current phase, attempt, elapsed, budget (`N/M runs · H/h`), tokens and recorded cost (`6.1m tok · 278.8 credits · $2.79`)
 - **Detail:** Started / Updated (local time), step pipeline, phase tree with **eval scores**, eval output tails, History session links, **Tokens** rollup (`formatLoopUsage`: e.g. `6.1m tok · 9 turns · reported · 278.8 credits · $2.79`; `cost unknown` only when the engine recorded no cost, e.g. Cursor), plus a note when totals were recomputed from per-session records
@@ -401,8 +399,8 @@ Fixed by PR #8 (do **not** re-list as open gaps): agent non-zero/timeout no long
 node -v && copilot version && aflt --version && aflt doctor
 
 # space + engine
-aflt space create copilot-live
-export AFLT_SPACE=copilot-live AGENTFLEET_ENGINE=copilot
+aflt space create copilot-live      # pass --space copilot-live on each aflt command below
+export AGENTFLEET_ENGINE=copilot
 # optional but recommended when the account default model is unavailable:
 export COPILOT_MODEL=auto
 aflt engine copilot
@@ -413,13 +411,13 @@ mkdir -p ~/tmp/tile-dungeon-live && cd ~/tmp/tile-dungeon-live
 "$AFLT_HOME/examples/loops/hello-aflt/install.sh"
 git init -b main && git add -A && git commit -m "Seed hello-aflt"
 DEF=.agentfleet/loop.json
-aflt loop validate "$DEF" --json
-aflt loop run "$DEF" --dry-run --json
-aflt loop run "$DEF" --fresh
+aflt --space copilot-live loop validate "$DEF" --json
+aflt --space copilot-live loop run "$DEF" --dry-run --json
+aflt --space copilot-live loop run "$DEF" --fresh
 
 # observe
-aflt loop status hello-aflt --json
-aflt dashboard   # Loops view (default http://127.0.0.1:8787/)
+aflt --space copilot-live loop status hello-aflt --json
+aflt dashboard   # Loops view at http://127.0.0.1:8787/?space=copilot-live
 ```
 
-Stop a runaway runner with `aflt loop stop hello-aflt` only (exact name). Never use `pkill` / `killall` or pattern-matched kills.
+Stop a runaway runner with `aflt --space copilot-live loop stop hello-aflt` only (exact name). Never use `pkill` / `killall` or pattern-matched kills.

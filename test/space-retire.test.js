@@ -143,7 +143,6 @@ esac
     for (const key of [
       'AGENTFLEET_HOME',
       'AGENTFLEET_REGISTRY',
-      'AFLT_SPACE',
       'COPILOT_HOME',
       'AGENTFLEET_COPILOT_HOME',
       'AGENTFLEET_CURSOR_HOME',
@@ -468,7 +467,7 @@ srv.listen(port, '127.0.0.1', () => {
     const port = 18911;
     const child = await startServer(
       [script, 'dashboard', '--serve', '--space', 'lab', String(port)],
-      { AFLT_SPACE: 'lab', AGENTFLEET_HOME: sp }
+      { AGENTFLEET_HOME: sp }
     );
 
     fs.writeFileSync(

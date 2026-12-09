@@ -14,6 +14,7 @@ const copilot = require('../lib/copilot');
 const opencode = require('../lib/opencode');
 const engine = require('../lib/engine');
 const permissions = require('../lib/permissions');
+const { printWarnings, mergeWarnings } = require('../lib/warnings');
 const config = require('../lib/config');
 const backends = require('../lib/backends');
 const runlib = require('../lib/run');
@@ -39,6 +40,7 @@ const purgeLib = require('../lib/purge');
 const turns = require('../lib/turns');
 const notify = require('../lib/notify');
 const loopLib = require('../lib/loop');
+const runnerEnsure = require('../lib/loop-runner-ensure');
 const doctorLib = require('../lib/doctor');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
@@ -46,7 +48,7 @@ const spaceRehome = require('../lib/space-rehome');
 const spaceRetire = require('../lib/space-retire');
 const evalMeasure = require('../scripts/eval/measure');
 
-/** Snapshot of process.env before --space / AFLT_SPACE rewrites AGENTFLEET_HOME. */
+/** Snapshot of process.env before --space rewrites AGENTFLEET_HOME. */
 let ORIGINAL_PROCESS_ENV = null;
 const {
   parseArgs,
@@ -126,14 +128,16 @@ Usage:
                             every later launch/resume (incl. Herdr panel, spawn, loop)
                             runs Copilot --allow-all / Cursor --force. Space default:
                             config.json {"allowAll": true} or AFLT_ALLOW_ALL=1.
-                            Refuses the fleet root (~/.agentfleet) unless --space,
-                            AFLT_SPACE, or a project .agentfleet.json space.
+                            Refuses the fleet root (~/.agentfleet) unless --space
+                            or a project .agentfleet.json space.
   aflt init <name> [--dir PATH] [--space NAME] [--engine cursor|copilot|opencode]
                             [--goal TEXT] [--stack TEXT] [--checks TEXT] [--guidance FILE]
                             [--budget-credits N] [--budget-hours N] [--yes] [--existing]
                             [--isolated] [--force] [--json]
                             Start a looped project: folder (default ./<name>),
                             git init, a dedicated named space (or --space NAME),
+                            the folder, space and loop share one name: <name> in
+                            lowercase letters, digits and dashes (My.App -> my-app),
                             and starter SPEC.md / AGENTS.md / .agentfleet.json from a
                             few plain questions (TTY) or flags (--yes). Existing
                             docs are kept unless --force. Refuses a folder with
@@ -178,14 +182,17 @@ Usage:
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
   aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
-                            [--scheduler-dry-run]
+                            [--run-loops [--scheduler-dry-run]]
                             Serves by default (--serve is an optional alias).
                             Switch spaces in the UI or with ?space=;
-                            --space / AFLT_SPACE preselects only. One process
-                            schedules loops for every space (lease-guarded;
-                            skips legacy per-space dashboards). --scheduler-dry-run
-                            (or AFLT_SCHEDULER_DRY_RUN=1) attaches leases and
-                            reports would-resume without starting loops. Live
+                            --space preselects only. A viewer only:
+                            loops run without it (aflt loop start starts a
+                            background runner; the Loops buttons do the same as
+                            aflt loop approve|resume|retry). --run-loops
+                            (deprecated; removed in the next release) keeps the
+                            old in-process loop starter, which also restarts a
+                            crashed runner; --scheduler-dry-run reports what it
+                            would start without starting it. Live
                             local activity dashboard (read-only by default).
                             Bind 127.0.0.1:8787. History tree + Gantt by default;
                             Graph toggle for the star view. Blocks until
@@ -547,7 +554,10 @@ Usage:
                             only needed actions (idempotent). --memory <path> runs
                             memory init/register. --herdr installs Herdr templates
                             + aflt sessions panel when hc/herdr-app are present.
-                            --force replaces foreign ~/.local/bin aliases only.
+                            --force replaces foreign ~/.local/bin aliases and, with
+                            --herdr, a foreign Herdr panel (moved aside to
+                            .bak-<ts>, like aflt herdr-app install --force) and
+                            existing templates (like aflt herdr-templates --force).
   aflt herdr-templates [--force] [--dry-run]
                             Install only the Cursor, Copilot, and OpenCode Herdr
                             templates into ~/.config/herdr-core/templates
@@ -578,7 +588,7 @@ Usage:
                             [--out .agentfleet/loop.json] [--dry-run] [--force]
                             [--no-gate] [--no-dashboard] [--no-agents-pointer]
                             [--budget-credits N] [--budget-hours N] [--isolated]
-                            [--var k=v]... [--json]
+                            [--var k=v]... [--no-check] [--json]
                             Draft a loop from SPEC.md / AGENTS.md: the engine
                             (headless) writes the loop JSON + prompts/ following
                             templates/loop-guide.md (m0 builds tests + eval, a
@@ -594,6 +604,9 @@ Usage:
                             and a copy under loops/definitions for the
                             dashboard editor. Uses the space in .agentfleet.json.
                             Prints isolation warnings; --isolated refuses.
+                            A --model / --build-model / --plan-model id is
+                            checked with the engine first (aflt models);
+                            --no-check skips that.
   aflt loop validate <file> [--json]
                             Validate a loop definition JSON file (schema,
                             phases, eval, allow/onPass). Exit 1 on errors.
@@ -636,44 +649,69 @@ Usage:
                             continuation; maxPhases counts total phases.
                             Nothing-to-do (no pending phases and unchanged
                             goal/acceptance) exits non-zero without mutating.
-  aflt loop start <file> [--json] [--fresh]
-                            Register a loop as active for the dashboard
-                            scheduler (does not run phases in this process).
-                            Refuses a completed loop unless --fresh (use
-                            \`aflt loop continue\` to append phases).
+  aflt loop start <file> [--json] [--fresh] [--no-run]
+                            Register the loop and start it in the background:
+                            a detached \`aflt loop resume\` logging to
+                            <home>/logs/loop-<name>.log. No dashboard needed.
+                            Safe to repeat: a loop that is already registered
+                            or running is left alone ("already running").
+                            --no-run only registers. Refuses a completed loop
+                            unless --fresh (use \`aflt loop continue\` to
+                            append phases).
   aflt loop pause <name> [--json]
                             Pause an active/running loop (runner yields; stays
                             registered until stop).
   aflt loop status [name] [--json]
-                            Show one loop's state, or list all loops. A loop
-                            waiting at a gate shows the cost so far (credits /
-                            $ when recorded, active time, tokens).
+                            Show one loop's state, or list all loops. Tokens are
+                            the engine-reported totals of all its steps (marked
+                            estimated only when no engine reported any). While
+                            an AI step runs: "last output N min ago" and its
+                            calls so far ("no output for N min" after 10 min
+                            of quiet; still running). A loop waiting for your
+                            OK shows the cost so far (credits / $ when
+                            recorded, active time, tokens).
   aflt loop stop <name> [--json]
                             Request stop (sets stopRequested; signals live runner).
-  aflt loop resume <name> [--json]
+  aflt loop resume <name> [--detach] [--json] [--force]
                             Resume a paused/stopped/running loop from saved state
-                            (runs in this process). Dashboard API resume only
-                            re-activates for the scheduler. Completed loops hint
-                            at \`aflt loop continue\`.
-  aflt loop approve <name> [--json]
+                            (runs in this process). --detach starts a background
+                            runner and returns (does nothing when one is already
+                            running). Completed loops hint at
+                            \`aflt loop continue\`.
+  aflt loop approve <name> [--json] [--no-run]
                             Release an approval gate (phase gate: "approve";
-                            emits loop.gate.approved and re-activates for the
-                            dashboard scheduler). Then run \`aflt loop resume\`
-                            unless a dashboard is scheduling this space. A run
-                            or resume that stops at a gate prints WAITING FOR
-                            APPROVAL and exits 3.
+                            emits loop.gate.approved) and start a background
+                            runner when none is running (--no-run: only
+                            record the approval). A run or resume that stops at
+                            a gate prints WAITING FOR APPROVAL and exits 3.
   aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited]
-                            [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]
+                            [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]
                             Show or update budget caps across state + definition
                             copies. unlimited / omit removes a cap. --resume
-                            re-queues the loop after raising a limit.
-  aflt loop retry <name> [--phase id] [--json]
-                            Reset a failed phase to pending and resume (default:
-                            current / last failed phase).
+                            re-queues the loop after raising a limit and starts
+                            a background runner when none is running.
+  aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]
+                            Show the loop's model, or change it from the next
+                            phase on (state, definition copies, project
+                            loop.json). The id is checked with the engine first
+                            (Cursor/OpenCode: must be in its list; Copilot: one
+                            short probe run); --no-check skips that. --engine
+                            switches the engine too; --phase changes one phase.
+                            A running loop picks the change up before its next
+                            phase. Phases with their own model keep it.
+  aflt models [--engine E] [--refresh] [--json]
+                            Model ids an engine accepts: \`cursor-agent models\`
+                            / \`opencode models\` (saved for 24 h under
+                            ~/.agentfleet/cache/), or Copilot's built-in list.
+                            --refresh asks the engine again.
+  aflt loop retry <name> [--phase id] [--json] [--no-run]
+                            Reset a failed phase to pending and start a
+                            background runner (default phase: current / last
+                            failed phase; --no-run only resets it).
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
                             (KeepAlive; logs under $AGENTFLEET_HOME/logs).
-                            install requires a named space (--space / AFLT_SPACE);
+                            install requires a named space (--space);
                             label/plist: dev.aflt.dashboard.<space>. --print shows
                             the plist without writing. Unsupported on non-macOS.
                             Default --port comes from the space config when set.
@@ -684,8 +722,9 @@ Usage:
                             current (null when none selected).
   aflt space create <name> [--json]
                             Create ~/.agentfleet/spaces/<name> with a space-local
-                            config.json (unique dashboard port, notify off,
-                            isolated memoryRepo, LaunchAgent label).
+                            config.json (notify off, isolated memoryRepo,
+                            LaunchAgent label). No dashboard port: one
+                            aflt dashboard views every space.
   aflt space current [--json]
                             Print the current named space, or null when none.
   aflt space remove <name> [--force] [--json]
@@ -767,23 +806,37 @@ Usage:
                             75 critical registry write failed after a run
 
 Global flags:
-  --interactive           Terminal UI for fleet status, sessions, loops, wizard,
-                            and actions (requires a TTY and optional neo-blessed).
-                            --view wizard opens the Wizard tab. Does not use -i
-                            (reserved for resume/import picker).
-  aflt wizard [--list] [<recipe>] [--set name=value ...] [--dry-run] [--print]
-                            [--json]   List or preview multi-step project recipes
-                            (no execution). TTY aflt wizard alone opens --interactive
-                            on the Wizard view.
+  --interactive           Live view of every project: loops with their steps,
+                            other sessions, details, and the keys that act on
+                            them (requires a TTY and the optional ink + react
+                            packages). Each loop is read from its own project.
+                            --select NAME (or PROJECT/NAME) selects that loop;
+                            --view loops picks the first loop, --view alerts the
+                            first row needing you. P shows one project or all;
+                            n starts something new and returns to the live
+                            view; ? is a scrollable list of every key.
+                            Does not use -i (reserved for resume/import picker).
+  aflt wizard [<recipe>] [--set name=value ...]
+                            On a terminal: asks which recipe, which agent
+                            (Cursor or Copilot), which model and which project
+                            folder (prefilled with a free name; the name is
+                            lowercase letters, digits and dashes), shows every
+                            other setting, then starts the loop and opens the
+                            live view (needs optional @clack/prompts).
+  aflt wizard --list [--json] | <recipe> [--set ...] --dry-run|--print [--json]
+                            List or preview recipes (no execution). --set model=ID
+                            is checked with the engine (--no-check skips).
   --space NAME            Select a named space (any position). Resolves
                             AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
-                            AGENTFLEET_HOME is unset. Wins over AFLT_SPACE.
+                            AGENTFLEET_HOME is unset. The only way to pick a
+                            space besides a project .agentfleet.json "space".
                             Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
                             aflt new, aflt run, aflt loop init, aflt loop run,
                             and service install unless the project records a
                             space in .agentfleet.json or AGENTFLEET_HOME points
                             at a non-root home. For aflt dashboard, --space only
-                            preselects the UI view.
+                            preselects the UI view. --interactive ignores it (it
+                            shows every project).
 
 Environment:
   AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
@@ -792,10 +845,6 @@ Environment:
                             non-default paths (tests, hermetic homes) are allowed
                             without --space. Explicit value always wins for the
                             directory.
-  AFLT_SPACE              Named space (overridden by --space). Select a fleet
-                            before aflt new / run / loop init / loop run /
-                            service install. aflt dashboard honors this as a
-                            UI preselect only (does not bind the process).
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -824,7 +873,10 @@ Environment:
                             defaultModel for Copilot)
   AGENTFLEET_COPILOT_FALLBACK_MODEL  When Copilot's account default model is
                             unavailable, retry with this model (default auto;
-                            set to none/empty to disable)
+                            set to none/empty to disable). The phase records a
+                            warning ("m0 used Auto; <model> isn't available").
+  AFLT_NO_MODEL_CHECK     Set to 1 to skip checking model ids with the engine
+                            before they are saved (same as --no-check)
   AGENTFLEET_OPENCODE_BIN Override opencode binary
   AGENTFLEET_OPENCODE_HOME OpenCode data dir (default ~/.local/share/opencode)
   AGENTFLEET_VIA          Default --via backend (resume --all; also overrides
@@ -850,7 +902,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] | pause <name> | status [name] | stop <name> | resume <name> | approve <name> | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | retry <name> [--phase id] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | retry <name> [--phase id] [--no-run] [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -866,7 +918,7 @@ const SPACE_USAGE =
 
 const DASHBOARD_USAGE =
   'usage: aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
-  '                      [--scheduler-dry-run]\n' +
+  '                      [--run-loops [--scheduler-dry-run]]\n' +
   '       aflt dashboard --snapshot <file.svg|html>';
 
 const SERVICE_USAGE =
@@ -955,18 +1007,20 @@ function earlyHelpUsage(argv) {
         return 'usage: aflt loop run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]';
       if (sub === 'continue')
         return 'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]';
-      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh]';
+      if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh] [--no-run]';
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
       if (sub === 'stop') return 'usage: aflt loop stop <name> [--json]';
-      if (sub === 'resume') return 'usage: aflt loop resume <name> [--json]';
-      if (sub === 'approve') return 'usage: aflt loop approve <name> [--json]';
+      if (sub === 'resume') return 'usage: aflt loop resume <name> [--detach] [--json] [--force]';
+      if (sub === 'approve') return 'usage: aflt loop approve <name> [--json] [--no-run]';
       if (sub === 'budget')
         return (
           'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] ' +
-          '[--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]'
+          '[--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]'
         );
-      if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json]';
+      if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json] [--no-run]';
+      if (sub === 'model')
+        return 'usage: aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]';
       return LOOP_USAGE;
     case 'space':
       return SPACE_USAGE;
@@ -978,9 +1032,12 @@ function earlyHelpUsage(argv) {
       return 'usage: aflt notify test [--json]';
     case 'wizard':
       return (
-        'usage: aflt wizard --list [--json]\n' +
-        '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--json]'
+        'usage: aflt wizard [<recipe>] [--set name=value ...]   # on a terminal: a few questions, then the loop starts\n' +
+        '       aflt wizard --list [--json]\n' +
+        '       aflt wizard <recipe> [--set name=value ...] [--dry-run] [--print] [--no-check] [--json]'
       );
+    case 'models':
+      return 'usage: aflt models [--engine E] [--refresh] [--json]';
     case 'guide':
     case 'guides':
       return 'usage: aflt guide [<name>] [--path | --url] [--json]';
@@ -1040,8 +1097,22 @@ function cmdVersion(rest) {
   }
 }
 
+/**
+ * Undo a global --space selection in this process (keeps an AGENTFLEET_HOME
+ * the user set explicitly). Used by views that read every space.
+ */
+function unbindSpaceSelection() {
+  const util = require('../lib/util');
+  const originalHome = ORIGINAL_PROCESS_ENV
+    ? util.envNonEmpty(ORIGINAL_PROCESS_ENV, 'AGENTFLEET_HOME')
+    : util.envNonEmpty(process.env, 'AGENTFLEET_HOME');
+  util.resetSpaceSelection();
+  if (originalHome) process.env.AGENTFLEET_HOME = originalHome;
+  else delete process.env.AGENTFLEET_HOME;
+}
+
 async function main() {
-  // Capture before applySpaceSelection mutates AGENTFLEET_HOME / AFLT_SPACE.
+  // Capture before applySpaceSelection mutates AGENTFLEET_HOME.
   ORIGINAL_PROCESS_ENV = Object.freeze({ ...process.env });
   const rawArgv = process.argv.slice(2);
   try {
@@ -1050,7 +1121,12 @@ async function main() {
     fail(err.message || String(err));
   }
   const stripped = stripSpaceFlag(rawArgv);
-  if (stripped.sawSpace) {
+  const interactiveArgs = require('../lib/interactive/args');
+  const ia = interactiveArgs.parseInteractiveArgv(stripped.argv);
+  const liveView = ia.interactive && ia.argv.length === 0;
+  // The live view reads every space and each loop carries its own, so a global
+  // --space is ignored there (never validated, never an error).
+  if (stripped.sawSpace && !liveView) {
     try {
       const applied = applySpaceSelection({
         sawSpace: true,
@@ -1061,20 +1137,16 @@ async function main() {
     } catch (err) {
       fail(err.message || String(err));
     }
-  } else if (require('../lib/util').envNonEmpty(process.env, 'AFLT_SPACE')) {
-    try {
-      const applied = applySpaceSelection({ sawSpace: false, env: process.env });
-      if (applied && applied.warning) process.stderr.write(`warning: ${applied.warning}\n`);
-    } catch (err) {
-      fail(err.message || String(err));
-    }
+  }
+  const spaceEnvNotice = require('../lib/util').ignoredSpaceEnvNotice(process.env);
+  if (spaceEnvNotice && process.stderr.isTTY && !stripped.argv.includes('--json')) {
+    process.stderr.write(`${spaceEnvNotice}\n`);
   }
 
   const argv = stripped.argv;
-  const interactiveArgs = require('../lib/interactive/args');
-  const ia = interactiveArgs.parseInteractiveArgv(argv);
-  if (ia.interactive && ia.argv.length === 0) {
-    await require('../lib/interactive').run({ initialView: ia.view || 'fleet' });
+  if (liveView) {
+    unbindSpaceSelection();
+    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, baseEnv: { ...ORIGINAL_PROCESS_ENV } });
     return;
   }
   if (hasHelpFlag(argv)) {
@@ -1192,6 +1264,9 @@ async function main() {
       break;
     case 'wizard':
       await cmdWizard(rest);
+      break;
+    case 'models':
+      await cmdModels(rest);
       break;
     case 'guide':
     case 'guides':
@@ -1335,9 +1410,8 @@ async function cmdInit(argv) {
   }
   let result;
   try {
-    // Prefer an explicit `--space` on this process. Ambient AFLT_SPACE alone
-    // (e.g. TUI/wizard launched under another space) must not bind the new
-    // project — init then uses the project slug as the space name.
+    // An explicit `--space` on this process binds the new project; otherwise
+    // init uses the project slug as the space name.
     const explicitSpace = spaceSelectedFromFlag() ? currentSpaceName() : null;
     result = projectInit.initProject({
       name,
@@ -1426,6 +1500,7 @@ async function cmdLoopInit(argvRest) {
   const noAgents = recoverBoolFlag(flags, 'no-agents-pointer', positional);
   const noGate = recoverBoolFlag(flags, 'no-gate', positional);
   const isolated = recoverBoolFlag(flags, 'isolated', positional);
+  const noCheck = recoverBoolFlag(flags, 'no-check', positional);
   const cwd = typeof flags.cwd === 'string' ? path.resolve(flags.cwd) : process.cwd();
   const loopInit = require('../lib/loop-init');
   let engineName = null;
@@ -1459,6 +1534,7 @@ async function cmdLoopInit(argvRest) {
       agentsPointer: !noAgents,
       gate: noGate ? false : undefined,
       isolated,
+      noCheck,
       budgetCredits: str('budget-credits'),
       budgetHours: str('budget-hours'),
       timeoutSec: str('timeout') ? Number(str('timeout')) : undefined,
@@ -1481,6 +1557,12 @@ async function cmdLoopInit(argvRest) {
     );
     return;
   }
+  if (result.skipped) {
+    process.stdout.write(
+      `${result.outRel} was already written from these same answers; nothing to do. Pass --force to write a new one.\n`
+    );
+    return;
+  }
   for (const w of (result.isolation && result.isolation.warnings) || []) {
     process.stderr.write(`WARNING (isolation): ${w.message}\n`);
   }
@@ -1496,7 +1578,7 @@ async function cmdLoopInit(argvRest) {
   const out = [];
   out.push(`drafted ${result.outRel} (${result.attempts.length} attempt(s)); validated and checks policy ok`);
   for (const line of result.summary) out.push(line);
-  for (const w of result.warnings || []) out.push(`WARNING: ${w}`);
+  for (const w of mergeWarnings(result.warnings)) out.push(`WARNING: ${w.message}`);
   if (result.usage) {
     const u = result.usage;
     const bits = [];
@@ -2154,18 +2236,63 @@ function headlessRunningMessage(session) {
 }
 
 async function cmdWizard(argv) {
-  const { cmdWizard: runWizard } = require('../lib/interactive/wizard/cli');
-  if (!argv.length && process.stdin.isTTY && process.stdout.isTTY) {
-    await require('../lib/interactive').run({ initialView: 'wizard' });
+  const { cmdWizardChecked, startFlowRequest } = require('../lib/interactive/wizard/cli');
+  const start = startFlowRequest(argv, { tty: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+  if (start) {
+    const { runStartFlow, openLiveView } = require('../lib/interactive/wizard/start');
+    const baseEnv = { ...(ORIGINAL_PROCESS_ENV || process.env) };
+    const r = await runStartFlow({ recipeId: start.recipeId, sets: start.sets, fromLive: start.fromLive, env: process.env, baseEnv });
+    if (start.resultFile) {
+      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null }));
+      return;
+    }
+    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv });
+    else if (r.missing || r.stopped) process.exitCode = 1;
     return;
   }
-  const result = runWizard(argv);
+  const result = await cmdWizardChecked(argv);
   if (!result.ok) {
     fail(result.error || 'wizard failed');
     return;
   }
   if (result.json) emitJson(result.json);
   else if (result.text) process.stdout.write(result.text);
+}
+
+/** aflt models: model ids an engine accepts (live list, 24 h cache, or built-in). */
+async function cmdModels(argv) {
+  const { args, flags } = parseArgs(argv);
+  const rest = args.slice();
+  const asJson = recoverBoolFlag(flags, 'json', rest);
+  const refresh = recoverBoolFlag(flags, 'refresh', rest);
+  let engine;
+  try {
+    engine = flags.engine && flags.engine !== true
+      ? config.validateEngine(String(flags.engine))
+      : require('../lib/engine').resolveEngine({}).engine;
+  } catch (err) {
+    fail(err.message, { json: asJson });
+  }
+  const engineModels = require('../lib/engine-models');
+  const listed = await engineModels.listModels(engine, { refresh });
+  if (asJson) {
+    emitJson({
+      ok: true,
+      engine,
+      source: listed.source,
+      message: listed.message || null,
+      models: listed.models.map((m) => ({ id: m.id, name: m.name, note: m.note || null })),
+    });
+    return;
+  }
+  const w = Math.max(...listed.models.map((m) => m.id.length), 4);
+  const lines = listed.models.map((m) => `  ${m.id.padEnd(w)}  ${m.name}${m.note && m.note !== 'built-in' ? ` (${m.note})` : ''}`);
+  const from = { live: `from ${engine}`, cache: 'saved list', builtin: 'built-in list' }[listed.source] || listed.source;
+  process.stdout.write(`${engineModels.engineLabel(engine)} models (${from}):\n${lines.join('\n')}\n`);
+  if (listed.message) process.stdout.write(`${listed.message}\n`);
+  if (engine === 'copilot') {
+    process.stdout.write('Copilot has no list command; other ids are checked with Copilot before they are saved.\n');
+  }
 }
 
 function cmdGuide(argv) {
@@ -2175,7 +2302,11 @@ function cmdGuide(argv) {
   const wantPath = recoverBoolFlag(flags, 'path', args);
   const wantUrl = recoverBoolFlag(flags, 'url', args);
   if (wantPath && wantUrl) fail('use only one of --path / --url', { json: asJson });
-  const strip = ({ id, title, path: p, url, aliases, bytes }) => ({ id, title, path: p, url, aliases, bytes });
+  const strip = ({ id, title, path: p, url, aliases, bytes, group, virtual }) => {
+    const row = { id, title, path: p, url, aliases, bytes, group };
+    if (virtual) row.virtual = true;
+    return row;
+  };
 
   if (!args.length) {
     const list = guides.listGuides();
@@ -2187,7 +2318,16 @@ function cmdGuide(argv) {
     const kb = (n) => `${Math.max(1, Math.round(n / 1024))}K`.padStart(5);
     process.stdout.write(`aflt guides (${guides.PKG_ROOT})\n`);
     process.stdout.write('New to aflt? Read first: aflt guide start\n\n');
-    for (const g of list) process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
+    let lastGroup = null;
+    for (const g of list) {
+      const group = g.group || guides.GROUP_GUIDES;
+      if (group !== lastGroup) {
+        if (lastGroup != null) process.stdout.write('\n');
+        if (group !== guides.GROUP_GUIDES) process.stdout.write(`${group}\n`);
+        lastGroup = group;
+      }
+      process.stdout.write(`  ${g.id.padEnd(w)} ${kb(g.bytes)}  ${g.title}\n`);
+    }
     process.stdout.write('\nPrint one: aflt guide <name>   (--path for the file, --url for GitHub)\n');
     return;
   }
@@ -2200,13 +2340,13 @@ function cmdGuide(argv) {
   const g = found.guide;
   if (asJson) {
     const out = { ok: true, ...strip(g) };
-    if (!wantPath && !wantUrl) out.text = guides.readGuide(g);
+    if (!wantPath && !wantUrl) out.text = guides.readGuideText(g);
     emitJson(out);
     return;
   }
   if (wantPath) process.stdout.write(`${g.path}\n`);
   else if (wantUrl) process.stdout.write(`${g.url}\n`);
-  else process.stdout.write(guides.readGuide(g));
+  else process.stdout.write(guides.readGuideText(g));
 }
 
 function cmdProjects(argv) {
@@ -2318,7 +2458,7 @@ async function cmdMakingOf(argv) {
   if (!loopName || flags.help || flags.h) {
     const names = makingOf.listLoopNames();
     fail(
-      `${MAKING_OF_USAGE}${names.length ? `\nloops in this space: ${names.join(', ')}` : '\n(no loops in this space; set AFLT_SPACE or --space)'}`,
+      `${MAKING_OF_USAGE}${names.length ? `\nloops in this space: ${names.join(', ')}` : '\n(no loops in this space; pass --space NAME)'}`,
       { json: asJson }
     );
   }
@@ -2449,6 +2589,17 @@ async function cmdDashboard(argv) {
   if (flags['scheduler-dry-run'] && snapshot) {
     fail('--scheduler-dry-run does not apply to --snapshot', { json: asJson });
   }
+  const runLoops = Boolean(flags['run-loops']) || Boolean(flags['scheduler-dry-run']);
+  if (runLoops && snapshot) {
+    fail('--run-loops does not apply to --snapshot', { json: asJson });
+  }
+  if (runLoops) {
+    process.stderr.write(
+      'aflt dashboard: --run-loops is deprecated and will be removed in the next release. ' +
+        'Loops run on their own now: aflt loop start starts a background runner, and ' +
+        'aflt --interactive shows a loop that is not running (press f to start it).\n'
+    );
+  }
 
   if (snapshot) {
     // Read-only snapshot: no named-space gate (same as other read-only commands).
@@ -2472,17 +2623,15 @@ async function cmdDashboard(argv) {
     return;
   }
 
-  // Dashboard starts with no space bound. --space / AFLT_SPACE / project
+  // Dashboard starts with no space bound. --space / project
   // .agentfleet.json "space" only preselect the UI (via ?space=); they do not
-  // restrict reads, writes, or which spaces the loop scheduler can drive.
+  // restrict reads or writes.
   // Never auto-pick the alphabetically first named space.
   const util = require('../lib/util');
   let preselectedSpace = null;
   try {
     if (util.currentSpaceName()) {
       preselectedSpace = util.currentSpaceName();
-    } else if (util.envNonEmpty(process.env, 'AFLT_SPACE')) {
-      preselectedSpace = util.envNonEmpty(process.env, 'AFLT_SPACE');
     } else {
       const projectSpace = fleetPolicy.readProjectSpace(process.cwd());
       if (projectSpace) preselectedSpace = projectSpace;
@@ -2491,22 +2640,9 @@ async function cmdDashboard(argv) {
     fail(err.message || String(err), { json: asJson });
   }
 
-  // Unbind any space selection applied by global --space / AFLT_SPACE so this
-  // process serves from the fleet root and can schedule every named space.
-  // Explicit AGENTFLEET_HOME from the user's original env is preserved.
-  const originalHome = ORIGINAL_PROCESS_ENV
-    ? util.envNonEmpty(ORIGINAL_PROCESS_ENV, 'AGENTFLEET_HOME')
-    : util.envNonEmpty(process.env, 'AGENTFLEET_HOME');
-  util.resetSpaceSelection();
-  if (originalHome) {
-    process.env.AGENTFLEET_HOME = originalHome;
-  } else {
-    delete process.env.AGENTFLEET_HOME;
-  }
-  // Keep AFLT_SPACE as a soft preselect hint for children / logs, but the
-  // dashboard process itself is not bound to that home.
-  if (preselectedSpace) process.env.AFLT_SPACE = preselectedSpace;
-  else delete process.env.AFLT_SPACE;
+  // Unbind any space selection applied by global --space so this
+  // process serves from the fleet root and can view every named space.
+  unbindSpaceSelection();
 
   let host = dashboard.DEFAULT_HOST;
   if (flags.host != null && flags.host !== true) {
@@ -2536,7 +2672,8 @@ async function cmdDashboard(argv) {
       preselectedSpace,
       serveSpaceName: null,
       serveHome: util.defaultFleetDir(),
-      schedulerDryRun,
+      loopScheduler: runLoops,
+      schedulerDryRun: runLoops && schedulerDryRun,
     });
   } catch (err) {
     fail(err.message || String(err), { json: asJson });
@@ -8741,6 +8878,47 @@ function runDetachedLoopRunner(loopArgv) {
   });
 }
 
+/** Where a detached runner for the current fleet home should be started. */
+function loopRunnerOpts() {
+  return { home: fleetDir(), space: currentSpaceName() || null };
+}
+
+/** One line describing what ensureLoopRunner did (resume --detach, retry, ...). */
+function loopRunnerLine(name, runner, lead) {
+  const flag = loopCliSpaceFlag();
+  const prefix = lead ? `${lead} ` : '';
+  if (runner.skipped === 'waiting') {
+    return `${prefix}Loop ${name} is waiting for your OK. Approve it: aflt${flag} loop approve ${name}`;
+  }
+  if (runner.skipped === 'completed') {
+    return `${prefix}Loop ${name} is finished. To add more work: aflt${flag} loop continue ${name}`;
+  }
+  if (runner.skipped === 'needs-help') {
+    return `${prefix}Loop ${name} needs your help. See: aflt${flag} loop status ${name}`;
+  }
+  const watch = 'Watch it: aflt --interactive';
+  if (runner.alreadyRunning) return `${prefix}Loop ${name} is already running. ${watch}`;
+  return `${prefix}Loop ${name} is running in the background. ${watch}`;
+}
+
+/** The one line `aflt loop start` prints. */
+function loopStartLine(name, result) {
+  const flag = loopCliSpaceFlag();
+  const watch = 'Watch it: aflt --interactive';
+  const runner = result.runner;
+  if (runner && runner.skipped === 'waiting') {
+    return `Loop ${name} is waiting for your OK. Approve it: aflt${flag} loop approve ${name}`;
+  }
+  if (runner && runner.skipped === 'needs-help') {
+    return `Loop ${name} needs your help. See: aflt${flag} loop status ${name}`;
+  }
+  if (!runner) {
+    return `Loop ${name} is saved (no runner started). Start it: aflt${flag} loop resume ${name} --detach`;
+  }
+  if (runner.alreadyRunning) return `Loop ${name} is already running. ${watch}`;
+  return `Loop ${name} is running in the background. ${watch}`;
+}
+
 /** `--space NAME` infix for CLI hints when a named space is selected. */
 function loopCliSpaceFlag() {
   try {
@@ -8885,6 +9063,7 @@ async function cmdLoop(argv) {
       'stop',
       'init',
       'budget',
+      'model',
       'retry',
     ].includes(sub)
   ) {
@@ -8918,7 +9097,7 @@ async function cmdLoop(argv) {
     if ((sub === 'run' || sub === 'continue' || sub === 'init') && !hasHelpFlag(argv)) {
       enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
     } else if (
-      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'retry'].includes(sub)
+      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'model', 'retry'].includes(sub)
     ) {
       const loopInit = require('../lib/loop-init');
       try {
@@ -8931,6 +9110,29 @@ async function cmdLoop(argv) {
       }
     }
   }
+  if (sub === 'resume' && flags.detach) {
+    const name = args[1];
+    if (!name) fail('usage: aflt loop resume <name> [--detach] [--json] [--force]');
+    let runner;
+    try {
+      runner = runnerEnsure.ensureLoopRunner(name, {
+        ...loopRunnerOpts(),
+        force: Boolean(flags.force),
+      });
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+    if (asJson) {
+      emitJson({ ok: Boolean(runner.ok), name, runner, error: runner.error || null });
+    } else if (!runner.ok) {
+      process.stderr.write(`loop resume failed: ${runner.error || 'unknown error'}\n`);
+    } else {
+      process.stdout.write(`${loopRunnerLine(name, runner)}\n`);
+    }
+    process.exitCode = !runner.ok ? 1 : runner.skipped === 'waiting' ? 3 : 0;
+    return;
+  }
+
   if (
     (sub === 'run' || sub === 'resume' || sub === 'continue') &&
     !flags['dry-run'] &&
@@ -8970,12 +9172,10 @@ async function cmdLoop(argv) {
             : '') +
           '\n'
       );
-      for (const w of result.warnings || []) {
-        process.stderr.write(`WARNING: ${w}\n`);
-      }
+      printWarnings(result.warnings);
     } else {
       for (const e of result.errors || []) process.stderr.write(`error: ${e}\n`);
-      for (const w of result.warnings || []) process.stderr.write(`WARNING: ${w}\n`);
+      printWarnings(result.warnings);
     }
     process.exitCode = result.ok ? 0 : 1;
     return;
@@ -9195,22 +9395,34 @@ async function cmdLoop(argv) {
 
   if (sub === 'start') {
     const file = args[1];
-    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh]');
+    if (!file) fail('usage: aflt loop start <file> [--json] [--fresh] [--no-run]');
     let result;
     try {
-      result = loopLib.startFromFile(file, { fresh: Boolean(flags.fresh) });
+      result = runnerEnsure.startLoopDetached(file, {
+        fresh: Boolean(flags.fresh),
+        run: !flags['no-run'],
+        ...loopRunnerOpts(),
+      });
     } catch (err) {
       fail(err.message, { json: asJson });
     }
+    const name = result.state ? result.state.name : null;
+    const runnerFailed = Boolean(result.ok && result.runner && !result.runner.ok);
     if (asJson) {
       emitJson({
-        ok: Boolean(result.ok),
+        ok: Boolean(result.ok) && !runnerFailed,
         path: result.path || null,
         status: result.status || null,
         message: result.message || null,
-        error: result.error || (result.errors && result.errors.join('; ')) || null,
+        alreadyRegistered: Boolean(result.alreadyRegistered),
+        error:
+          result.error ||
+          (result.errors && result.errors.join('; ')) ||
+          (runnerFailed ? result.runner.error : null) ||
+          null,
         errors: result.errors || null,
         warnings: result.warnings || null,
+        runner: result.runner || null,
         state: result.state
           ? {
               name: result.state.name,
@@ -9222,16 +9434,22 @@ async function cmdLoop(argv) {
       });
     } else if (result.errors) {
       for (const e of result.errors) process.stderr.write(`error: ${e}\n`);
+      printWarnings(result.warnings);
     } else if (result.ok) {
-      process.stdout.write(
-        `loop "${result.state.name}" registered active (status=${result.status})` +
-          (result.message ? ` — ${result.message}` : '') +
-          '\n'
-      );
+      // The library does not print; show each warning once, before the result line.
+      printWarnings(result.warnings);
+      process.stdout.write(`${loopStartLine(name, result)}\n`);
+      if (runnerFailed) {
+        process.stderr.write(
+          `The runner could not start: ${result.runner.error || 'unknown error'}` +
+            (result.runner.logPath ? ` (log: ${result.runner.logPath})` : '') +
+            '\n'
+        );
+      }
     } else {
       process.stderr.write(`loop start failed: ${result.error || 'unknown'}\n`);
     }
-    process.exitCode = result.ok ? 0 : 1;
+    process.exitCode = result.ok && !runnerFailed ? 0 : 1;
     return;
   }
 
@@ -9318,9 +9536,20 @@ async function cmdLoop(argv) {
         [
           `name: ${result.name}`,
           `status: ${result.status}`,
+          `state: ${diagnose.plainStatus(result, { diagnosis: result.diagnosis }).text}`,
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
+          result.lastOutput && result.lastOutput.text
+            ? `now: working · ${result.lastOutput.text}` +
+              (result.lastOutput.calls ? ` · ${result.lastOutput.calls} call${result.lastOutput.calls === 1 ? '' : 's'} so far` : '')
+            : null,
           `runsUsed: ${result.runsUsed}`,
+          result.usage && result.usage.totalTokens != null
+            ? `tokens: ${result.usage.accuracy === 'estimated' ? '~' : ''}${result.usage.totalTokens} (${
+                result.usage.accuracy === 'estimated' ? 'estimated' : 'engine-reported'
+              }, ${result.usage.turnCount || 0} turn${result.usage.turnCount === 1 ? '' : 's'})`
+            : null,
+          `model: ${result.model || 'engine default'} (${result.engine || 'default engine'})`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,
           result.goal ? `goal: ${result.goal}` : null,
@@ -9342,6 +9571,7 @@ async function cmdLoop(argv) {
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
           ...phaseLines,
+          ...mergeWarnings(result.warnings).map((w) => `warning: ${w.message}`),
         ]
           .filter(Boolean)
           .join('\n') + '\n'
@@ -9399,7 +9629,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'resume') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop resume <name> [--json]');
+    if (!name) fail('usage: aflt loop resume <name> [--json] [--force]');
     let result;
     try {
       result = await loopLib.resumeLoop(name, {
@@ -9475,7 +9705,7 @@ async function cmdLoop(argv) {
 
   if (sub === 'approve') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop approve <name> [--json]');
+    if (!name) fail('usage: aflt loop approve <name> [--json] [--no-run]');
     let result;
     try {
       result = loopLib.requestApprove(name, { force: Boolean(flags.force) });
@@ -9490,6 +9720,10 @@ async function cmdLoop(argv) {
       }
     }
     if (!result.ok) fail(result.error || 'loop approve failed', { json: asJson });
+    const approvedLead = result.phaseId ? `Approved ${result.phaseId}.` : 'Approved.';
+    const runner = flags['no-run']
+      ? null
+      : runnerEnsure.ensureLoopRunner(result.state.name, loopRunnerOpts());
     if (asJson) {
       emitJson({
         ok: true,
@@ -9498,15 +9732,20 @@ async function cmdLoop(argv) {
         phaseId: result.phaseId,
         active: result.active,
         gate: result.state && result.state.gate,
+        runner,
       });
+    } else if (runner && runner.ok) {
+      process.stdout.write(`${loopRunnerLine(result.state.name, runner, approvedLead)}\n`);
     } else {
       process.stdout.write(
-        `loop "${result.state.name}" approved (phase=${result.phaseId || '-'}, status=${result.status})\n` +
-          `Continue with: aflt${loopCliSpaceFlag()} loop resume ${result.state.name}\n` +
-          '(a dashboard that is already running loops for this space continues it on its own)\n'
+        `${approvedLead} Start it: aflt${loopCliSpaceFlag()} loop resume ${result.state.name} --detach\n`
       );
+      if (runner && !runner.ok) {
+        process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+      }
     }
     await notify.flushPendingNotifies();
+    if (runner && !runner.ok) process.exitCode = 1;
     return;
   }
 
@@ -9514,7 +9753,7 @@ async function cmdLoop(argv) {
     const name = args[1];
     if (!name) {
       fail(
-        'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--json]'
+        'usage: aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]'
       );
     }
     const hasPatch =
@@ -9566,11 +9805,15 @@ async function cmdLoop(argv) {
     }
     if (!result.ok) fail(result.error || 'loop budget update failed', { json: asJson });
     let resumed = null;
+    let runner = null;
     if (flags.resume) {
       try {
         resumed = loopLib.requestResume(name, { force: true });
       } catch (err) {
         fail(err.message, { json: asJson });
+      }
+      if (resumed && resumed.ok && !flags['no-run']) {
+        runner = runnerEnsure.ensureLoopRunner(result.name, loopRunnerOpts());
       }
     }
     if (asJson) {
@@ -9581,6 +9824,7 @@ async function cmdLoop(argv) {
         budget: result.budget,
         copies: result.copies,
         resume: resumed,
+        runner,
       });
     } else {
       const bits = Object.keys(result.changed || {}).map((k) => {
@@ -9592,8 +9836,14 @@ async function cmdLoop(argv) {
           (bits.length ? `: ${bits.join(', ')}` : ' (unchanged)') +
           '\n'
       );
-      if (resumed && resumed.ok) {
-        process.stdout.write(`resume queued (status=${resumed.status})\n`);
+      if (resumed && resumed.ok && runner) {
+        process.stdout.write(`${loopRunnerLine(result.name, runner)}\n`);
+        if (!runner.ok) {
+          process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+          process.exitCode = 1;
+        }
+      } else if (resumed && resumed.ok) {
+        process.stdout.write(`Limits saved. Start it: aflt${loopCliSpaceFlag()} loop resume ${result.name} --detach\n`);
       } else if (flags.resume && resumed && !resumed.ok) {
         process.stderr.write(`resume failed: ${resumed.error || resumed.status}\n`);
       }
@@ -9602,9 +9852,87 @@ async function cmdLoop(argv) {
     return;
   }
 
+  if (sub === 'model') {
+    const rest = args.slice(1);
+    const noCheck = recoverBoolFlag(flags, 'no-check', rest);
+    const json = recoverBoolFlag(flags, 'json', rest) || asJson;
+    const [name, modelId] = rest;
+    const modelUsage = 'usage: aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]';
+    if (!name) fail(modelUsage, { json });
+    const engineFlag = typeof flags.engine === 'string' ? flags.engine : null;
+    const phaseFlag = typeof flags.phase === 'string' ? flags.phase : null;
+    if (!modelId) {
+      let report;
+      try {
+        report = loopLib.statusReport(name, { space: currentSpaceName() || null });
+      } catch (err) {
+        fail(err.message, { json });
+      }
+      if (!report.ok) fail(report.error || 'loop model failed', { json });
+      const own = ((report.definition && report.definition.phases) || []).filter((p) => p.model);
+      if (json) {
+        emitJson({
+          ok: true,
+          name: report.name,
+          engine: report.engine,
+          model: report.model,
+          phases: own.map((p) => ({ id: p.id, engine: p.engine, model: p.model })),
+        });
+      } else {
+        const lines = [`Loop "${report.name}" uses ${report.model || 'the engine default'} on ${report.engine || 'the default engine'}.`];
+        for (const p of own) lines.push(`  ${p.id} uses ${p.model}${p.engine ? ` on ${p.engine}` : ''}`);
+        lines.push(`Change it: aflt${loopCliSpaceFlag()} loop model ${report.name} <id>   (list ids: aflt models)`);
+        process.stdout.write(lines.join('\n') + '\n');
+      }
+      return;
+    }
+    let result;
+    try {
+      result = await loopLib.setLoopModel(name, { model: modelId, engine: engineFlag, phaseId: phaseFlag }, { noCheck });
+    } catch (err) {
+      fail(err.message, { json });
+    }
+    if (!result.ok) {
+      if (json) {
+        emitJson({ ok: false, error: result.error, suggestion: result.suggestion || null });
+        process.exitCode = 1;
+        return;
+      }
+      fail(result.error || 'loop model update failed');
+    }
+    if (json) {
+      emitJson({
+        ok: true,
+        name: result.name,
+        model: result.model,
+        engine: result.engine,
+        phaseId: result.phaseId,
+        changed: result.changed,
+        pending: result.pending,
+        keepOwnModel: result.keepOwnModel,
+        checked: Boolean(result.check && result.check.checked),
+        copies: result.copies,
+      });
+      return;
+    }
+    const lines = [
+      result.phaseId
+        ? `Phase ${result.phaseId} of loop "${result.name}" will use ${result.model} the next time it runs.`
+        : `Loop "${result.name}" will use ${result.model} from the next phase.`,
+    ];
+    if (result.keepOwnModel && result.keepOwnModel.length) {
+      lines.push(
+        `These phases keep their own model: ${result.keepOwnModel.map((p) => `${p.id} (${p.model})`).join(', ')}. Change one with --phase <id>.`
+      );
+    }
+    if (noCheck) lines.push(`Not checked with ${result.engine}.`);
+    process.stdout.write(lines.join('\n') + '\n');
+    return;
+  }
+
   if (sub === 'retry') {
     const name = args[1];
-    if (!name) fail('usage: aflt loop retry <name> [--phase id] [--json]');
+    if (!name) fail('usage: aflt loop retry <name> [--phase id] [--json] [--no-run]');
     const phaseId =
       flags.phase != null && flags.phase !== true ? String(flags.phase) : null;
     let result;
@@ -9614,36 +9942,31 @@ async function cmdLoop(argv) {
       fail(err.message, { json: asJson });
     }
     if (!result.ok) fail(result.error || 'loop retry failed', { json: asJson });
-    // Detached runner path for resume (same as loop resume).
-    if (!flags['dry-run'] && process.env.AFLT_LOOP_RUNNER_CHILD !== '1') {
-      if (asJson) {
-        emitJson({
-          ok: true,
-          name: result.name,
-          phaseId: result.phaseId,
-          status: result.status,
-          message: 'phase reset; starting resume',
-        });
-      } else {
-        process.stdout.write(
-          `loop "${result.name}" phase ${result.phaseId} reset to pending — resuming\n`
-        );
-      }
-      await runDetachedLoopRunner(['resume', result.name, '--force']);
-      return;
-    }
+    const runner = flags['no-run']
+      ? null
+      : runnerEnsure.ensureLoopRunner(result.name, loopRunnerOpts());
     if (asJson) {
       emitJson({
         ok: true,
         name: result.name,
         phaseId: result.phaseId,
         status: result.status,
+        runner,
       });
+      if (runner && !runner.ok) process.exitCode = 1;
     } else {
-      process.stdout.write(
-        `loop "${result.name}" phase ${result.phaseId} reset (status=${result.status})\n` +
-          `Continue with: aflt${loopCliSpaceFlag()} loop resume ${result.name} --force\n`
-      );
+      const lead = `Phase ${result.phaseId} reset.`;
+      if (runner && runner.ok) {
+        process.stdout.write(`${loopRunnerLine(result.name, runner, lead)}\n`);
+      } else {
+        process.stdout.write(
+          `${lead} Start it: aflt${loopCliSpaceFlag()} loop resume ${result.name} --detach\n`
+        );
+        if (runner && !runner.ok) {
+          process.stderr.write(`The runner could not start: ${runner.error || 'unknown error'}\n`);
+          process.exitCode = 1;
+        }
+      }
     }
     return;
   }
