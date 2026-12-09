@@ -157,6 +157,12 @@ real backend exists:
   `eval.noRegress` (compare to the previous live line in `eval/history.jsonl`)
   instead of fragile regexes. Legacy `passRegex` still works when the contract
   fields are omitted.
+- **Score output rule** — with `minOverall` / `minTiers` / `noRegress`, the
+  check's stdout should end with exactly one JSON score object. Other output
+  (test reports, progress) may come before it; send logs to stderr or a file.
+  aflt parses stdout first (the last complete object with `overall`, `tiers` or
+  `score`, any nesting depth), then stderr. When no score JSON is found the
+  phase fails with `eval output contained no parseable score JSON (…)`.
 - **Fixture tier coverage (eval milestone)** — before `protected.fromPhase` locks
   paths, the eval milestone must seed **every tier** named in human guidance
   (use the tier names your scorer defines — for example memory `facts`,

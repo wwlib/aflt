@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Loop eval finds the score JSON after other output (#45)** — `parseEvalJsonFromResult` reads stdout first, then stderr, and takes the last complete JSON object with `overall`, `tiers` or `score` using a string-aware brace scanner (any nesting depth; TAP output before it, braces in strings, trailing logs are fine) instead of a two-level regex. With `minOverall` / `minTiers` / `noRegress` set and no score JSON, the phase records `eval output contained no parseable score JSON (stdout N bytes; first 200 chars: "…")` and the fix prompt says so. Rule documented next to `minTiers`: stdout should end with exactly one JSON score object; logs go to stderr or a file.
+
 - **`aflt guide` serves the README reference split** — lists `docs/reference/*.md` as `reference/<stem>` (bare-stem aliases when free; colliding `agent-docs` / `documentarian` stay on the templates), plus `whats-new`, `features`, `screenshots`, and `cli-commands-quickstart`. New virtual `reference` index (`reference-index`) is generated from that group; `aflt guide readme` appends the same list after the short README. Listing shows a reference group header; `--json` adds `group` and `virtual`. Tests: `test/guides-reference.test.js`.
 
 ## 1.12.0 (2026-12-07)
