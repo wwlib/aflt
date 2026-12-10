@@ -293,13 +293,90 @@ describe('engine-models: checkModel', () => {
     assert.equal(r.checked, true);
   });
 
-  it('copilot: a hung probe times out and is killed', async () => {
+  it('copilot: a hung probe times out, is killed, and passes unchecked with a warning', async () => {
     const calls = [];
     const spawn = fakeSpawn((cmd, args) => (args[0] === '--help' ? { stdout: 'Usage\n' } : 'hang'), calls);
     const r = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env, timeoutMs: 30 });
-    assert.equal(r.ok, false);
-    assert.match(r.message, /did not answer in time/);
+    assert.equal(r.ok, true);
+    assert.equal(r.checked, false);
+    assert.equal(r.warning, true);
+    assert.equal(r.message, 'Copilot was slow to answer; continuing with claude-opus-5.5 unchecked.');
     assert.ok(calls.killed >= 1);
+    assert.equal(fs.existsSync(em.modelChecksPath(env)), false, 'a timeout is not saved on disk');
+    assert.equal(em.checkModelSync('copilot', 'claude-opus-5.5', { env }).checked, false, 'nor in the process cache');
+    const n = calls.length;
+    await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env, timeoutMs: 30 });
+    assert.ok(calls.length > n, 'the next check probes again');
+  });
+
+  it('copilot: the probe timeout is 60 s', () => {
+    assert.equal(em.COPILOT_PROBE_TIMEOUT_MS, 60000);
+  });
+
+  it('copilot: a non-zero exit with an error is still a failure, and is not saved on disk', async () => {
+    const spawn = fakeSpawn((cmd, args) => (args[0] === '--help' ? { stdout: 'Usage\n' } : { stderr: 'Error: not signed in\n', code: 1 }));
+    const r = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env });
+    assert.equal(r.ok, false);
+    assert.match(r.message, /Couldn't check claude-opus-5\.5 with Copilot: Error: not signed in/);
+    assert.equal(fs.existsSync(em.modelChecksPath(env)), false);
+  });
+
+  it('copilot: a passing probe is saved on disk; the next check (new process) does not spawn', async () => {
+    const calls = [];
+    const spawn = fakeSpawn((cmd, args) => (args[0] === '--help' ? { stdout: 'Usage\n' } : { stdout: 'pong\n' }), calls);
+    const r = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env });
+    assert.equal(r.ok, true);
+    assert.equal(r.checked, true);
+    const saved = JSON.parse(fs.readFileSync(em.modelChecksPath(env), 'utf8'));
+    assert.equal(em.modelChecksPath(env), path.join(home, '.agentfleet', 'cache', 'model-checks.json'));
+    assert.equal(saved.checks['copilot:claude-opus-5.5'].ok, true);
+    assert.equal(typeof saved.checks['copilot:claude-opus-5.5'].checkedAt, 'number');
+    em.clearProbeCache();
+    const n = calls.length;
+    const again = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env });
+    assert.equal(again.ok, true);
+    assert.equal(again.checked, true);
+    assert.equal(calls.length, n, 'answered from model-checks.json');
+    em.clearProbeCache();
+    assert.equal(em.checkModelSync('copilot', 'claude-opus-5.5', { env }).checked, true);
+  });
+
+  it('copilot: a saved pass older than the TTL is probed again', async () => {
+    em.writeModelCheck('copilot', 'claude-opus-5.5', env, Date.now() - em.MODEL_CHECK_TTL_MS - 1000);
+    assert.equal(em.readModelCheck('copilot', 'claude-opus-5.5', env), null);
+    const calls = [];
+    const spawn = fakeSpawn((cmd, args) => (args[0] === '--help' ? { stdout: 'Usage\n' } : { stdout: 'pong\n' }), calls);
+    const r = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env });
+    assert.equal(r.ok, true);
+    assert.ok(calls.some((c) => c.args[0] === '--model'), 'expired entry re-probes');
+    assert.ok(em.readModelCheck('copilot', 'claude-opus-5.5', env), 'fresh pass saved again');
+  });
+
+  it('copilot: an unavailable model is still a hard failure and saves nothing', async () => {
+    const spawn = fakeSpawn((cmd, args) =>
+      args[0] === '--help' ? { stdout: 'Usage\n' } : { stderr: 'Error: Model "claude-opus-5.5" is not available.\n', code: 1 }
+    );
+    const r = await em.checkModel('copilot', 'claude-opus-5.5', { spawn, env, timeoutMs: 30 });
+    assert.equal(r.ok, false);
+    assert.equal(r.warning, undefined);
+    assert.equal(fs.existsSync(em.modelChecksPath(env)), false);
+  });
+
+  it('the model list cache and the model-checks file do not clobber each other', async () => {
+    em.writeModelCheck('copilot', 'gpt-5.2', env);
+    em.writeCache('cursor', em.parseCursorModelsOutput(CURSOR_OUTPUT), env);
+    em.writeModelCheck('copilot', 'claude-opus-5.5', env);
+    assert.ok(em.readModelCheck('copilot', 'gpt-5.2', env));
+    assert.ok(em.readModelCheck('copilot', 'claude-opus-5.5', env));
+    assert.equal(em.readCache('cursor', env).models.length, 6);
+  });
+
+  it('a saved pass is used under a test run without spawn (no engine started)', async () => {
+    const hermetic = { ...env, AGENTFLEET_TEST_HERMETIC: '1', AGENTFLEET_COPILOT_BIN: '/nonexistent/copilot' };
+    em.writeModelCheck('copilot', 'claude-opus-5.5', hermetic);
+    const r = await em.checkModel('copilot', 'claude-opus-5.5', { env: hermetic });
+    assert.equal(r.ok, true);
+    assert.equal(r.checked, true);
   });
 
   it('copilot under a test run without injected spawn: skipped, never probed', async () => {

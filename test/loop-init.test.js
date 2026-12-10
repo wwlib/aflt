@@ -415,6 +415,59 @@ describe('loop init: drafting (mock engine)', () => {
     assert.equal(JSON.parse(fs.readFileSync(path.join(cwd, '.agentfleet', 'loop.json.bak'), 'utf8')).name, 'old');
   });
 
+  it('a slow model check warns and drafting continues; the warning survives the draft checks', async () => {
+    const li = require('../lib/loop-init');
+    const logs = [];
+    let ran = false;
+    const slow = async (engine, id) => ({
+      ok: true,
+      checked: false,
+      warning: true,
+      message: `Copilot was slow to answer; continuing with ${id} unchecked.`,
+    });
+    const r = await li.initLoop({
+      cwd,
+      engine: 'copilot',
+      model: 'claude-opus-5.5',
+      dashboard: false,
+      log: (m) => logs.push(m),
+      checkModel: slow,
+      runAgent: async () => {
+        ran = true;
+        const draft = goodDraft();
+        delete draft.budget.maxRuns;
+        delete draft.budget.maxHours;
+        writeDraft(cwd, draft);
+        return { code: 0 };
+      },
+    });
+    assert.equal(ran, true);
+    assert.equal(r.ok, true, (r.errors || []).join('; '));
+    const codes = r.warnings.map((w) => w.code);
+    assert.ok(codes.includes('model-unchecked'), codes.join(','));
+    assert.ok(codes.includes('no-run-limit'), 'draft warnings are kept too');
+    const w = r.warnings.find((x) => x.code === 'model-unchecked');
+    assert.equal(w.message, 'Copilot was slow to answer; continuing with claude-opus-5.5 unchecked.');
+    assert.ok(logs.some((m) => /checking model claude-opus-5\.5 with copilot/.test(m)));
+    assert.ok(logs.some((m) => /model claude-opus-5\.5 not checked: Copilot was slow/.test(m)));
+  });
+
+  it('a slow model check is kept in warnings when the draft then fails', async () => {
+    const li = require('../lib/loop-init');
+    const r = await li.initLoop({
+      cwd,
+      engine: 'copilot',
+      model: 'claude-opus-5.5',
+      dashboard: false,
+      quiet: true,
+      maxRepairs: 0,
+      checkModel: async (engine, id) => ({ ok: true, checked: false, warning: true, message: `slow ${id}` }),
+      runAgent: async () => ({ code: 1 }),
+    });
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.warnings.map((w) => w.code), ['model-unchecked']);
+  });
+
   it('needs SPEC.md or AGENTS.md', async () => {
     const li = require('../lib/loop-init');
     fs.rmSync(path.join(cwd, 'SPEC.md'));

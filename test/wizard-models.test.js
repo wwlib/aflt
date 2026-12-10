@@ -168,6 +168,69 @@ describe('wizard model validation uses the engine from current values', () => {
   });
 });
 
+describe('a slow Copilot model check warns and continues', () => {
+  const SLOW = (id) => ({ ok: true, checked: false, warning: true, message: `Copilot was slow to answer; continuing with ${id} unchecked.` });
+
+  it('start flow: the model is accepted with a warn note, not marked verified, and Start does not ask again', () => {
+    const env = tmpEnv();
+    let st = flow.createStartFlow({
+      recipes: listRecipes({ env }),
+      recipeId: 'retro-rpg-example',
+      sets: { engine: 'copilot', projectsDir: '~/aflt-projects', project: 'retro-rpg' },
+      env,
+    });
+    st = flow.withFacts(flow.takeEffects(st).state, { engineInstalled: { cursor: true, copilot: true, opencode: true } });
+    st = flow.answer(st, flow.V.CHANGE);
+    st = flow.answer(st, 'ai');
+    st = flow.answer(st, 'copilot');
+    st = flow.answer(st, `${flow.V.TYPED}claude-opus-5.5`);
+    const eff = flow.takeEffects(st);
+    assert.deepEqual(eff.effects, [{ type: 'check-model', engine: 'copilot', id: 'claude-opus-5.5' }]);
+    st = flow.withModelCheck(eff.state, 'claude-opus-5.5', SLOW('claude-opus-5.5'));
+    assert.equal(flow.modelOf(st), 'claude-opus-5.5');
+    assert.ok(st.notes.some((n) => n.level === 'warn' && /slow to answer; continuing with claude-opus-5\.5 unchecked/.test(n.text)));
+    assert.equal(st.verified.includes('copilot:claude-opus-5.5'), false);
+    assert.ok(st.uncheckedOk.includes('copilot:claude-opus-5.5'));
+    st = flow.answer({ ...st, screen: 'summary' }, flow.V.START);
+    const types = flow.takeEffects(st).effects.map((e) => e.type);
+    assert.ok(!types.includes('check-model'), 'not checked a second time');
+    assert.ok(types.includes('execute'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('start flow: a slow check on Start goes on to run the steps', () => {
+    const env = tmpEnv();
+    let st = flow.createStartFlow({
+      recipes: listRecipes({ env }),
+      recipeId: 'retro-rpg-example',
+      sets: { engine: 'copilot', model: 'claude-opus-5.5', projectsDir: '~/aflt-projects', project: 'retro-rpg' },
+      env,
+    });
+    st = flow.withFacts(flow.takeEffects(st).state, { engineInstalled: { cursor: true, copilot: true, opencode: true } });
+    st = flow.answer(st, flow.V.START);
+    const eff = flow.takeEffects(st);
+    assert.deepEqual(eff.effects, [{ type: 'check-model', engine: 'copilot', id: 'claude-opus-5.5' }]);
+    st = flow.withModelCheck(eff.state, 'claude-opus-5.5', SLOW('claude-opus-5.5'));
+    const next = flow.takeEffects(st);
+    assert.deepEqual(next.effects.map((e) => e.type), ['execute']);
+    assert.ok(next.state.notes.some((n) => n.level === 'warn'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('aflt wizard --set model=: continues and returns the warning', async () => {
+    const env = tmpEnv();
+    const r = await cmdWizardChecked(['retro-rpg-example', '--set', 'model=claude-opus-5.5', '--dry-run', '--print'], {
+      env,
+      checkModel: async (engine, id) => SLOW(id),
+    });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.warnings.length, 1);
+    assert.equal(r.warnings[0].code, 'model-unchecked');
+    assert.match(String(r.warnings[0]), /continuing with claude-opus-5\.5 unchecked/);
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+});
+
 describe('aflt wizard --set model= checks with the engine', () => {
   it('a model the engine rejects stops the wizard with the engine message', async () => {
     const env = tmpEnv();
