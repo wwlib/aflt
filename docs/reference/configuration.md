@@ -72,6 +72,8 @@ Optional `"notify"` enables fire-and-forget webhook POSTs when a headless `aflt 
 | `AFLT_NOTIFY_HEADER` | Notify auth header name (default `Authorization` → `Bearer <key>`) |
 | `AFLT_LOOP_HEARTBEAT_SECONDS` | Opt-in `loop.heartbeat` interval (else `config.json` `loop.heartbeatSeconds`; default off) |
 | `AFLT_LOOP_IDLE_TIMEOUT_SEC` | Loop engine idle timeout when phase/definition/`budget.idleTimeoutSec` is unset (default 900 seconds / 15 min; `0` disables) |
+| `AFLT_LOOP_WAIT_POLL_SEC` | Seconds between `waitFor` checks while a loop phase waits on another loop or file (default 5) |
+| `AFLT_NO_MODEL_CHECK` | Set to `1` to skip checking model ids with the engine before they are saved (same as `--no-check`) |
 | `AFLT_LOOP_WORKER_OK` | Reason a loop phase starts AI workers with `aflt spawn`; replaces the stderr warning with a one-line note, stored on the worker and in `loop.worker.spawned` history |
 | `AGENTFLEET_CURSOR_BIN` | Override `cursor-agent` |
 | `AGENTFLEET_COPILOT_BIN` | Override `copilot` |
