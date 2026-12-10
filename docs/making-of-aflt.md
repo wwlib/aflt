@@ -1,6 +1,6 @@
 # Making of aflt
 
-This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main ends at the merge of [PR #38](https://github.com/wwlib/aflt/pull/38) (`11b5bb0`, 2026-12-06 23:09 -0500), right after [PR #36](https://github.com/wwlib/aflt/pull/36) (`0816cfa`, 22:46:57 -0500).
+This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main is release **1.15.0**: the merge of [PR #67](https://github.com/wwlib/aflt/pull/67) (`b19f051`, 2026-12-10 07:12 -0500), right after [PR #66](https://github.com/wwlib/aflt/pull/66) (`dedc39b`, 07:02:11 -0500).
 
 | Date | Beat | Pointer |
 |------|------|---------|
@@ -15,6 +15,9 @@ This is the history of the **aflt** project itself — how AgentFleet grew from 
 | 2026-12-04 | `aflt --interactive` TUI and recipe wizard | PR #33 → v1.11.0 |
 | 2026-12-05 | Wizard Do-not-disturb / `quick-example`; no-default-space dashboard; loop diagnose | PR #34 → `76436d9` |
 | 2026-12-05–06 | aflti redesign: start-flow questions, Ink live view, aflt runs its own loop runners, dashboard viewer only, `AFLT_SPACE` removed | PR #36 → `0816cfa` |
+| 2026-12-07 | Green CI, this page, quick start rebuilt around TUI screenshots, README trimmed to reference pages | PRs #39, #35, #40–#44 → v1.12.0 |
+| 2026-12-09 | Loop eval / needs-human / protected-path fixes, every phase in History, named eval gates; dashboard serves by default; live view archive/delete and freeze fix | PRs #53–#63, #49 → v1.13.0, v1.14.0 |
+| 2026-12-10 | Loops snapshot, cross-loop `waitFor`, `aflt loop reload` | PRs #64–#67 → v1.15.0 (`b19f051`) |
 
 ```mermaid
 timeline
@@ -28,6 +31,9 @@ timeline
     4 Dec 2026 : aflt --interactive TUI and recipe wizard
     5 Dec 2026 : Wizard Do-not-disturb and quick-example : No-default-space dashboard and loop diagnose
     5-6 Dec 2026 : aflti redesign : Dashboard becomes a viewer, AFLT_SPACE removed
+    7 Dec 2026 : Green CI and v1.12.0 : Quick start rebuilt, README split into reference pages
+    9 Dec 2026 : Loop eval fixes and named gates, v1.13.0 : Dashboard serves by default, live view archive, v1.14.0
+    10 Dec 2026 : Loops snapshot, waitFor, loop reload : v1.15.0
 ```
 
 ## Inception — 11 November 2026
@@ -97,5 +103,28 @@ Spaces stop being optional. [PR #17](https://github.com/wwlib/aflt/pull/17) trac
 - **Same night.** Minutes after #36, [PR #37](https://github.com/wwlib/aflt/pull/37) (`aflt setup --force` reaches the Herdr installers) and [PR #38](https://github.com/wwlib/aflt/pull/38) (new Herdr panel screenshot and refreshed Herdr docs) merged (04:09Z on the 7th, 23:09 ET on the 6th).
 
 Details are in [interactive-tui.md](interactive-tui.md), which is the user doc; the design record is [design/aflti-redesign.md](design/aflti-redesign.md).
+
+## Green CI, this page, and a shorter README — 7 December 2026
+
+Main CI had been red since #36. [PR #39](https://github.com/wwlib/aflt/pull/39) (00:31 ET) adds `npm ci` to the workflow, so the optional `ink` / `react` and `ink-testing-library` are installed on the runners, and stubs the engine binaries in two `loop-model` runner tests that needed `cursor-agent` or `copilot` on PATH. Eight minutes later [PR #35](https://github.com/wwlib/aflt/pull/35) syncs the docs with #34 and #36, adds the README logo row (Grok Bot, Cursor, GitHub Copilot, OpenCode) and creates this page. [PR #40](https://github.com/wwlib/aflt/pull/40) (00:48 ET) releases **1.12.0** for #34–#39.
+
+The rest of the day is docs:
+
+- [PR #42](https://github.com/wwlib/aflt/pull/42) rebuilds [cli-quickstart-loops.md](cli-quickstart-loops.md) as a walkthrough of the Tile Quest RPG recipe from `aflt --interactive`, around 18 screenshots Andrew took of a `retro-rpg-tui` Copilot Auto run on 6 December (now in `docs/images/quickstart-loops/`), and swaps several README shots for them.
+- [PR #41](https://github.com/wwlib/aflt/pull/41) puts a **Made with Grok Bot** badge first in the README badge row.
+- [PR #43](https://github.com/wwlib/aflt/pull/43) (19:05 ET) cuts the README from 1002 to 169 lines without dropping content: reference sections move verbatim to 17 pages under `docs/reference/`, the dated "What's new" sections to [whats-new.md](whats-new.md), plus [features.md](features.md), [screenshots.md](screenshots.md) and [cli-commands-quickstart.md](cli-commands-quickstart.md). Seconds later, [PR #44](https://github.com/wwlib/aflt/pull/44) makes `aflt guide` serve those pages (`reference/<page>`, a generated `reference` index, `whats-new`, `features`, …).
+
+![aflt live view showing the retro-rpg-tui loop running its first phase, with the phase list on the left and the detail pane on the right](images/quickstart-loops/07-live-view-running.png)
+*The live view at the start of the `retro-rpg-tui` run (6 December 2026, step 1 of 11, Copilot Auto), one of the 18 screenshots behind the rebuilt loops quick start.*
+
+## Loop fixes and a simpler dashboard — 9 December 2026
+
+The morning answers issues found in real loop runs. [PR #54](https://github.com/wwlib/aflt/pull/54) (10:25 ET) finds the score JSON as the last complete object in mixed eval output (issue #45), renames `needs-human.json` to a resolved copy when a loop leaves `needs_human` (issue #47), and adds `!` exclusions and matched-pattern messages to `protected.paths` (part 1 of issue #46). [PR #53](https://github.com/wwlib/aflt/pull/53) shows command-only loop phases in History and Graph as dashed **no agent** rows and squares, and folds earlier runs of a loop under the current one as **previous run (stopped)** (issue #48). [PR #55](https://github.com/wwlib/aflt/pull/55) names every failed eval gate (`minOverall`, `minTiers`, `noRegress`, `passRegex`) in fix prompts, `needs-human.json` and the Loops tab, so a missing tier no longer looks like a passing score (issue #50). [PR #56](https://github.com/wwlib/aflt/pull/56) (16:00 ET) releases **1.13.0**; [PR #57](https://github.com/wwlib/aflt/pull/57) points the README badge at it.
+
+The evening simplifies the dashboard and steadies the live view. [PR #49](https://github.com/wwlib/aflt/pull/49) makes plain `aflt dashboard` serve (`--serve` stays an alias) and stops giving new spaces a `dashboard.port`: one dashboard serves every space via `?space=`. [PR #59](https://github.com/wwlib/aflt/pull/59) turns a slow Copilot model check into a warning instead of a failed `loop init` (timeout 20 s → 60 s; passing checks cached for 7 days). [PR #61](https://github.com/wwlib/aflt/pull/61) adds archive (`A`, `v`, `u`) and delete (`D`, after typing the project name) to the live view. [PR #60](https://github.com/wwlib/aflt/pull/60) has the wizard start the shared dashboard and show its URL, and `d` starts it when none serves. [PR #62](https://github.com/wwlib/aflt/pull/62) fixes a live view that could freeze for good when a loop completed (a throw while drawing unmounted Ink and nothing noticed). [PR #58](https://github.com/wwlib/aflt/pull/58) leads the README install with `npm install -g github:wwlib/aflt` and opens the quick start with `aflt --interactive --view wizard`. [PR #63](https://github.com/wwlib/aflt/pull/63) (23:26 ET) releases **1.14.0**.
+
+## Loops that wait and reload — 10 December 2026
+
+Three features land in half an hour, then a release. [PR #64](https://github.com/wwlib/aflt/pull/64) (06:40 ET) lets `aflt dashboard --snapshot` capture the Loops view (`--view loops`, `--loop <name>`), with loop details embedded so the saved file works offline (issue #52). [PR #65](https://github.com/wwlib/aflt/pull/65) adds phase `waitFor` dependencies on other loops, phases or files in the same space: an unmet dependency keeps the loop at step `wait` with no agent call, and failures, cycles or a timeout go to `needs_human` (issue #51). [PR #66](https://github.com/wwlib/aflt/pull/66) adds `aflt loop reload`, which applies an operator's edit to a protected loop config between steps of a running loop instead of failing the phase (the rest of issue #46). [PR #67](https://github.com/wwlib/aflt/pull/67) (07:12 ET, `b19f051`) releases **1.15.0**.
 
 From a registry that kept Cursor chats alive after reboot, aflt became the place that names spaces, runs multi-phase loops with real evals, records what the engines did, and hands a human (or another agent) a single command surface for the fleet.

@@ -38,11 +38,11 @@ CLI coding agents are powerful but ephemeral: chat IDs live in engine-local stor
 | **Modes** | Interactive TUI (Herdr by default when `hc` is on PATH) vs headless `aflt run` / spawn |
 | **Herdr** | `hc` terminals + desktop app spaces/tabs + bundled `af-sessions` panel; shell-only reboot recovery via in-tab relaunch |
 | **Orchestration** | `aflt master`, `aflt spawn [--detach]`, `children`, `wait`, `result [--require-fresh]`, `tail`, `send`, `stop`, `rm --children` |
-| **Loop** | `aflt loop` multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh]` / `continue` / `start` / `status` / `pause` / `resume` / `stop` / `approve`; JSON definition with `run`, `script` and `plan-next` phases; state under `loops/`; opt-in notify + memory; examples [`hello-aflt`](../examples/loops/hello-aflt/) and [`hello-aflt-seeded`](../examples/loops/hello-aflt-seeded/)) |
+| **Loop** | `aflt loop` multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh]` / `continue` / `start` / `status` / `pause` / `resume` / `stop` / `approve` / `budget` / `retry` / `model` / `reload`; JSON definition with `run`, `script` and `plan-next` phases, cross-loop `waitFor`; state under `loops/`; opt-in notify + memory; examples [`hello-aflt`](../examples/loops/hello-aflt/) and [`hello-aflt-seeded`](../examples/loops/hello-aflt-seeded/)) |
 | **Making of** | `aflt making-of <loop>` — every AI call, commit, diff and artifact of a loop run, with tokens and recorded Copilot credits / $; `/making-of/<loop>` on the dashboard |
 | **Eval** | `aflt eval measure` / `score` / `report` / `gate` / `plateau` — hermetic measure → rubric score → improve gate + self-improve loop example |
 | **Projects** | Optional `session.project` + `aflt ls --project` / `aflt timeline` / `aflt projects` (repo mappings + validation) |
-| **Live dashboard** | `aflt dashboard` / `--snapshot` — local history-first activity UI (tree + Gantt; optional star graph; not `aflt memory dashboard`) |
+| **Live dashboard** | `aflt dashboard` / `--snapshot` — local history-first activity UI (tree + Gantt; optional star graph; Loops view; one dashboard for every space; a viewer that never starts loops; snapshots take `--view graph\|history\|loops` and `--loop NAME`; not `aflt memory dashboard`) |
 | **Memory** | Opt-in `aflt memory` repo: sync per-project timelines + root `DASHBOARD.md` into a local git working tree; `memory config` refreshes template-managed root docs; optional `--commit`/`--push` for generated `_aflt/` + root `DASHBOARD.md` |
 | **Messaging** | Opt-in `aflt msg` / `inbox` / `thread` + stdio MCP (`aflt mcp`) for Copilot & Cursor |
 | **Documentarian** | Opt-in `aflt docs`; auto once after headless master / `aflt wait --docs` |
