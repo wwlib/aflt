@@ -113,7 +113,7 @@ Human overview: [README.md](README.md) (dashboard screenshots in `docs/images/`;
 
 - **`aflt eval measure` coverage (Node 24)** — `node --test --experimental-test-coverage` + path-based `scripts/eval/ndjson-reporter.js`; nested spawns clear `NODE_TEST_CONTEXT` so coverage is not skipped. Best-effort if unsupported.
 - **Token usage** — optional `usage` on `runs/<id>/turns.jsonl` + `usage-summary.json` rollups (`lib/usage.js`). Cursor/OpenCode headless request JSON internally when `--output-format` omitted (user-facing text unchanged); Copilot uses `usage_record`/checkpoint/shutdown. Dashboard History shows token meta + chart; memory sessions.jsonl gets a compact rollup. Never invents USD from tokens.
-- **Named spaces** — `--space NAME` isolates a fleet under `$HOME/.agentfleet/spaces/<name>` when `AGENTFLEET_HOME` is unset (`aflt space list|create|current|remove|archive|retire|rehome`). Explicit `AGENTFLEET_HOME` still wins. New spaces get notify off (and, until 1.14.0, a unique dashboard port; now none, since one dashboard serves every space), isolated memory, and LaunchAgent `dev.aflt.dashboard.<space>` (default label unchanged). Archive+retire how-to: [docs/how-to/retire-a-space.md](docs/how-to/retire-a-space.md).
+- **Named spaces** — `--space NAME` isolates a fleet under `$HOME/.agentfleet/spaces/<name>` when `AGENTFLEET_HOME` is unset (`aflt space list|create|current|remove|archive|retire|rehome`). Explicit `AGENTFLEET_HOME` still wins. New spaces get notify off (and, until 1.14.0, a unique dashboard port; now none, since one dashboard serves every space), isolated memory (`space create` also seeds `<space>/memory` as a local git memory repo, best-effort: no commits/remote, config untouched, git failure never fails the create; older spaces are not repaired automatically — `aflt --space <s> memory init <path>` accepts a folder holding only aflt-made content without `--force`, and `memory status` / `doctor` hint at it), and LaunchAgent `dev.aflt.dashboard.<space>` (default label unchanged). Archive+retire how-to: [docs/how-to/retire-a-space.md](docs/how-to/retire-a-space.md).
 - **`aflt eval` self-improve (E3)** — `examples/loops/self-improve.json`: measure → score + baseline → plan-next (one small fix) → build → `aflt eval gate --improve` (suite green + score ≥ baseline + RUBRIC GUARD); stop via `aflt eval plateau` (plateau or max rounds, default 3). Autonomous profile: `plannedPhaseGate: "none"`, `allow.*` false (opt in commit/merge via allow + onPass). Helpers: `scripts/eval/improve.js`.
 - **`aflt eval measure` (E1)** — hermetic self-measurement (`scripts/eval/`): suite summary + flake rerun, best-effort coverage via `--experimental-test-coverage` + NDJSON reporter, sandboxed CLI smoke, dashboard `/api` contracts; writes `eval/results/<timestamp>.json` (`--json` / `--out DIR`). Never touches real `~/.agentfleet`, live engines, or Herdr.
 - **`aflt eval score` / `report` / `gate` (E2)** — deterministic 0–100 score from measure JSON + human-owned `eval/RUBRIC.md`; appends `eval/history.jsonl`; `report` shows latest + trend; `gate` (RUBRIC GUARD) fails if rubric/scoring impl paths change. Qualitative opt-in only; skipped in tests; never calls live engines by default.
@@ -402,7 +402,11 @@ aflt memory | aflt memory where [--json]
 aflt memory init <path> [--force] [--json]
 # Create/register a local project-memory git repo (never remote, never commit).
 # Writes README/.gitignore/.aflt-memory.json/DOC-AGENT.md/DOCUMENTATION-PROCESS.md
-# when missing; sets config memoryRepo.
+# when missing; sets config memoryRepo. A non-empty folder without the marker is
+# refused unless --force, EXCEPT when it only holds aflt-made content (managed root
+# files + project folders with _aflt/ and/or status-notes/): then no --force needed.
+# memory status / doctor hint "run aflt --space <s> memory init <path>" when the
+# memory folder is not initialised.
 
 aflt memory sync [<project>...] [--all] [--include-adhoc] [--dry-run] [--json] [--no-redact]
  [--active-days N] [--commit] [--push]

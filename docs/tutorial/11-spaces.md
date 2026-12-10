@@ -48,15 +48,18 @@ Text:
 created space tutorial
   path: …/.agentfleet/spaces/tutorial
   memoryRepo: …/.agentfleet/spaces/tutorial/memory
+  memory: local git repo initialised (no commits, no remote)
   service: dev.aflt.dashboard.tutorial
   notify: off
 ```
 
-JSON fields include `ok`, `name`, `path`, `port` (`null` — new spaces get no dashboard port), `memoryRepo`, `serviceLabel`, `notifyEnabled: false`. Creating a name that already exists fails with `space already exists: <name> (…)`.
+JSON fields include `ok`, `name`, `path`, `port` (`null` — new spaces get no dashboard port), `memoryRepo`, `memory` (`{ initialized, reason? }`), `serviceLabel`, `notifyEnabled: false`. Creating a name that already exists fails with `space already exists: <name> (…)`.
 
 Selecting a space with `--space` does not create its folder by itself; `space create` (or the first command that writes state) does.
 
 New space config records: `notify.enabled: false`, isolated `memoryRepo`, LaunchAgent label `dev.aflt.dashboard.<space>`. It does not record a dashboard port: one `aflt dashboard` serves every space. Older spaces may still have `dashboard.port`; it is read but no longer needed.
+
+The space's `memory/` folder is set up as a local memory repo (git init, no commits, no remote, marker and templates) on a best-effort basis: without `git` the space is still created and the line reads `memory: not initialised (…)`. An older space whose memory folder was never initialised gets a hint from `aflt --space <name> memory status` and `aflt doctor`; run `aflt --space <name> memory init <path>` (no `--force` needed when the folder only holds aflt-made notes). See [05 — Memory](05-memory.md).
 
 ### List / current
 
