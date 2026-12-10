@@ -238,7 +238,9 @@ Usage:
                             never adds a remote, never commits). Writes README/.gitignore/
                             .aflt-memory.json / DOC-AGENT.md when missing; registers
                             realpath as memoryRepo in $AGENTFLEET_HOME/config.json.
-                            Idempotent on an existing memory repo. Refuses a non-empty
+                            Idempotent on an existing memory repo. A folder that only holds
+                            aflt-made content (e.g. an old space memory dir) needs no --force.
+                            Refuses a non-empty
                             foreign dir unless --force (then adds files; never overwrites
                             README/.gitignore/DOC-AGENT.md).
   aflt memory sync [<project>...] [--all] [--include-adhoc] [--dry-run] [--json] [--no-redact]
@@ -738,7 +740,8 @@ Usage:
                             current (null when none selected).
   aflt space create <name> [--json]
                             Create ~/.agentfleet/spaces/<name> with a space-local
-                            config.json (notify off, isolated memoryRepo,
+                            config.json (notify off, isolated memoryRepo — seeded as a local
+                            git memory repo, best effort —
                             LaunchAgent label). No dashboard port: one
                             aflt dashboard views every space.
   aflt space current [--json]
@@ -3308,6 +3311,7 @@ async function cmdMemory(argv) {
           (result.dirtyCount != null ? `  dirty: ${result.dirtyCount}` : '') +
           '\n'
       );
+      if (result.hint) process.stdout.write(`hint: ${result.hint}\n`);
       for (const p of result.projects) {
         process.stdout.write(
           `${p.project}  folder=${p.folderExists ? 'yes' : 'no'}  sessions=${p.sessions}  stale=${p.stale ? 'yes' : 'no'}  lastSync=${p.lastSync || '-'}\n`
@@ -10179,6 +10183,9 @@ async function cmdSpace(argv) {
         `  path: ${result.path}\n` +
         (result.port != null ? `  port: ${result.port}\n` : '') +
         `  memoryRepo: ${result.memoryRepo}\n` +
+        (result.memory && result.memory.initialized
+          ? '  memory: local git repo initialised (no commits, no remote)\n'
+          : `  memory: not initialised (${result.memory ? result.memory.reason : 'unknown'}); run aflt --space ${result.name} memory init ${result.memoryRepo}\n`) +
         `  service: ${result.serviceLabel}\n` +
         `  notify: off\n`
     );

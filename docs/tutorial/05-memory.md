@@ -12,7 +12,7 @@ Project↔repo mappings: [PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md)
 
 ## Memory repo
 
-Opt-in. Resolution: `AFLT_MEMORY_REPO` → `config.json` `memoryRepo`. New named spaces get an isolated `memoryRepo` under the space home (notify still off).
+Opt-in. Resolution: `AFLT_MEMORY_REPO` → `config.json` `memoryRepo`. New named spaces get an isolated `memoryRepo` under the space home (notify still off), and `aflt space create` sets that folder up as a local memory repo on a best-effort basis (see below).
 
 ```bash
 aflt --space tutorial memory              # path or hint to init
@@ -22,6 +22,12 @@ aflt --space tutorial memory status --json
 ```
 
 `init` creates/registers a local git repo (never adds a remote, never commits). Writes README / `.gitignore` / `.aflt-memory.json` / `DOC-AGENT.md` / `DOCUMENTATION-PROCESS.md` when missing.
+
+### Space memory
+
+`aflt space create <name>` runs the same setup on the space's own `memory/` folder (local `git init`, no commits, no remote, marker and templates), without touching the space's `config.json`. It is best effort: if `git` is missing or fails, the space is still created and the folder stays empty.
+
+Spaces created before this change (and spaces where git failed) have a `memoryRepo` that was never initialised, and loops may already have written `<project>/_aflt/` and `<project>/status-notes/` into it. `aflt memory status` and `aflt doctor` say so: `run aflt --space <name> memory init <path>`. `memory init` accepts that folder **without `--force`** when everything in it is aflt-made (the managed root files `DOC-AGENT.md` / `DOCUMENTATION-PROCESS.md` / `DASHBOARD.md`, and project folders holding only `_aflt/`, `status-notes/`, `README.md`, `dashboard.md`, `.agentfleet.json`). It never overwrites anything. A non-empty folder with anything else in it (a `.git` dir, a root `README.md`, stray files, symlinks) is still refused unless you pass `--force`. aflt never initialises an existing space on its own.
 
 ### Sync vs dashboard vs config
 
