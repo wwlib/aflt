@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.3 (2026-12-10)
+
 - **Resolved needs-human files are pruned by name, not mtime (#77)** — keeping the 5 newest `loops/<name>/needs-human.resolved-*.json` files now orders them by the filename timestamp, then the numeric clash suffix (`-2`, `-3`, …; none counts as 1), with mtime only breaking a full name tie. Before, files written in the same mtime tick could tie and the wrong ones were deleted. A name clash also now takes a suffix above every existing one for that timestamp, so a pruned lower name (such as the un-suffixed file) is never reused for a newer file, which made that file look oldest and pruned it at once. Tests: `test/loop-needs-human-resolve.test.js` (tied and reversed mtimes).
 
 ## 1.15.2 (2026-12-10)
