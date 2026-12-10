@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.14.0):** dashboard and live view updates — plain `aflt dashboard` serves, the wizard and live view `d` start the one common dashboard and show its URL, the live view can archive and delete projects and no longer freezes when a loop completes, a slow Copilot model check warns instead of failing, and the README quick start installs with npm from GitHub and opens the wizard with `--view wizard` — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.14.0):** dashboard and live view updates — plain `aflt dashboard` serves, the wizard and live view `d` start the one common dashboard and show its URL, the live view can archive and delete projects and no longer freezes when a loop completes, a slow Copilot model check warns instead of failing, and the README quick start installs with npm from GitHub and opens the wizard with `--view wizard`. On main since then (unreleased): `aflt loop reload`, cross-loop `waitFor`, and Loops-view dashboard snapshots — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 

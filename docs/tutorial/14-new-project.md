@@ -39,7 +39,10 @@ path this chapter covers by hand, one progress line per step:
 ```
 
 The loop keeps running in the background (no dashboard needed) and the live
-view opens with it selected. `n` in `aflt --interactive` starts the same flow.
+view opens with it selected. The wizard also starts the one shared dashboard
+when none is serving and prints its URL (`Dashboard: http://127.0.0.1:PORT/?space=<project>`,
+or `Dashboard: not running. Start it with: aflt dashboard`); the wizard never
+fails because of it. `n` in `aflt --interactive` starts the same flow.
 Running `aflt wizard quick-example` again after a failure picks up from the
 failed step. Longer example: `retro-rpg-example`. Details:
 [interactive-tui.md](../interactive-tui.md#starting-something-new-n-aflt-wizard)

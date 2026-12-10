@@ -11,6 +11,8 @@
 
 | Command | Purpose |
 |---------|---------|
+| `aflt --interactive` | Ink live view of every project's loops and sessions (`--view loops\|alerts\|wizard`, `--select LOOP\|SPACE/LOOP`) |
+| `aflt wizard` | Start flow from a recipe (TTY); `--list`, `--dry-run` / `--print` preview, `--set name=value` |
 | `aflt init` | Create/onboard a project with git, a space, SPEC/AGENTS, and optional eval guidance |
 | `aflt new` | Create + register + interactive launch |
 | `aflt add` | Register existing chat / Copilot UUID |
@@ -18,7 +20,7 @@
 | `aflt ls` / `aflt sync` | List sessions / persist Herdr evidence |
 | `aflt timeline` | Read-only project session tree |
 | `aflt projects` | Read-only project↔repo mappings + validation |
-| `aflt dashboard` | Live activity UI (serves by default; loops view only) or SVG/HTML snapshot (≠ memory dashboard) |
+| `aflt dashboard` | Live activity UI (serves by default; `--serve` is an alias; a viewer that never starts loops) or SVG/HTML snapshot (`--snapshot <file> [--view graph\|history\|loops] [--loop NAME]`) (≠ memory dashboard) |
 | `aflt making-of` | Every AI call, commit, diff and artifact of a loop run (HTML; `--serve`, `--with-files`, `--json`) |
 | `aflt turns backfill` | Import interactive turns into `runs/<id>/turns.jsonl` |
 | `aflt memory` | Opt-in project-memory repo (init / sync / dashboard / config / doc / status; sync/config `--commit`/`--push`) |
@@ -30,6 +32,8 @@
 | `aflt send` / `aflt stop` | Continue chat or stop workers |
 | `aflt docs` | Documentarian worker |
 | `aflt msg` / `inbox` / `thread` | Task-scoped messaging |
+| `aflt msg dispatch` | Resume sessions with unread `wake` messages (one-shot or `--watch`) |
+| `aflt task` | Shared task list (`add` / `list` / `show` / `update` / `claim` / `done`) |
 | `aflt mcp` / `aflt mcp install` | Stdio MCP server / merge engine MCP config |
 | `aflt resume` / `aflt pick` | Resume one, pick, or `--all` |
 | `aflt adopt` | Label/move live Herdr panes into session spaces |
@@ -47,8 +51,10 @@
 | `aflt herdr-app install` / `status` | Install/report af-sessions panel + layout |
 | `aflt doctor` | Read-only environment checks (includes notify status; never prints the key) |
 | `aflt notify test` | Send a sample notify webhook event |
-| `aflt loop` | Multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh\|--force\|--allow-existing]` / `continue` / `start` / `pause` / `status` / `stop` / `resume` / `approve`) |
+| `aflt loop` | Multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh\|--force\|--allow-existing]` / `continue` / `start` / `pause` / `status` / `stop` / `resume [--detach]` / `approve` / `budget` / `retry` / `model` / `reload`) |
 | `aflt loop init` | Draft and validate project-local loop/prompts from SPEC/AGENTS and human guidance |
+| `aflt loop reload` | Apply your edits to a loop's config (validated; between steps when the loop runs; never starts a runner) |
+| `aflt models` | Model ids an engine offers (`--engine`, `--refresh`) |
 | `aflt service` | macOS LaunchAgent for the dashboard (`install` / `uninstall` / `status`) |
 | `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`) |
 | `aflt eval measure` | Hermetic self-measurement → `eval/results/<timestamp>.json` |
@@ -57,6 +63,7 @@
 | `aflt eval gate` | RUBRIC GUARD; `--improve` adds suite green + score ≥ baseline |
 | `aflt eval plateau` | Improve-loop stop check (plateau / max rounds) |
 | `aflt eval tile-dungeon` | Live paired candidate/base trials with recorded scores and artifacts (`--dry-run` previews) |
+| `aflt guide` | List or print the guides shipped with this install (`--path`, `--url`, `--json`) |
 | `aflt help` | This usage text |
 
 Exit codes (global): `0` ok · `1` error · `2` wait timeout · `3` waiting · `75` critical registry write after run.
