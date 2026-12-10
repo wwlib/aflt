@@ -55,6 +55,8 @@ test('ctrl-c guard: a second Ctrl-C exits at once, and disarm stops listening', 
 });
 
 test('making-of build that never finishes is stopped and reported, not left working', async () => {
+  // The stand-in child has no handle, and the timeout in services is unref'd, so keep the loop alive ourselves (Node 20 and 22 exit otherwise).
+  const keepAlive = setInterval(() => {}, 1000);
   const child = new EventEmitter();
   child.stdout = new EventEmitter();
   let killed = null;
@@ -66,6 +68,7 @@ test('making-of build that never finishes is stopped and reported, not left work
   assert.equal(r.ok, false);
   assert.match(r.message, /too long/);
   assert.equal(killed, 'SIGTERM');
+  clearInterval(keepAlive);
 });
 
 const WATCHDOG = path.join(__dirname, '..', 'lib', 'interactive', 'live', 'watchdog.js');
