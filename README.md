@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.14.0" src="https://img.shields.io/badge/version-1.14.0-blue"/>
+  <img alt="version 1.15.0" src="https://img.shields.io/badge/version-1.15.0-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.14.0):** dashboard and live view updates — plain `aflt dashboard` serves, the wizard and live view `d` start the one common dashboard and show its URL, the live view can archive and delete projects and no longer freezes when a loop completes, a slow Copilot model check warns instead of failing, and the README quick start installs with npm from GitHub and opens the wizard with `--view wizard` — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.0):** loop dependencies, config reload and snapshot updates — phases can wait on other loops or files with `waitFor`, `aflt loop reload` applies edits to a protected loop config while the loop runs, and `aflt dashboard --snapshot` can capture the Loops view (`--view loops`, `--loop`) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
