@@ -115,11 +115,15 @@ describe('holdTerminal', () => {
     assert.equal(stdin.paused, false);
     assert.equal(timers.active(), 1);
     assert.equal(fakeTimers.last.ms, KEEP_ALIVE_MS);
+    stdin.pause();
+    stdin.log.length = 0;
     hold.release();
     hold.release();
     assert.equal(timers.active(), 0);
     assert.equal(stdin.raw, false);
-    assert.equal(stdin.paused, true, 'paused and cooked, as Ink expects when it mounts again');
+    assert.ok(!stdin.log.includes('pause'), 'release never pauses stdin (#74)');
+    assert.deepEqual(stdin.log.filter((e) => e === 'resume'), ['resume'], 'release resumes stdin once, restarting the TTY handle');
+    assert.equal(stdin.paused, false, 'flowing again even after a prompt (clack spinner) paused it');
     assert.equal(stdin.refd, false, 'unreferenced, the state Ink leaves it in; Ink references it again on mount');
   });
 

@@ -115,7 +115,7 @@ On a loop (or one of its steps) the project is the loop's sessions: the loop its
 
 ## Starting something new (`n`, `aflt wizard`)
 
-`n` closes the live view and runs the start flow in the same terminal (the process keeps hold of the terminal while the prompts run, so it cannot exit between the two screens), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. The live view always comes back: with the new loop selected after a start, unchanged after you cancel or if the flow fails (if `P` was hiding its project, all projects are shown again).
+`n` closes the live view and runs the start flow in the same terminal (the process keeps hold of the terminal while the prompts run, so it cannot exit between the two screens), which asks *A loop from a recipe* or *A one-off task*. A one-off task starts a headless run with your prompt in the project shown (`P`), else the project of the current folder. The live view always comes back: with the new loop selected after a start, unchanged after you cancel or if the flow fails (if `P` was hiding its project, all projects are shown again). Keys work again as soon as it is back, also after a start flow that showed a progress spinner (fixed in #74: the spinner's prompt pauses stdin, so the handoff resumes it before the live view mounts).
 
 `aflt wizard [recipe]` on a terminal runs the same flow, built with [@clack/prompts](https://www.npmjs.com/package/@clack/prompts) (optional dependency; without it the command prints an install hint):
 
