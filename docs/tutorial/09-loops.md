@@ -160,6 +160,29 @@ Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): when the eval 
 - `onPass` (`none`|`commit`|`merge`|`push`) only runs when loop-level `allow` flags permit (default all false)
 - Copilot plan-next receives a scoped write grant for exactly `plan-next.json` and an add-dir for the loop state directory. The earlier missing-write-grant limitation has been addressed; this does not grant arbitrary outside-project access.
 
+## Waiting on another loop (`waitFor`)
+
+In a pipeline of loops in **one space** (loop B consumes what loop A publishes), give B's phase a `waitFor` list. The runner checks it **before** the phase's approval gate and agent step, so nothing is spent on stale inputs:
+
+```json
+{
+  "id": "m2",
+  "prompt": "Build on the published datasets.",
+  "waitFor": [
+    { "loop": "loop-a", "phase": "publish2" },
+    { "path": "../loop-a/dist/READY.json", "changedSince": "phaseStart" }
+  ],
+  "waitTimeoutSec": 36000,
+  "eval": { "command": ["npm", "test"], "exitCode": 0 }
+}
+```
+
+- `{ "loop": "a" }` is met when loop `a` is `completed`; `{ "loop": "a", "phase": "p" }` when its phase `p` has passed. `{ "path": "…" }` is met when the file exists; with `"changedSince": "phaseStart"` (or `"loopStart"`) only when it was modified after the phase (or loop) started. Relative paths resolve against the loop's `cwd`. A phase waits for **all** entries. A `space` key is rejected: dependencies stay inside one space.
+- While it waits the loop stays `running` with step `wait`: the runner polls every 5 s (`AFLT_LOOP_WAIT_POLL_SEC`), makes **no agent call**, uses no attempt and no `budget.maxRuns`, and the run clock (`budget.maxHours`) stops. A loop that has not started yet counts as not ready. The wait survives a runner restart (`aflt loop resume`).
+- It reads *waiting on loop-a/publish2* in `aflt loop status` (`state:`, `now:`, the phase list), the live view (list row, detail pane, step row) and the dashboard (Loops row, detail, phase cards; `waitFor` and a `blocked` pipeline entry with `waitingOn` in `--json` / `/api/loops`). It is not a "needs you" state. Pause, stop and `x` work as usual.
+- A dependency that can never be met sends the loop to `needs_human` right away with the reason (`phase m2 cannot start: loop-a/publish2 failed`; the other loop failed first, or finished without that phase). So does a **cycle** (`loops wait on each other (a → b → a)`) and a **timeout**: `waitTimeoutSec` (default 86400 = 24 h, `0` = no limit) is counted from when the wait began and then ends in `needs_human` (`phase m2 timed out after 10h 0m waiting on loop-a/publish2`). Resume with `aflt loop resume <name>`: the wait starts again with a fresh time limit. History records `loop.phase.waiting`, `loop.phase.wait_done`, `loop.phase.wait_blocked`, `loop.phase.wait_cycle` and `loop.phase.wait_timeout`.
+- `aflt loop run --dry-run` lists each phase's `waits for:` entries.
+
 ## Eval contract (phase checks)
 
 Project evaluators may print JSON like `{ "overall": 87, "mode": "live", "tiers": { ... } }`. Phase checks can use **`eval.minOverall`**, **`eval.minTiers`**, and **`eval.noRegress`** (compare to the previous live line in `eval/history.jsonl`) instead of brittle regexes; `passRegex` still works for older loops. When one of these gates fails (for example a tier missing from the JSON), the fix prompt, `aflt loop status` and the Loops tab name it (`Failed gates:` / `gateFailures`) and the phase keeps retrying; see [10 — Eval](10-eval.md).

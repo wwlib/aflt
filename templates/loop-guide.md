@@ -64,6 +64,10 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
 - Script phases may set `eval.infraRetries` (and optional `infraExitCodes` /
   `infraPattern`) so a single infrastructure timeout (for example a live eval
   backend) retries instead of failing the whole loop.
+- When a phase needs another loop's output (same space), declare
+  `"waitFor": [{ "loop": "a", "phase": "publish" }]` (or a `path` with
+  `changedSince`) instead of busy-waiting inside the eval command. The runner
+  waits before the agent step, with no agent call and no attempt used.
 
 ## 5. Milestones
 
