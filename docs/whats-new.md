@@ -4,12 +4,12 @@
 
 Narrative highlights by date, newest first. These sections used to live at the top of the README. For the complete, versioned release notes (Keep a Changelog style) see [CHANGELOG.md](../CHANGELOG.md).
 
-## What's new (2026-12-10): on main, unreleased
+## What's new (2026-12-10): 1.15.0
 
 - **`aflt loop reload` (#46)** — `aflt loop reload <name> [<file>] [--dry-run] [--json]` applies your edits to a loop's config, including `protected.paths`, while it runs, fails or waits: validated, merged like `loop continue`, with a before → after summary. A running loop applies it between steps; the approved file content is then not a protected-path violation. Refused from inside a loop's own agent (`AFLT_LOOP_AGENT`) or check (`AFLT_LOOP`); never starts a runner. See [loop runner](reference/loop-runner.md).
 - **Cross-loop `waitFor` (#51)** — a phase can wait for another loop, one of its phases, or a changed file (`waitTimeoutSec`, default 24 h). While waiting the loop reads *waiting on loop-a/publish2* and makes no agent calls; a failed dependency, a cycle or the timeout goes to `needs_human`. Same space only. See [tutorial 09](tutorial/09-loops.md).
 - **Loops in dashboard snapshots (#52)** — `aflt dashboard --snapshot <file> --view graph|history|loops [--loop NAME]`; HTML snapshots carry each loop's phases, attempts, scores and `needs_human` reason offline. See [tutorial 03](tutorial/03-dashboard.md).
-- Details: [CHANGELOG.md](../CHANGELOG.md) (Unreleased).
+- Details: [CHANGELOG.md](../CHANGELOG.md) (1.15.0).
 
 ## What's new (2026-12-09): 1.13.0 and 1.14.0
 
