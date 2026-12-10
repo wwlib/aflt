@@ -1276,6 +1276,7 @@ function loopStatusClass(status, loop) {
   if (s === 'running') return 'running';
   if (s === 'pending') return 'pending';
   if (s === 'waiting') return 'waiting';
+  if (s === 'blocked') return 'waiting';
   if (s === 'needs_human') return 'waiting';
   if (s === 'paused') return 'paused';
   if (s === 'completed') return 'completed';
@@ -1440,6 +1441,8 @@ function renderLoopsListHtml(loops, selectedName) {
     const name = String(loop.name || '');
     const selected = selectedName && name === selectedName;
     const status = String(loop.status || 'unknown');
+    const waitingOn = loop.waitFor && loop.waitFor.waitingOn ? String(loop.waitFor.waitingOn) : '';
+    const statusText = waitingOn && status === 'running' ? 'waiting on ' + waitingOn : status;
     const phaseLabel = formatLoopPhaseLabel(loop);
     const meta = [
       loop.active ? 'live' : null,
@@ -1471,9 +1474,9 @@ function renderLoopsListHtml(loops, selectedName) {
       escapeHtml(name) +
       '</span>' +
       '<span class="loops-status ' +
-      loopStatusClass(status, loop) +
+      (waitingOn && status === 'running' ? 'waiting' : loopStatusClass(status, loop)) +
       '">' +
-      escapeHtml(status) +
+      escapeHtml(statusText) +
       '</span>' +
       '<span class="loops-row-meta">' +
       escapeHtml(meta) +
@@ -1670,7 +1673,7 @@ function renderLoopPhaseTree(detail) {
       ' <span class="loops-status ' +
       loopStatusClass(p.status) +
       '">' +
-      escapeHtml(p.status || 'pending') +
+      escapeHtml(p.status === 'blocked' && p.waitingOn ? 'waiting on ' + p.waitingOn : p.status || 'pending') +
       '</span>';
     if (p.roundRunning) {
       html += ' <span class="loops-row-meta">' + escapeHtml(p.roundRunning) + ' running</span>';
@@ -1717,7 +1720,7 @@ function renderLoopPhaseCards(pipeline) {
       '<span class="loops-status ' +
       loopStatusClass(p.status) +
       '">' +
-      escapeHtml(p.status || 'pending') +
+      escapeHtml(p.status === 'blocked' && p.waitingOn ? 'waiting on ' + p.waitingOn : p.status || 'pending') +
       '</span>';
     if (p.evalScore != null && Number.isFinite(Number(p.evalScore))) {
       html +=
@@ -1728,6 +1731,7 @@ function renderLoopPhaseCards(pipeline) {
     html += '</div>';
     const bits = [];
     if (p.gate === 'approve') bits.push(p.gateApproved ? 'approved' : 'asks for your OK first');
+    if (Array.isArray(p.dependsOn) && p.dependsOn.length) bits.push('waits for ' + p.dependsOn.join(', '));
     if (p.sessionId) {
       bits.push(
         'session <button type="button" class="loops-session-link" data-session-id="' +
@@ -2082,7 +2086,15 @@ function renderLoopDetailHtml(detail) {
         ? formatLocalDateTime(detail.lastActivityAt) + ' (' + formatAgo(detail.lastActivityAt) + ')'
         : '—',
     },
-    { k: 'Now', v: formatLoopLastOutput(detail.lastOutput) || '—' },
+    {
+      k: 'Now',
+      v:
+        (detail.waitFor && detail.waitFor.waitingOn
+          ? 'waiting on ' + detail.waitFor.waitingOn + ' (no agent calls)'
+          : '') ||
+        formatLoopLastOutput(detail.lastOutput) ||
+        '—',
+    },
     { k: 'Elapsed', v: formatLoopElapsed(detail.elapsedMs) },
     { k: 'Budget', v: formatLoopBudget(detail.budget) },
     { k: 'Tokens', v: formatLoopUsage(detail.usage) },
@@ -6129,6 +6141,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
                       gate: p.gate,
                       mode: p.mode,
                       force: p.force,
+                      waitFor: p.waitFor,
+                      waitTimeoutSec: p.waitTimeoutSec,
                     };
                   }),
                 });

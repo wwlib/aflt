@@ -9290,6 +9290,9 @@ async function cmdLoop(argv) {
             (p.acceptance
               ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
               : '') +
+            (Array.isArray(p.waitFor) && p.waitFor.length
+              ? `\n      waits for: ${p.waitFor.join(', ')} (gives up after ${p.waitTimeoutSec ? `${p.waitTimeoutSec}s` : 'never'})`
+              : '') +
             '\n'
         );
       }
@@ -9539,8 +9542,13 @@ async function cmdLoop(argv) {
         phaseLines.push('phases:');
         for (const p of pipe) {
           phaseLines.push(
-            `  - ${formatPhaseDisplayLabel(p.id, p.title)}: ${p.status || 'pending'}`
+            `  - ${formatPhaseDisplayLabel(p.id, p.title)}: ${
+              p.status === 'blocked' && p.waitingOn ? `waiting on ${p.waitingOn}` : p.status || 'pending'
+            }`
           );
+          if (Array.isArray(p.dependsOn) && p.dependsOn.length) {
+            phaseLines.push(`    waits for: ${p.dependsOn.join(', ')}`);
+          }
           if (p.acceptance) {
             const acc = String(p.acceptance);
             phaseLines.push(
@@ -9559,6 +9567,15 @@ async function cmdLoop(argv) {
           `state: ${diagnose.plainStatus(result, { diagnosis: result.diagnosis }).text}`,
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
+          ...(result.waitFor && result.waitFor.waitingOn
+            ? [
+                `now: waiting on ${result.waitFor.waitingOn} (phase ${result.waitFor.phaseId}; no agent calls while it waits)`,
+                ...(result.waitFor.deps || [])
+                  .filter((d) => d.state !== 'met')
+                  .map((d) => `  - ${d.reason}`),
+                result.waitFor.timeoutAt ? `  gives up at ${result.waitFor.timeoutAt}` : null,
+              ]
+            : []),
           result.lastOutput && result.lastOutput.text
             ? `now: working · ${result.lastOutput.text}` +
               (result.lastOutput.calls ? ` · ${result.lastOutput.calls} call${result.lastOutput.calls === 1 ? '' : 's'} so far` : '')
