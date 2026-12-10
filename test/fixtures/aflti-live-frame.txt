@@ -21,4 +21,4 @@
 │                                                     ││   14:00 m0-init started                   │
 └─────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
 
- ↑↓ move  enter fold  p pause  x stop  m model  l log  n new  P projects  ? help  q quit
+ ↑↓ move  enter fold  p pause  x stop  m model  n new  P projects  d dashboard  ? help  q quit

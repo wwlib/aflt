@@ -812,7 +812,9 @@ Global flags:
                             packages). Each loop is read from its own project.
                             --select NAME (or PROJECT/NAME) selects that loop;
                             --view loops picks the first loop, --view alerts the
-                            first row needing you. P shows one project or all;
+                            first row needing you, --view wizard opens the start
+                            flow (the same as pressing n) right away.
+                            P shows one project or all;
                             n starts something new and returns to the live
                             view; ? is a scrollable list of every key.
                             Does not use -i (reserved for resume/import picker).
@@ -1146,7 +1148,11 @@ async function main() {
   const argv = stripped.argv;
   if (liveView) {
     unbindSpaceSelection();
-    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, baseEnv: { ...ORIGINAL_PROCESS_ENV } });
+    const flash = process.env.AFLT_LIVE_FLASH || null;
+    delete process.env.AFLT_LIVE_FLASH;
+    const baseEnv = { ...ORIGINAL_PROCESS_ENV };
+    delete baseEnv.AFLT_LIVE_FLASH;
+    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, flash, baseEnv });
     return;
   }
   if (hasHelpFlag(argv)) {
@@ -2244,10 +2250,10 @@ async function cmdWizard(argv) {
     const baseEnv = { ...(ORIGINAL_PROCESS_ENV || process.env) };
     const r = await runStartFlow({ recipeId: start.recipeId, sets: start.sets, fromLive: start.fromLive, env: process.env, baseEnv });
     if (start.resultFile) {
-      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null }));
+      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null, dashboard: r.dashboard || null }));
       return;
     }
-    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv });
+    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv, flash: r.dashboard && r.dashboard.line });
     else if (r.missing || r.stopped) process.exitCode = 1;
     return;
   }
