@@ -220,6 +220,11 @@ Usage:
                             Write a standalone SVG or self-contained HTML snapshot
                             of the current activity graph (no server). Parent dirs
                             created as needed. Only .svg / .html(.htm) supported.
+                            --view graph|history|loops picks the view: HTML opens on
+                            it; SVG draws the Loops view for --view loops. HTML
+                            snapshots carry each loop's Loops detail (phases,
+                            attempts, eval scores, needs_human reason) offline.
+                            --loop <name> shows only that loop (opens Loops).
   aflt turns backfill [<id|title>...] [--engine copilot|cursor|opencode|all] [--apply] [--json]
                             Import interactive turns into runs/<id>/turns.jsonl from
                             engine stores (Copilot events.jsonl; Cursor transcripts when
@@ -934,7 +939,7 @@ const SPACE_USAGE =
 const DASHBOARD_USAGE =
   'usage: aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
   '                      [--run-loops [--scheduler-dry-run]]\n' +
-  '       aflt dashboard --snapshot <file.svg|html>';
+  '       aflt dashboard --snapshot <file.svg|html> [--view graph|history|loops] [--loop <name>]';
 
 const SERVICE_USAGE =
   'usage: aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]';
@@ -2626,6 +2631,9 @@ async function cmdDashboard(argv) {
     );
   }
 
+  const snapOpts = dashboard.parseSnapshotOptions(flags, { snapshot });
+  if (snapOpts.error) fail(snapOpts.error + '\n' + DASHBOARD_USAGE, { json: asJson });
+
   if (snapshot) {
     // Read-only snapshot: no named-space gate (same as other read-only commands).
     let state;
@@ -2636,7 +2644,7 @@ async function cmdDashboard(argv) {
     }
     let outPath;
     try {
-      outPath = dashboard.writeSnapshot(snapshot, state);
+      outPath = dashboard.writeSnapshot(snapshot, state, snapOpts);
     } catch (err) {
       fail(err.message || String(err), { json: asJson });
     }
@@ -9297,6 +9305,9 @@ async function cmdLoop(argv) {
             (p.acceptance
               ? `\n      acceptance: ${String(p.acceptance).length > 120 ? `${String(p.acceptance).slice(0, 117)}...` : p.acceptance}`
               : '') +
+            (Array.isArray(p.waitFor) && p.waitFor.length
+              ? `\n      waits for: ${p.waitFor.join(', ')} (gives up after ${p.waitTimeoutSec ? `${p.waitTimeoutSec}s` : 'never'})`
+              : '') +
             '\n'
         );
       }
@@ -9546,8 +9557,13 @@ async function cmdLoop(argv) {
         phaseLines.push('phases:');
         for (const p of pipe) {
           phaseLines.push(
-            `  - ${formatPhaseDisplayLabel(p.id, p.title)}: ${p.status || 'pending'}`
+            `  - ${formatPhaseDisplayLabel(p.id, p.title)}: ${
+              p.status === 'blocked' && p.waitingOn ? `waiting on ${p.waitingOn}` : p.status || 'pending'
+            }`
           );
+          if (Array.isArray(p.dependsOn) && p.dependsOn.length) {
+            phaseLines.push(`    waits for: ${p.dependsOn.join(', ')}`);
+          }
           if (p.acceptance) {
             const acc = String(p.acceptance);
             phaseLines.push(
@@ -9566,6 +9582,15 @@ async function cmdLoop(argv) {
           `state: ${diagnose.plainStatus(result, { diagnosis: result.diagnosis }).text}`,
           `active: ${result.active}`,
           `phase: ${currentPhaseLabel} (index ${result.phaseIndex}) attempt=${result.attempt} step=${result.step}`,
+          ...(result.waitFor && result.waitFor.waitingOn
+            ? [
+                `now: waiting on ${result.waitFor.waitingOn} (phase ${result.waitFor.phaseId}; no agent calls while it waits)`,
+                ...(result.waitFor.deps || [])
+                  .filter((d) => d.state !== 'met')
+                  .map((d) => `  - ${d.reason}`),
+                result.waitFor.timeoutAt ? `  gives up at ${result.waitFor.timeoutAt}` : null,
+              ]
+            : []),
           result.lastOutput && result.lastOutput.text
             ? `now: working · ${result.lastOutput.text}` +
               (result.lastOutput.calls ? ` · ${result.lastOutput.calls} call${result.lastOutput.calls === 1 ? '' : 's'} so far` : '')

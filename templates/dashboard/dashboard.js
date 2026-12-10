@@ -1276,6 +1276,7 @@ function loopStatusClass(status, loop) {
   if (s === 'running') return 'running';
   if (s === 'pending') return 'pending';
   if (s === 'waiting') return 'waiting';
+  if (s === 'blocked') return 'waiting';
   if (s === 'needs_human') return 'waiting';
   if (s === 'paused') return 'paused';
   if (s === 'completed') return 'completed';
@@ -1440,6 +1441,8 @@ function renderLoopsListHtml(loops, selectedName) {
     const name = String(loop.name || '');
     const selected = selectedName && name === selectedName;
     const status = String(loop.status || 'unknown');
+    const waitingOn = loop.waitFor && loop.waitFor.waitingOn ? String(loop.waitFor.waitingOn) : '';
+    const statusText = waitingOn && status === 'running' ? 'waiting on ' + waitingOn : status;
     const phaseLabel = formatLoopPhaseLabel(loop);
     const meta = [
       loop.active ? 'live' : null,
@@ -1471,9 +1474,9 @@ function renderLoopsListHtml(loops, selectedName) {
       escapeHtml(name) +
       '</span>' +
       '<span class="loops-status ' +
-      loopStatusClass(status, loop) +
+      (waitingOn && status === 'running' ? 'waiting' : loopStatusClass(status, loop)) +
       '">' +
-      escapeHtml(status) +
+      escapeHtml(statusText) +
       '</span>' +
       '<span class="loops-row-meta">' +
       escapeHtml(meta) +
@@ -1670,7 +1673,7 @@ function renderLoopPhaseTree(detail) {
       ' <span class="loops-status ' +
       loopStatusClass(p.status) +
       '">' +
-      escapeHtml(p.status || 'pending') +
+      escapeHtml(p.status === 'blocked' && p.waitingOn ? 'waiting on ' + p.waitingOn : p.status || 'pending') +
       '</span>';
     if (p.roundRunning) {
       html += ' <span class="loops-row-meta">' + escapeHtml(p.roundRunning) + ' running</span>';
@@ -1717,7 +1720,7 @@ function renderLoopPhaseCards(pipeline) {
       '<span class="loops-status ' +
       loopStatusClass(p.status) +
       '">' +
-      escapeHtml(p.status || 'pending') +
+      escapeHtml(p.status === 'blocked' && p.waitingOn ? 'waiting on ' + p.waitingOn : p.status || 'pending') +
       '</span>';
     if (p.evalScore != null && Number.isFinite(Number(p.evalScore))) {
       html +=
@@ -1728,6 +1731,7 @@ function renderLoopPhaseCards(pipeline) {
     html += '</div>';
     const bits = [];
     if (p.gate === 'approve') bits.push(p.gateApproved ? 'approved' : 'asks for your OK first');
+    if (Array.isArray(p.dependsOn) && p.dependsOn.length) bits.push('waits for ' + p.dependsOn.join(', '));
     if (p.sessionId) {
       bits.push(
         'session <button type="button" class="loops-session-link" data-session-id="' +
@@ -1979,6 +1983,15 @@ function actionsAllowedForDiagnosis() {
 }
 
 /**
+ * True inside a saved HTML snapshot (embedded data, no server): the Loops view
+ * reads loopDetails from that data and hides its write controls (issue #52).
+ */
+function isOfflineSnapshot() {
+  return typeof document !== 'undefined' && typeof document.getElementById === 'function' &&
+    Boolean(document.getElementById('aflt-dashboard-data'));
+}
+
+/**
  * Detail panel HTML for a loop status payload from GET /api/loops/:name.
  */
 function renderLoopDetailHtml(detail) {
@@ -1989,56 +2002,60 @@ function renderLoopDetailHtml(detail) {
   const waitingGate = Boolean(detail.gate && detail.gate.waiting) || status === 'waiting';
   let html = '<div class="loops-detail-header">';
   html += '<div class="loops-detail-title">' + escapeHtml(detail.name) + '</div>';
-  html += '<div class="loops-controls">';
-  if (waitingGate) {
+  const offline = isOfflineSnapshot();
+  if (!offline) html += '<div class="loops-controls">';
+  if (!offline && waitingGate) {
     html +=
       '<button type="button" class="loops-btn" data-loop-action="approve" data-loop-name="' +
       escapeHtml(detail.name) +
       '">Approve</button>';
   }
-  const finished = loopIsFinished(detail);
-  const canResume = loopCanResume(detail);
-  const finishedTitle = finished
-    ? ' disabled aria-disabled="true" title="Loop is ' + escapeHtml(status) + '; nothing to '
-    : '';
-  const resumeDisabled = !canResume
-    ? ' disabled aria-disabled="true" title="' +
-      (status === 'completed'
-        ? 'Loop is completed; use aflt loop continue <name> for new phases, or --fresh to restart'
-        : 'Resume is only available when paused, stopped, failed, or needs_human') +
-      '"'
-    : '';
-  html +=
-    '<button type="button" class="loops-btn subtle" data-loop-action="pause" data-loop-name="' +
-    escapeHtml(detail.name) +
-    '"' +
-    (finished ? finishedTitle + 'pause"' : '') +
-    '>Pause</button>';
-  html +=
-    '<button type="button" class="loops-btn subtle" data-loop-action="resume" data-loop-name="' +
-    escapeHtml(detail.name) +
-    '"' +
-    resumeDisabled +
-    '>Resume</button>';
-  // Stop is the destructive (red) action only while there is something to
-  // stop; a completed / failed / stopped loop gets a neutral disabled button.
-  html +=
-    '<button type="button" class="loops-btn ' +
-    (finished ? 'subtle' : 'danger') +
-    '" data-loop-action="stop" data-loop-name="' +
-    escapeHtml(detail.name) +
-    '"' +
-    (finished ? finishedTitle + 'stop"' : '') +
-    '>Stop</button>';
-  html +=
-    '<button type="button" class="loops-btn subtle" data-loop-action="edit" data-loop-name="' +
-    escapeHtml(detail.name) +
-    '">Edit</button>';
-  html +=
-    '<a class="loops-btn subtle loops-making-of" href="' +
-    escapeHtml(makingOfHref(detail.name)) +
-    '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this loop">Making of</a>';
-  html += '</div></div>';
+  if (!offline) {
+    const finished = loopIsFinished(detail);
+    const canResume = loopCanResume(detail);
+    const finishedTitle = finished
+      ? ' disabled aria-disabled="true" title="Loop is ' + escapeHtml(status) + '; nothing to '
+      : '';
+    const resumeDisabled = !canResume
+      ? ' disabled aria-disabled="true" title="' +
+        (status === 'completed'
+          ? 'Loop is completed; use aflt loop continue <name> for new phases, or --fresh to restart'
+          : 'Resume is only available when paused, stopped, failed, or needs_human') +
+        '"'
+      : '';
+    html +=
+      '<button type="button" class="loops-btn subtle" data-loop-action="pause" data-loop-name="' +
+      escapeHtml(detail.name) +
+      '"' +
+      (finished ? finishedTitle + 'pause"' : '') +
+      '>Pause</button>';
+    html +=
+      '<button type="button" class="loops-btn subtle" data-loop-action="resume" data-loop-name="' +
+      escapeHtml(detail.name) +
+      '"' +
+      resumeDisabled +
+      '>Resume</button>';
+    // Stop is the destructive (red) action only while there is something to
+    // stop; a completed / failed / stopped loop gets a neutral disabled button.
+    html +=
+      '<button type="button" class="loops-btn ' +
+      (finished ? 'subtle' : 'danger') +
+      '" data-loop-action="stop" data-loop-name="' +
+      escapeHtml(detail.name) +
+      '"' +
+      (finished ? finishedTitle + 'stop"' : '') +
+      '>Stop</button>';
+    html +=
+      '<button type="button" class="loops-btn subtle" data-loop-action="edit" data-loop-name="' +
+      escapeHtml(detail.name) +
+      '">Edit</button>';
+    html +=
+      '<a class="loops-btn subtle loops-making-of" href="' +
+      escapeHtml(makingOfHref(detail.name)) +
+      '" target="_blank" rel="noopener" title="Every AI call, commit and artifact of this loop">Making of</a>';
+  }
+  if (!offline) html += '</div>';
+  html += '</div>';
 
   if (detail.diagnosis) html += renderLoopDiagnosisBanner(detail);
   else if (waitingGate) html += renderLoopGateBanner(detail);
@@ -2069,7 +2086,15 @@ function renderLoopDetailHtml(detail) {
         ? formatLocalDateTime(detail.lastActivityAt) + ' (' + formatAgo(detail.lastActivityAt) + ')'
         : '—',
     },
-    { k: 'Now', v: formatLoopLastOutput(detail.lastOutput) || '—' },
+    {
+      k: 'Now',
+      v:
+        (detail.waitFor && detail.waitFor.waitingOn
+          ? 'waiting on ' + detail.waitFor.waitingOn + ' (no agent calls)'
+          : '') ||
+        formatLoopLastOutput(detail.lastOutput) ||
+        '—',
+    },
     { k: 'Elapsed', v: formatLoopElapsed(detail.elapsedMs) },
     { k: 'Budget', v: formatLoopBudget(detail.budget) },
     { k: 'Tokens', v: formatLoopUsage(detail.usage) },
@@ -5853,6 +5878,17 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return;
       }
       const summary = loopSummaryFromState(name);
+      if (snapshotData) {
+        const embedded = state && state.loopDetails && state.loopDetails[name];
+        loopDetailCache = embedded || summary || null;
+        loopDetailSynced = { name: name, signature: loopSyncSignature(summary || loopDetailCache) };
+        setLoopDetailHtml(
+          loopDetailCache
+            ? renderLoopDetailHtml(loopDetailCache)
+            : '<div class="empty">No details for ' + escapeHtml(name) + ' in this snapshot</div>'
+        );
+        return;
+      }
       try {
         const detail = await fetchLoopDetail(name);
         if (selectedLoopName !== name) return;
@@ -5881,6 +5917,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     async function refreshLoopsData() {
+      if (snapshotData) {
+        renderLoopsListFromState();
+        return;
+      }
       if (loopsLoading) return;
       loopsLoading = true;
       try {
@@ -6101,6 +6141,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
                       gate: p.gate,
                       mode: p.mode,
                       force: p.force,
+                      waitFor: p.waitFor,
+                      waitTimeoutSec: p.waitTimeoutSec,
                     };
                   }),
                 });
@@ -6683,7 +6725,10 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       else if (want === 'loops') {
         setView('loops');
         const rows = (data.loops && data.loops.loops) || [];
-        const pick = rows.find(function (l) { return l && l.active; }) || rows[0];
+        const scoped = data && data.snapshotLoop
+          ? rows.find(function (l) { return l && l.name === data.snapshotLoop; })
+          : null;
+        const pick = scoped || rows.find(function (l) { return l && l.active; }) || rows[0];
         if (pick && pick.name) selectLoop(pick.name);
       } else {
         setView('history');
@@ -6691,6 +6736,13 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     if (snapshotData) {
+      if (typeof document.querySelector === 'function') {
+        setShown(document.querySelector('.loops-toolbar'), false);
+        setShown(document.querySelector('.loops-defs-label'), false);
+        setShown(document.getElementById('loops-definitions'), false);
+        const loopsHint = document.querySelector('.loops-hint');
+        if (loopsHint) loopsHint.textContent = 'Offline snapshot of the Loops view (read-only).';
+      }
       firstState(JSON.parse(snapshotData.textContent));
       return;
     }
