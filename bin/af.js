@@ -699,6 +699,17 @@ Usage:
                             switches the engine too; --phase changes one phase.
                             A running loop picks the change up before its next
                             phase. Phases with their own model keep it.
+  aflt loop reload <name> [<file>] [--dry-run] [--json]
+                            Re-read the loop's config after you edited it
+                            (default file: the loop's definition file, else
+                            <cwd>/.agentfleet/loop.json). Passed phases are
+                            kept, other phases take the file's version, new
+                            phases are appended; cwd cannot change. Shows what
+                            changed, including protected paths. A running loop
+                            applies it at its next safe point (between steps);
+                            otherwise it applies now. The approved file content
+                            is not a protected-path violation. Never starts a
+                            runner; refused from inside a loop's own agent.
   aflt models [--engine E] [--refresh] [--json]
                             Model ids an engine accepts: \`cursor-agent models\`
                             / \`opencode models\` (saved for 24 h under
@@ -904,7 +915,9 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | retry <name> [--phase id] [--no-run] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | reload <name> [<file>] [--dry-run] [--json] | retry <name> [--phase id] [--no-run] [--json]';
+
+const LOOP_RELOAD_USAGE = 'usage: aflt loop reload <name> [<file>] [--dry-run] [--json]';
 
 const SPACE_USAGE =
   'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
@@ -1023,6 +1036,7 @@ function earlyHelpUsage(argv) {
       if (sub === 'retry') return 'usage: aflt loop retry <name> [--phase id] [--json] [--no-run]';
       if (sub === 'model')
         return 'usage: aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]';
+      if (sub === 'reload') return LOOP_RELOAD_USAGE;
       return LOOP_USAGE;
     case 'space':
       return SPACE_USAGE;
@@ -9075,6 +9089,7 @@ async function cmdLoop(argv) {
       'init',
       'budget',
       'model',
+      'reload',
       'retry',
     ].includes(sub)
   ) {
@@ -9108,7 +9123,7 @@ async function cmdLoop(argv) {
     if ((sub === 'run' || sub === 'continue' || sub === 'init') && !hasHelpFlag(argv)) {
       enforceFleetSpaceForCreate(spaceCwd, { json: asJson });
     } else if (
-      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'model', 'retry'].includes(sub)
+      ['start', 'status', 'resume', 'approve', 'pause', 'stop', 'budget', 'model', 'reload', 'retry'].includes(sub)
     ) {
       const loopInit = require('../lib/loop-init');
       try {
@@ -9585,6 +9600,8 @@ async function cmdLoop(argv) {
           result.staleNeedsHuman
             ? `needs-human.json is stale (status=${result.status}); the loop no longer needs a human`
             : null,
+          result.reloadPending ? 'config reload pending: applies between steps' : null,
+          result.lastReload ? `last reload: ${result.lastReload.at} (${result.lastReload.summary})` : null,
           result.lock
             ? `lock: pid=${result.lock.pid} alive=${result.lock.alive}`
             : 'lock: none',
@@ -9947,6 +9964,69 @@ async function cmdLoop(argv) {
     }
     if (noCheck) lines.push(`Not checked with ${result.engine}.`);
     process.stdout.write(lines.join('\n') + '\n');
+    return;
+  }
+
+  if (sub === 'reload') {
+    const raw = (argv || []).slice((argv || []).indexOf('reload') + 1);
+    const unknown = raw.filter((a) => a.startsWith('-') && a !== '--dry-run' && a !== '--json');
+    const dryRun = raw.includes('--dry-run');
+    const json = raw.includes('--json') || asJson;
+    const [name, file, extra] = raw.filter((a) => !a.startsWith('-'));
+    if (!name || extra || unknown.length) fail(LOOP_RELOAD_USAGE, { json });
+    let result;
+    try {
+      result = loopLib.reloadLoopConfig(name, { file: file || null, dryRun, env: process.env });
+    } catch (err) {
+      fail(err.message, { json });
+    }
+    if (!result.ok) {
+      if (json) {
+        emitJson({ ok: false, error: result.error, code: result.code || null, errors: result.errors || null, path: result.path || null });
+        process.exitCode = 1;
+        return;
+      }
+      fail(result.error || 'loop reload failed');
+    }
+    const flag = loopCliSpaceFlag();
+    let nextStep = null;
+    if (result.applied) {
+      if (result.status === 'failed') nextStep = `aflt${flag} loop retry ${result.name}`;
+      else if (result.status === 'waiting') nextStep = `aflt${flag} loop approve ${result.name}`;
+      else nextStep = `aflt${flag} loop resume ${result.name} --detach`;
+    }
+    if (json) {
+      emitJson({
+        ok: true,
+        name: result.name,
+        path: result.path,
+        status: result.status,
+        dryRun: Boolean(result.dryRun),
+        pending: Boolean(result.pending),
+        applied: Boolean(result.applied),
+        runnerLive: Boolean(result.runnerLive),
+        summary: result.summary,
+        changes: result.changes,
+        approvedConfig: result.approvedConfig,
+        nextStep,
+        warnings: result.warnings || [],
+      });
+      return;
+    }
+    printWarnings(result.warnings);
+    let line;
+    if (result.dryRun) {
+      line = `Reload of loop "${result.name}" from ${result.path} would change: ${result.summary}. Nothing was changed.`;
+    } else if (result.pending) {
+      line =
+        `Reload queued for loop "${result.name}" (${result.summary}). ` +
+        'It applies at the next safe point (between steps).';
+    } else {
+      line =
+        `Reloaded loop "${result.name}" config (${result.summary}). ` +
+        `The loop is not running; continue it: ${nextStep}`;
+    }
+    process.stdout.write(`${line}\n`);
     return;
   }
 
