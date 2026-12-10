@@ -59,7 +59,7 @@ Each loop and session row belongs to its project: its status, whether its runner
 
 - **List (left).** The list is as wide as its longest status needs, up to about half the screen (so *waiting for you (approval)* is never cut at 120 columns); only a terminal too narrow for that cuts a row, with `…`. Grouped by project: each project's loops first (*Loops · quick-cli*), each with its steps underneath (`enter` folds or unfolds; finished and stopped loops start folded), then that project's other sessions. A loop row shows the loop's own status (*running*, *waiting for you (approval)*, *not running*, *finished*, …). Only step rows and sessions are agents, so only they get the `●` running dot. Sessions that belong to a loop are listed under it, never again under *Other sessions*.
 - **Details (right).** For a loop: status, start time and time so far, the AI and model, limits, cost so far, then anything that needs you in plain words with the keys that fix it, the current step (while an AI step runs, the line under *Now:* says how long ago the engine last printed and how many calls it made so far: `last output 2 min ago · 14 calls so far`, `no output yet · started 3 min ago`, or after 10 quiet minutes `no output for 12 min` in yellow; a quiet step is still running and is not called stopped), the last passed step, notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
-- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, limits `L`, jump `!`, log `l`, then `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` when a dashboard is already serving.
+- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, limits `L`, jump `!`, log `l`, then `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` always (it starts the dashboard when none is serving).
 - **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
 Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
@@ -85,20 +85,32 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `o` | session with a Herdr pane | Open it in Herdr |
 | `r` | session | Resume in Herdr (asks first) |
 | `s` | session | Send a message |
-| `d` | anywhere | Open the dashboard, only shown when one is already running |
+| `d` | anywhere | Open the dashboard for this project (`?space=`), starting it in the background when it is not running; if it cannot start, the status line shows `aflt dashboard` |
 | `n` | anywhere | Start a loop from a recipe or a one-off task |
 | `P` | anywhere | Show one project or all of them (when you have more than one) |
+| `A` | loop, step, session | Archive: hide it from the list; nothing is deleted (asks first) |
+| `D` | loop, step, session | Delete for good (type the name to confirm) |
+| `v` | anywhere | Show or hide archived projects |
+| `u` | archived row (with `v` on) | Unarchive: bring it back to the list (asks first) |
 | `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
 Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
+
+### Archive and delete a project
+
+On a loop (or one of its steps) the project is the loop's sessions: the loop itself, every step and worker under it, and the `loop-init-<name>` session that wrote the loop file. On a session under *Other sessions* it is that session and the sessions under it.
+
+- **Archive** (`A`) hides the project from the list. Nothing is deleted. Press `v` to show archived projects, then `u` on one to bring it back (or run `aflt unarchive <session> --with-children`).
+- **Delete** (`D`) asks you to type the name, then does what `aflt purge --with-children` does: it deletes aflt's record of the sessions, their run logs, results and plans, and their Cursor/Copilot agent chats. For a loop it also deletes the loop's saved state (`loops/<name>/` in that project's space), so `aflt loop status` no longer lists it. Your project folder is kept. Delete can't be undone.
+- Both refuse while the loop is running or waiting: stop it with `x` first.
 
 ### Overlays
 
 - **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
 - **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
 - **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
-- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
+- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, archive and delete, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
 
 ## Starting something new (`n`, `aflt wizard`)
 

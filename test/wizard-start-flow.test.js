@@ -9,7 +9,7 @@ const path = require('path');
 const flow = require('../lib/interactive/wizard/start-flow');
 const plain = require('../lib/interactive/wizard/plain');
 const { listRecipes } = require('../lib/interactive/wizard/loader');
-const { runStartFlow, handoffArgv, toClackOptions } = require('../lib/interactive/wizard/start');
+const { runStartFlow, handoffArgv, toClackOptions, openLiveView } = require('../lib/interactive/wizard/start');
 const { startFlowRequest } = require('../lib/interactive/wizard/cli');
 const { loadClack, missingClackMessage } = require('../lib/interactive/clack-load');
 const { countKeypresses } = require('../scripts/aflti-keypress-count');
@@ -435,6 +435,79 @@ describe('start flow driver (clack injected)', () => {
     assert.ok(!filtered.includes('model:gpt-5'));
     assert.equal(ac.filter('anything', {}), true);
     fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  async function startWith(ensureDashboard, run = { ok: true, loopName: 'quick-cli', space: 'quick-cli' }) {
+    const env = tmpEnv();
+    const fc = fakeClack([pick(/^Quick CLI/), pick(/^Cursor$/), pick(/^GPT-5/), accept, pick(/^Start$/)]);
+    const r = await runStartFlow({
+      env,
+      cwd: env.HOME,
+      clack: fc.clack,
+      deps: {
+        listModels: async () => ({ source: 'live', models: MODELS }),
+        checkModel: async () => ({ ok: true }),
+        gatherFacts: () => INSTALLED,
+        executeRecipe: async () => run,
+        ensureDashboard,
+      },
+    });
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+    return { r, fc };
+  }
+
+  it('after the loop starts, makes sure the dashboard serves and shows its URL in the outro', async () => {
+    const asked = [];
+    const { r, fc } = await startWith(async (o) => {
+      asked.push(o.space);
+      if (o.onStarting) o.onStarting();
+      return { ok: true, url: 'http://127.0.0.1:8787/?space=quick-cli', line: 'Dashboard: http://127.0.0.1:8787/?space=quick-cli' };
+    });
+    assert.deepEqual(asked, ['quick-cli']);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.dashboard, { ok: true, url: 'http://127.0.0.1:8787/?space=quick-cli', line: 'Dashboard: http://127.0.0.1:8787/?space=quick-cli' });
+    assert.ok(fc.shown.includes('Starting the dashboard…'));
+    assert.ok(fc.shown.some((t) => t === 'Dashboard: http://127.0.0.1:8787/?space=quick-cli\nOpening "quick-cli" in the live view…'));
+  });
+
+  it('a dashboard that cannot start shows the command and the wizard still succeeds', async () => {
+    const { r, fc } = await startWith(async () => {
+      throw new Error('boom');
+    });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.handoff, { space: 'quick-cli', loop: 'quick-cli' });
+    assert.equal(r.dashboard.ok, false);
+    assert.equal(r.dashboard.line, 'Dashboard: not running. Start it with: aflt dashboard');
+    assert.ok(fc.shown.some((t) => /^Dashboard: not running\. Start it with: aflt dashboard\nOpening/.test(t)));
+  });
+
+  it('a stopped run does not touch the dashboard', async () => {
+    let called = 0;
+    const { r } = await startWith(async () => {
+      called += 1;
+      return { ok: true };
+    }, { ok: false });
+    assert.equal(called, 0);
+    assert.equal(r.dashboard, undefined);
+  });
+
+  it('the dashboard line reaches the live view: as the flash after n, and via AFLT_LIVE_FLASH for aflt wizard', () => {
+    const { applyStartResult } = require('../lib/interactive/live');
+    const store = { state: { filter: null } };
+    const line = 'Dashboard: http://127.0.0.1:8787/?space=p';
+    assert.equal(applyStartResult(store, { handoff: { space: 'p', loop: 'l' }, dashboard: { ok: true, line } }), line);
+    assert.equal(store.state.pendingSelect, 'p/l');
+    assert.equal(applyStartResult(store, { handoff: { space: 'p', loop: 'l' } }), '');
+    const seen = [];
+    const spawnSync = (cmd, argv, o) => {
+      seen.push(o.env.AFLT_LIVE_FLASH);
+      return { status: 0 };
+    };
+    openLiveView({ space: 'p', loop: 'l' }, { afJs: '/x/af.js', env: { AFLT_LIVE_FLASH: 'old' }, spawnSync, flash: line });
+    openLiveView({ space: 'p', loop: 'l' }, { afJs: '/x/af.js', env: { AFLT_LIVE_FLASH: 'old' }, spawnSync });
+    assert.deepEqual(seen, [line, undefined]);
+    const { createLiveStore } = require('../lib/interactive/live/store');
+    assert.equal(createLiveStore({ flash: line }).state.flash, line);
   });
 
   it('Esc (cancel) goes back one question, and from the first question cancels', async () => {

@@ -89,7 +89,7 @@ describe('help: generated from the key table', () => {
     const { sections } = keymap.helpSections();
     assert.deepEqual(
       sections.map((s) => s.id),
-      ['move', 'loops', 'sessions', 'views', 'general', 'overlay']
+      ['move', 'loops', 'sessions', 'projects', 'views', 'general', 'overlay']
     );
     const textOf = (id) => sections.find((s) => s.id === id).items.map((i) => `${i.key}:${i.text}`).join('\n');
     assert.match(textOf('move'), /enter:.*fold/);
@@ -389,7 +389,7 @@ describe('footer hints: P and d, priority, fit', () => {
     }
   });
 
-  it('they use the same short words as help, and show only when they would do something', async () => {
+  it('they use the same short words as help; P shows only with two projects, d always', async () => {
     const withBoth = makeStore({ services: { findDashboard: () => DASHBOARD } });
     const entries = withBoth.keysForSelected();
     const help = keymap.helpSections().sections.flatMap((s) => s.items);
@@ -398,9 +398,10 @@ describe('footer hints: P and d, priority, fit', () => {
       assert.ok(help.some((i) => i.key === key && new RegExp(label === 'projects' ? 'project' : 'dashboard').test(i.text)));
     }
     const none = makeStore({ services: { findDashboard: () => null, listProjects: () => ['quick-cli'] }, snapshot: variantSnapshot((s) => delete s.spaces) });
-    assert.doesNotMatch(none.view({ columns: 200, rows: 30 }).footerText, /P projects|d dashboard/);
+    const footer = none.view({ columns: 200, rows: 30 }).footerText;
+    assert.doesNotMatch(footer, /P projects/);
+    assert.match(footer, /d dashboard/);
     assert.equal(await none.handleToken('P'), false);
-    assert.equal(await none.handleToken('d'), false);
   });
 
   it('the footer fits every width, and a narrower one only loses hints of lower or equal priority', () => {
@@ -432,7 +433,8 @@ describe('footer hints: P and d, priority, fit', () => {
       for (const k of previous) if (!now.has(k)) order.push(k);
       previous = now;
     }
-    assert.deepEqual(order.slice(0, 4), ['M', 'L', '!', 'l']);
+    assert.deepEqual(order.slice(0, 3), ['v', 'D', 'A'], 'show archived, delete and archive go first');
+    assert.deepEqual(order.slice(3, 7), ['M', 'L', '!', 'l']);
     assert.ok(order.indexOf('P') > order.indexOf('l'));
     assert.ok(order.indexOf('d') > order.indexOf('l'));
     assert.ok(order.indexOf('q') === -1 || order.indexOf('q') > order.indexOf('P'));

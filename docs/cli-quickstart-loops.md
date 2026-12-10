@@ -112,13 +112,13 @@ The summary lists every other setting: folder (new), AI, approvals, tools, limit
 
 ![Wizard progress: brief, project folder, AI settings, starting docs, then Writing the plan from the brief](images/quickstart-loops/06-wizard-progress.png)
 
-One line per step, including **Writing the plan from the brief…** (an AI call; usually 1–4 minutes). The plan check runs by itself. Then the loop is started in the background (*Keeps running in the background if you close this window*) and the live view opens with the new loop selected. The wizard never pushes unless a recipe step sets `allowPush: true`.
+One line per step, including **Writing the plan from the brief…** (an AI call; usually 1–4 minutes). The plan check runs by itself. Then the loop is started in the background (*Keeps running in the background if you close this window*), the wizard starts the dashboard in the background if it is not already serving and shows its address (`Dashboard: http://127.0.0.1:8787/?space=retro-rpg-tui`), and the live view opens with the new loop selected and that line at the bottom. The wizard never pushes unless a recipe step sets `allowPush: true`.
 
 ## 10. Watch the loop in the live view
 
 ![Live view for project retro-rpg-tui: the loop is running, m0-init working, steps m1–plan-next not started](images/quickstart-loops/07-live-view-running.png)
 
-The header shows the one project (`retro-rpg-tui`). The left list is the loop and its steps — here **m0-init** is running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next). The right pane shows status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row: `p` pause, `x` stop, `m` model, `l` log, `M` making-of, `n` new, `d` dashboard (only when a dashboard is already serving), `?` help, `q` quit.
+The header shows the one project (`retro-rpg-tui`). The left list is the loop and its steps — here **m0-init** is running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next). The right pane shows status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row: `p` pause, `x` stop, `m` model, `l` log, `M` making-of, `n` new, `d` dashboard (opens it, starting it if needed), `?` help, `q` quit.
 
 The loop keeps running in the background if you quit the live view. `?` is the full key reference. Details: [interactive-tui.md](interactive-tui.md).
 
@@ -126,11 +126,13 @@ The loop keeps running in the background if you quit the live view. `?` is the f
 
 The dashboard is a viewer: it never starts or restarts loops on its own. Loops run in the background after the wizard (or `aflt loop start`). **Start**, **Resume**, **Approve**, and **Retry** on the Loops tab start that loop's runner only if nothing is already running it.
 
+The wizard already started the dashboard and showed its address. Open that address, or press **`d`** in the live view: it opens the dashboard for the selected project, starting it if needed. If the dashboard could not start, the wizard and `d` say so and show the command to run by hand:
+
 ```bash
 aflt dashboard
 ```
 
-One dashboard shows every space. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken). In the live view, press **`d`** when a dashboard is already serving.
+One dashboard shows every space. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken).
 
 ![Dashboard Graph view for space retro-rpg-tui: the project, loop master, loop-init session, and running m0-init](images/quickstart-loops/08-dashboard-graph-early.png)
 

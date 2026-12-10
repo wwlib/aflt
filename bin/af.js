@@ -812,7 +812,9 @@ Global flags:
                             packages). Each loop is read from its own project.
                             --select NAME (or PROJECT/NAME) selects that loop;
                             --view loops picks the first loop, --view alerts the
-                            first row needing you. P shows one project or all;
+                            first row needing you, --view wizard opens the start
+                            flow (the same as pressing n) right away.
+                            P shows one project or all;
                             n starts something new and returns to the live
                             view; ? is a scrollable list of every key.
                             Does not use -i (reserved for resume/import picker).
@@ -1146,7 +1148,11 @@ async function main() {
   const argv = stripped.argv;
   if (liveView) {
     unbindSpaceSelection();
-    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, baseEnv: { ...ORIGINAL_PROCESS_ENV } });
+    const flash = process.env.AFLT_LIVE_FLASH || null;
+    delete process.env.AFLT_LIVE_FLASH;
+    const baseEnv = { ...ORIGINAL_PROCESS_ENV };
+    delete baseEnv.AFLT_LIVE_FLASH;
+    await require('../lib/interactive').run({ initialView: ia.view || 'fleet', select: ia.select || null, flash, baseEnv });
     return;
   }
   if (hasHelpFlag(argv)) {
@@ -1567,6 +1573,7 @@ async function cmdLoopInit(argvRest) {
     process.stderr.write(`WARNING (isolation): ${w.message}\n`);
   }
   if (!result.ok) {
+    printWarnings(result.warnings);
     process.stderr.write(`loop init failed: ${result.error || 'the draft did not pass the checks'}\n`);
     for (const e of result.errors || []) process.stderr.write(`  error: ${e}\n`);
     if (result.attempts && result.attempts.length) {
@@ -2243,10 +2250,10 @@ async function cmdWizard(argv) {
     const baseEnv = { ...(ORIGINAL_PROCESS_ENV || process.env) };
     const r = await runStartFlow({ recipeId: start.recipeId, sets: start.sets, fromLive: start.fromLive, env: process.env, baseEnv });
     if (start.resultFile) {
-      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null }));
+      fs.writeFileSync(start.resultFile, JSON.stringify({ handoff: r.handoff || null, task: r.task || null, dashboard: r.dashboard || null }));
       return;
     }
-    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv });
+    if (r.handoff) process.exitCode = openLiveView(r.handoff, { env: baseEnv, flash: r.dashboard && r.dashboard.line });
     else if (r.missing || r.stopped) process.exitCode = 1;
     return;
   }
@@ -2255,8 +2262,12 @@ async function cmdWizard(argv) {
     fail(result.error || 'wizard failed');
     return;
   }
-  if (result.json) emitJson(result.json);
-  else if (result.text) process.stdout.write(result.text);
+  const warnings = result.warnings || [];
+  if (result.json) emitJson(warnings.length ? { ...result.json, warnings } : result.json);
+  else {
+    printWarnings(warnings);
+    if (result.text) process.stdout.write(result.text);
+  }
 }
 
 /** aflt models: model ids an engine accepts (live list, 24 h cache, or built-in). */
@@ -9919,9 +9930,11 @@ async function cmdLoop(argv) {
         keepOwnModel: result.keepOwnModel,
         checked: Boolean(result.check && result.check.checked),
         copies: result.copies,
+        warnings: result.warnings || [],
       });
       return;
     }
+    printWarnings(result.warnings);
     const lines = [
       result.phaseId
         ? `Phase ${result.phaseId} of loop "${result.name}" will use ${result.model} the next time it runs.`
