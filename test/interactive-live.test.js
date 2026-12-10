@@ -779,6 +779,23 @@ describe('loop actions call the library, then make sure a runner exists', () => 
     assert.deepEqual(calls, [['requestPause', 'L'], ['requestStop', 'L'], ['setLoopModel', 'L', 'auto']]);
   });
 
+  it('setModel after a slow check says the model is set but unchecked', async () => {
+    const { lib, runner } = fakeLib();
+    lib.setLoopModel = async (name, patch) => ({
+      ok: true,
+      model: patch.model,
+      check: { ok: true, checked: false, warning: true, message: `Copilot was slow to answer; continuing with ${patch.model} unchecked.` },
+    });
+    const a = createLoopActions({ loop: lib, runner, home: '/tmp/h' });
+    const r = await a.setModel('L', 'claude-opus-5.5');
+    assert.equal(r.ok, true);
+    assert.equal(r.warning, true);
+    assert.equal(
+      r.message,
+      'Model set to claude-opus-5.5; used from the next step. Copilot was slow to answer; continuing with claude-opus-5.5 unchecked.'
+    );
+  });
+
   it('library refusals come back as one plain line', () => {
     const { lib, runner } = fakeLib();
     lib.requestApprove = () => ({ ok: false, error: 'loop is not waiting for approval (status=running)\nmore' });

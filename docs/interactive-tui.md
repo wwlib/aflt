@@ -88,17 +88,29 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `d` | anywhere | Open the dashboard for this project (`?space=`), starting it in the background when it is not running; if it cannot start, the status line shows `aflt dashboard` |
 | `n` | anywhere | Start a loop from a recipe or a one-off task |
 | `P` | anywhere | Show one project or all of them (when you have more than one) |
+| `A` | loop, step, session | Archive: hide it from the list; nothing is deleted (asks first) |
+| `D` | loop, step, session | Delete for good (type the name to confirm) |
+| `v` | anywhere | Show or hide archived projects |
+| `u` | archived row (with `v` on) | Unarchive: bring it back to the list (asks first) |
 | `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
 Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
+
+### Archive and delete a project
+
+On a loop (or one of its steps) the project is the loop's sessions: the loop itself, every step and worker under it, and the `loop-init-<name>` session that wrote the loop file. On a session under *Other sessions* it is that session and the sessions under it.
+
+- **Archive** (`A`) hides the project from the list. Nothing is deleted. Press `v` to show archived projects, then `u` on one to bring it back (or run `aflt unarchive <session> --with-children`).
+- **Delete** (`D`) asks you to type the name, then does what `aflt purge --with-children` does: it deletes aflt's record of the sessions, their run logs, results and plans, and their Cursor/Copilot agent chats. For a loop it also deletes the loop's saved state (`loops/<name>/` in that project's space), so `aflt loop status` no longer lists it. Your project folder is kept. Delete can't be undone.
+- Both refuse while the loop is running or waiting: stop it with `x` first.
 
 ### Overlays
 
 - **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
 - **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
 - **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
-- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
+- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, archive and delete, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
 
 ## Starting something new (`n`, `aflt wizard`)
 

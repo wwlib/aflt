@@ -232,6 +232,26 @@ describe('aflt loop model (updateLoopModel / setLoopModel)', () => {
     assert.equal(readJson(files.project).model, 'claude-opus-5.5');
   });
 
+  it('setLoopModel saves the model when the check was slow and returns a warning', async () => {
+    const loop = require('../lib/loop');
+    const { files } = seedLoop(home, 'mdl');
+    const checkModel = async (engine, id) => ({
+      ok: true,
+      checked: false,
+      warning: true,
+      message: `Copilot was slow to answer; continuing with ${id} unchecked.`,
+    });
+    const r = await loop.setLoopModel('mdl', { model: 'claude-opus-5.5', engine: 'copilot' }, { checkModel });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(readJson(files.project).model, 'claude-opus-5.5');
+    assert.equal(r.warnings.length, 1);
+    assert.equal(r.warnings[0].code, 'model-unchecked');
+    assert.match(r.warnings[0].message, /continuing with claude-opus-5\.5 unchecked/);
+
+    const plain = await loop.setLoopModel('mdl', { model: 'claude-opus-5.5' }, { checkModel: async () => ({ ok: true, checked: true }) });
+    assert.deepEqual(plain.warnings, []);
+  });
+
   it('with a live runner, writes model-request.json only; the runner applies it before the next phase', () => {
     const loop = require('../lib/loop');
     const { dir, files } = seedLoop(home, 'mdl');
@@ -509,6 +529,50 @@ describe('aflt loop model / aflt models (CLI)', () => {
     assert.equal(nc.status, 0, nc.stderr);
     assert.match(nc.stdout, /will use my-private-model from the next phase/);
     assert.match(nc.stdout, /Not checked with cursor/);
+  });
+
+  function afSlowCheck(args) {
+    const stub = path.join(home, 'slow-check.cjs');
+    fs.writeFileSync(
+      stub,
+      `const em = require(${JSON.stringify(path.join(__dirname, '..', 'lib', 'engine-models'))});\n` +
+        "em.checkModel = async (engine, id) => ({ ok: true, checked: false, warning: true, message: `Copilot was slow to answer; continuing with ${id} unchecked.` });\n"
+    );
+    const env = { ...process.env, HOME: home, AGENTFLEET_HOME: home, AGENTFLEET_TEST_HERMETIC: '1' };
+    return spawnSync(process.execPath, ['-r', stub, afJs, ...args], { encoding: 'utf8', env, cwd: home, timeout: 60000 });
+  }
+
+  it('a slow check: aflt loop model saves and prints a WARNING; --json carries it', () => {
+    const { files } = seedLoop(home, 'cli-mdl');
+    const r = afSlowCheck(['loop', 'model', 'cli-mdl', 'claude-opus-5.5', '--engine', 'copilot']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^WARNING: Copilot was slow to answer; continuing with claude-opus-5\.5 unchecked\.$/m);
+    assert.match(r.stdout, /will use claude-opus-5\.5 from the next phase/);
+    assert.equal(readJson(files.project).model, 'claude-opus-5.5');
+
+    const j = afSlowCheck(['loop', 'model', 'cli-mdl', 'gpt-5.2', '--engine', 'copilot', '--json']);
+    assert.equal(j.status, 0, j.stderr);
+    const body = JSON.parse(j.stdout);
+    assert.equal(body.checked, false);
+    assert.equal(body.warnings[0].code, 'model-unchecked');
+  });
+
+  it('a slow check: aflt wizard --set model= prints a WARNING and still prints the steps', () => {
+    const r = afSlowCheck(['wizard', 'retro-rpg-example', '--set', 'model=claude-opus-5.5', '--dry-run', '--print']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^WARNING: Copilot was slow to answer; continuing with claude-opus-5\.5 unchecked\.$/m);
+    assert.match(r.stdout, /^# /m);
+  });
+
+  it('a slow check: aflt loop init prints the WARNING even when it then stops', () => {
+    const proj = path.join(home, 'init-proj');
+    fs.mkdirSync(path.join(proj, '.agentfleet'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'SPEC.md'), '# Spec\n');
+    fs.writeFileSync(path.join(proj, '.agentfleet', 'loop.json'), '{}\n');
+    const r = afSlowCheck(['loop', 'init', '--engine', 'copilot', '--model', 'claude-opus-5.5', '--cwd', proj]);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /^WARNING: Copilot was slow to answer; continuing with claude-opus-5\.5 unchecked\.$/m);
+    assert.match(r.stderr, /loop init failed: .*already exists/);
   });
 
   it('aflt models --json lists the saved cursor list without starting cursor-agent', () => {

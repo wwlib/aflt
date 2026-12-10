@@ -89,7 +89,7 @@ describe('help: generated from the key table', () => {
     const { sections } = keymap.helpSections();
     assert.deepEqual(
       sections.map((s) => s.id),
-      ['move', 'loops', 'sessions', 'views', 'general', 'overlay']
+      ['move', 'loops', 'sessions', 'projects', 'views', 'general', 'overlay']
     );
     const textOf = (id) => sections.find((s) => s.id === id).items.map((i) => `${i.key}:${i.text}`).join('\n');
     assert.match(textOf('move'), /enter:.*fold/);
@@ -433,7 +433,8 @@ describe('footer hints: P and d, priority, fit', () => {
       for (const k of previous) if (!now.has(k)) order.push(k);
       previous = now;
     }
-    assert.deepEqual(order.slice(0, 4), ['M', 'L', '!', 'l']);
+    assert.deepEqual(order.slice(0, 3), ['v', 'D', 'A'], 'show archived, delete and archive go first');
+    assert.deepEqual(order.slice(3, 7), ['M', 'L', '!', 'l']);
     assert.ok(order.indexOf('P') > order.indexOf('l'));
     assert.ok(order.indexOf('d') > order.indexOf('l'));
     assert.ok(order.indexOf('q') === -1 || order.indexOf('q') > order.indexOf('P'));
