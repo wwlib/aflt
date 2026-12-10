@@ -292,7 +292,7 @@ _af() {
       ;;
     loop)
       if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model retry" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model reload retry" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "init" ]]; then
         COMPREPLY=( $(compgen -W "--engine --model --build-model --plan-model --out --dry-run --force --no-gate --no-dashboard --no-agents-pointer --budget-credits --budget-hours --isolated --no-check --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "validate" ]]; then
@@ -307,6 +307,8 @@ _af() {
         COMPREPLY=( $(compgen -W "--phase --json --no-run" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "model" ]]; then
         COMPREPLY=( $(compgen -W "--engine --phase --no-check --json cursor copilot opencode" -- "${cur}") )
+      elif [[ "${COMP_WORDS[2]}" == "reload" ]]; then
+        COMPREPLY=( $(compgen -W "--dry-run --json" -f -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "budget" ]]; then
         COMPREPLY=( $(compgen -W "--max-tokens --max-runs --max-hours --max-phases --resume --no-run --json" -- "${cur}") )
       elif [[ "${COMP_WORDS[2]}" == "run" ]]; then
@@ -316,7 +318,7 @@ _af() {
       elif [[ "${COMP_WORDS[2]}" == "status" || "${COMP_WORDS[2]}" == "stop" || "${COMP_WORDS[2]}" == "pause" ]]; then
         COMPREPLY=( $(compgen -W "--json --force" -- "${cur}") )
       else
-        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model retry --json --dry-run" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "init validate run continue start pause status stop resume approve budget model reload retry --json --dry-run" -- "${cur}") )
       fi
       ;;
     service)
