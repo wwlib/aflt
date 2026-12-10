@@ -88,6 +88,7 @@ exit 99
       ['timeline'],
       ['projects'],
       ['dashboard'],
+      ['usage'],
       ['making-of'],
       ['turns'],
       ['memory'],
