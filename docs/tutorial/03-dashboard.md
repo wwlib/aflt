@@ -100,6 +100,20 @@ aflt --space tutorial dashboard --snapshot /tmp/aflt-tutorial.html
 
 Standalone SVG or self-contained HTML; no server. Snapshots cannot focus Herdr. Do not combine `--capture-completions` with `--snapshot`.
 
+### Loops view in a snapshot (issue #52)
+
+```bash
+aflt --space tutorial dashboard --snapshot /tmp/aflt-loops.svg --view loops
+aflt --space tutorial dashboard --snapshot /tmp/aflt-loops.html --view loops
+aflt --space tutorial dashboard --snapshot /tmp/one-loop.html --loop my-loop
+```
+
+- `--view graph|history|loops` picks the view. An HTML snapshot opens on that view (the default stays History). An SVG snapshot draws the Loops view for `--view loops`; `graph` and `history` keep the activity-graph SVG.
+- Every HTML snapshot embeds each loop's Loops detail, so the Loops tab works offline: phases with their status, attempts and eval score, plus the reason a loop is `needs_human`. The write controls (New loop, Start, Pause, Resume, Stop, Edit) are hidden in a snapshot.
+- The SVG Loops view draws one block per loop: name, status, AI and model, attempt, runs, the `needs_human` / diagnosis reason, and a table of phases with status, attempts and eval score.
+- `--loop <name>` keeps only that loop and opens the Loops view. An unknown name is an error that lists the loops in the space.
+- `--view` and `--loop` only apply to `--snapshot`. For live use, open the dashboard with `?view=loops`.
+
 ## macOS service (LaunchAgent)
 
 ```bash
