@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.1" src="https://img.shields.io/badge/version-1.15.1-blue"/>
+  <img alt="version 1.15.2" src="https://img.shields.io/badge/version-1.15.2-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.1):** the live view reads keys again after a start flow — after `n` in `aflt --interactive` (or `--view wizard`) keys reach the live view as soon as it comes back, including after a start flow that showed a progress spinner (#74); plus a docs sync covering the 1.15.0 changes (#69) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.2):** space memory is set up at `aflt space create` — each new space gets its own local memory repo, `aflt memory init` now accepts a folder that only holds aflt-made content, and `aflt memory status` and `aflt doctor` show how to initialise a memory folder that is not set up yet (#73) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 

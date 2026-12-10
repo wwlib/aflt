@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.2 (2026-12-10)
+
 - **Space memory is set up at `space create`, and `memory init` accepts aflt's own folder (#73)** — `aflt space create` now seeds `<space>/memory` as a local aflt memory repo (git init with no commits and no remote, `.aflt-memory.json`, README, `DOC-AGENT.md`, `DOCUMENTATION-PROCESS.md`) without touching the space's `config.json`. It is best effort: with no `git`, or any error, the space is still created and the folder stays empty (`space create --json` gains `memory: { initialized, reason? }`). `aflt memory init` is split into `seedMemoryRepo` (set up) and registering the path, and a non-empty folder without the marker is now accepted without `--force` when it only holds aflt-made content (the managed root files and project folders with `_aflt/` / `status-notes/`), so a space whose loops already wrote notes into a never-initialised memory folder can be initialised; it never overwrites anything, and any other non-empty folder (a `.git` dir, a root README, stray files, symlinks) is still refused. `aflt memory status` (`--json`: `initialized`, `hint`) and `aflt doctor` now say `run aflt --space <s> memory init <path>` when the memory folder is not initialised, replacing the `memory config --apply` advice that could not fix it. Existing spaces are not repaired automatically. Docs: tutorials 05 and 11, AGENTS.md, README, named-spaces reference. Tests: `test/space-memory-init.test.js`.
 
 ## 1.15.1 (2026-12-10)
