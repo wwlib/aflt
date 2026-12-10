@@ -22,6 +22,7 @@ aflt --interactive --select my-loop                 # select that loop
 aflt --interactive --select myproject/my-loop       # the same, when two projects have a loop of that name
 aflt --interactive --view loops                     # select the first loop
 aflt --interactive --view alerts                    # select the first row that needs you
+aflt --interactive --view wizard                    # open the start flow immediately (same as pressing n)
 ```
 
 A global `--space` is ignored here (never an error); press `P` to show one project. `-i` is **not** the live view flag (it remains the resume/import picker).

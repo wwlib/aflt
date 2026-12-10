@@ -60,15 +60,13 @@ The start flow lists an engine even when it is not installed here (marked *not i
 aflt doctor --strict
 ```
 
-## 3. Open the live view and start something new
+## 3. Open the wizard
 
 ```bash
-aflt --interactive
+aflt --interactive --view wizard
 ```
 
-Press **`n`**. That closes the live view and runs the start flow in the same terminal (loop from a recipe, or a one-off task). After you start or cancel, the live view comes back.
-
-`aflt --interactive --view wizard` opens the start flow immediately — that is what these screenshots used. `aflt wizard` is the same flow but starts at *Which recipe?* (it does not ask loop vs one-off). A global `--space` is ignored by the live view; each wizard project gets its own space, named after the project. The `AFLT_SPACE` environment variable is no longer used.
+This opens the start flow immediately (loop from a recipe, or a one-off task) — that is what these screenshots used. Plain `aflt --interactive` opens the main live view instead; press **`n`** there to start the same flow. After you start or cancel, the live view comes back. `aflt wizard` is the same flow but starts at *Which recipe?* (it does not ask loop vs one-off). A global `--space` is ignored by the live view; each wizard project gets its own space, named after the project. The `AFLT_SPACE` environment variable is no longer used.
 
 ## 4. Choose a loop from a recipe
 
@@ -311,7 +309,7 @@ cd ~/github/wwlib/aflt && npm link
 npm install -g @github/copilot && copilot
 export PATH="$HOME/.local/bin:$PATH"
 aflt doctor --strict
-aflt --interactive          # then press n, pick Tile Quest RPG example
+aflt --interactive --view wizard   # pick Tile Quest RPG example
 # or, hello-aflt from the CLI:
 # mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
 # git init -b main && git add -A && git commit -m "Seed hello-aflt"
@@ -331,7 +329,7 @@ curl https://cursor.com/install -fsS | bash
 export PATH="$HOME/.local/bin:$PATH"
 cursor-agent status
 aflt doctor --strict
-aflt --interactive          # then press n; pick Cursor when asked which agent
+aflt --interactive --view wizard   # pick Cursor when asked which agent
 # or, hello-aflt from the CLI:
 # mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
 # git init -b main && git add -A && git commit -m "Seed hello-aflt"
