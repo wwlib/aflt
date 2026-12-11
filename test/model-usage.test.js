@@ -277,7 +277,8 @@ describe('model-usage homes and records', () => {
     assert.equal(r1.length, 2, 'headless + covered transcript estimate counts once, plus the unknown run');
     assert.equal(r1[0].model, 'Claude Opus 5.5 300K High');
     assert.equal(r1[0].modelSource, 'turn');
-    assert.equal(r1[1].model, 'claude-opus-5-5-high');
+    // The slug recorded for this run is merged into the display name seen on the same model.
+    assert.equal(r1[1].model, 'Claude Opus 5.5 300K High');
     assert.equal(r1[1].modelSource, 'session');
     assert.deepEqual(r1[1].tokens, { prompt: null, response: null, total: null, accuracy: null });
     const r3 = records.find((r) => r.sessionId === 'r3');
@@ -298,14 +299,15 @@ describe('model-usage homes and records', () => {
     assert.deepEqual(alpha.tokens, { prompt: 1500, response: 300, total: 1800 });
     assert.equal(alpha.marker, 'OTHER');
     assert.deepEqual(alpha.spaces, ['(default)']);
-    assert.equal(alpha.models.length, 3);
+    assert.equal(alpha.models.length, 2);
     const composer = alpha.models.find((m) => m.model === 'Composer 2.5');
     assert.equal(composer.class, 'cursor-own');
     assert.equal(composer.durationMs, 17000);
-    const unknownModelRow = alpha.models.find((m) => m.model === 'claude-opus-5-5-high');
-    assert.equal(unknownModelRow.runs, 1);
-    assert.deepEqual(unknownModelRow.tokens, { prompt: null, response: null, total: null });
-    assert.equal(unknownModelRow.durationMs, null);
+    const unknownModelRow = alpha.models.find((m) => m.model === 'Claude Opus 5.5 300K High');
+    assert.equal(unknownModelRow.runs, 2);
+    // Merged with the reported run: known tokens are summed, the run without tokens is flagged.
+    assert.deepEqual(unknownModelRow.tokens, { prompt: 1000, response: 200, total: 1200 });
+    assert.equal(unknownModelRow.unknownRuns, 1);
   });
 
   it('--by project, bot and model', () => {
@@ -373,7 +375,7 @@ describe('model-usage homes and records', () => {
   it('text output: markers, unknown tokens, estimates, Cursor Other Models block', () => {
     const text = mu.formatUsageText(report(fleet));
     assert.match(text, /^aflt usage — space: all · project: all · since: all time · by: project, model/);
-    assert.match(text, /^OTHER\s+alpha\s+3 models\s+3\s+1\.5K\+\s+300\+\s+1\.8K\+\s+1m17s\+\s+\(default\)$/m);
+    assert.match(text, /^OTHER\s+alpha\s+2 models\s+3\s+1\.5K\+\s+300\+\s+1\.8K\+\s+1m17s\+\s+\(default\)$/m);
     assert.match(text, /^own\s+Composer 2\.5\s+1\s+500\s+100\s+600\s+17s$/m);
     assert.match(text, /^\?\s+\(unrecorded\)\s+1\s+unknown\s+unknown\s+unknown\s+unknown$/m);
     assert.match(text, /^OTHER\s+gemini-3-pro\s+1\s+~100\s+~50\s+~150\s+unknown$/m);
@@ -471,5 +473,88 @@ describe('aflt usage CLI', () => {
     } finally {
       fs.rmSync(empty, { recursive: true, force: true });
     }
+  });
+});
+
+describe('model-usage slug / display-name merge', () => {
+  it('canonicalModelKey ignores case, punctuation and context-window size', () => {
+    const k = mu.canonicalModelKey;
+    assert.equal(k('claude-opus-5-5-high'), 'claude-opus-5-5-high');
+    assert.equal(k('claude-opus-5.5-300k-high'), 'claude-opus-5-5-high');
+    assert.equal(k('Claude Opus 5.5 300K High'), 'claude-opus-5-5-high');
+    assert.equal(k('Claude Opus 5.5 1M High'), 'claude-opus-5-5-high');
+    assert.equal(k('composer-2.5'), k('Composer 2.5'));
+    assert.notEqual(k('Claude Opus 5.5 300K High'), k('Claude Opus 5.5 300K Medium'));
+    assert.equal(k(null), null);
+  });
+
+  function aliasFleet() {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-model-usage-alias-'));
+    const root = path.join(tmp, '.agentfleet');
+    writeHome(
+      root,
+      [
+        session('a1', 'slug-only', 'cursor', 'claude-opus-5-5-high', 'p'),
+        session('a2', 'display', 'cursor', null, 'p'),
+        session('a3', 'dotted', 'cursor', 'claude-opus-5.5-300k-high', 'p'),
+        session('a4', 'medium', 'cursor', null, 'p'),
+        session('a5', 'copilot', 'copilot', 'claude-opus-5-5-high', 'p'),
+        session('a6', 'none', 'cursor', null, 'p'),
+      ],
+      {
+        a1: [{ at: '2026-12-01T10:00:00.000Z', engine: 'cursor', source: 'headless-run', usage: usage({ totalInput: 100, outputTokens: 10, totalTokens: 110, durationMs: 1000 }) }],
+        a2: [{ at: '2026-12-01T11:00:00.000Z', engine: 'cursor', source: 'headless-run', usage: usage({ model: 'Claude Opus 5.5 300K High', totalInput: 200, outputTokens: 20, totalTokens: 220, durationMs: 2000 }) }],
+        a3: [{ at: '2026-12-01T12:00:00.000Z', engine: 'cursor', source: 'headless-run', usage: usage({ totalInput: 300, outputTokens: 30, totalTokens: 330 }) }],
+        a4: [{ at: '2026-12-01T13:00:00.000Z', engine: 'cursor', source: 'headless-run', usage: usage({ model: 'Claude Opus 5.5 300K Medium', totalInput: 400, outputTokens: 40, totalTokens: 440 }) }],
+        a5: [{ at: '2026-12-01T14:00:00.000Z', engine: 'copilot', source: 'copilot-events', usage: usage({ cli: 'copilot', model: 'Claude Opus 5.5 300K High', totalInput: 50, outputTokens: 5, totalTokens: 55 }) }],
+        a6: [{ at: '2026-12-01T15:00:00.000Z', engine: 'cursor', source: 'headless-run', usage: usage({}) }],
+      }
+    );
+    return { env: { HOME: tmp, AGENTFLEET_HOME: root } };
+  }
+
+  it('slug and display-name runs become one row with summed runs, tokens and duration', () => {
+    const rep = mu.buildUsageReport({ env: aliasFleet().env, by: 'model' });
+    const high = rep.rows.filter((r) => r.class === 'cursor-other' && /High/.test(r.model || ''));
+    assert.equal(high.length, 1);
+    assert.equal(high[0].model, 'Claude Opus 5.5 300K High');
+    assert.equal(high[0].runs, 3);
+    assert.deepEqual(high[0].tokens, { prompt: 600, response: 60, total: 660 });
+    assert.equal(high[0].durationMs, 3000);
+    assert.deepEqual(high[0].modelNames, ['Claude Opus 5.5 300K High', 'claude-opus-5-5-high', 'claude-opus-5.5-300k-high']);
+    assert.equal(high[0].marker, 'OTHER');
+  });
+
+  it('different effort levels stay separate; Copilot keeps its own row; unrecorded stays ?', () => {
+    const rep = mu.buildUsageReport({ env: aliasFleet().env, by: 'model' });
+    const medium = rep.rows.filter((r) => /Medium/.test(r.model || ''));
+    assert.equal(medium.length, 1);
+    assert.equal(medium[0].runs, 1);
+    const copilot = rep.rows.filter((r) => r.class === 'other-backend');
+    assert.equal(copilot.length, 1);
+    assert.equal(copilot[0].runs, 1);
+    assert.equal(copilot[0].marker, 'copilot');
+    const unknown = rep.rows.filter((r) => r.model === null);
+    assert.equal(unknown.length, 1);
+    assert.equal(unknown[0].marker, '?');
+    assert.equal(unknown[0].runs, 1);
+  });
+
+  it('text and --json output show the merged row', () => {
+    const f = aliasFleet();
+    const text = mu.formatUsageText(mu.buildUsageReport({ env: f.env, by: 'model' }));
+    const tableRows = text.split('\n').filter((l) => /^OTHER\s+Claude Opus 5\.5 300K High\s/.test(l));
+    assert.equal(tableRows.length, 1);
+    assert.doesNotMatch(text, /claude-opus-5-5-high/);
+    const cli = spawnSync(process.execPath, [BIN, 'usage', '--by', 'model', '--json'], {
+      env: { ...process.env, ...f.env },
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    assert.equal(cli.status, 0, cli.stderr);
+    const json = JSON.parse(cli.stdout);
+    const high = json.rows.find((r) => r.model === 'Claude Opus 5.5 300K High' && r.class === 'cursor-other');
+    assert.equal(high.runs, 3);
+    assert.ok(high.modelNames.includes('claude-opus-5-5-high'));
   });
 });
