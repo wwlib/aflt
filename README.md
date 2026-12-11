@@ -64,6 +64,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Making of** — `aflt making-of <loop>`: every AI call, commit, diff and artifact of a loop run, with recorded cost.
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
+- **Model usage** — `aflt usage`: which projects, bots and models ran across every space, with non-Cursor models run through Cursor flagged and subtotaled (Cursor Other Models).
 - **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
 - **Memory** — opt-in `aflt memory` repo: per-project timelines and a root `DASHBOARD.md` in a local git tree; new spaces get their own, set up at `aflt space create`.
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
@@ -139,6 +140,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 | Import | Register existing Cursor and Copilot chats | [docs/reference/import.md](docs/reference/import.md) |
 | Doctor, setup, JSON, dry-run | `aflt setup`, `aflt doctor`, `aflt notify test`, `--json`, `--dry-run` | [docs/reference/setup-doctor.md](docs/reference/setup-doctor.md) |
 | Configuration | `.agentfleet.json`, `config.json`, notify, environment variables; project↔repo metadata schema | [docs/reference/configuration.md](docs/reference/configuration.md) · [docs/PROJECT-REPO-METADATA.md](docs/PROJECT-REPO-METADATA.md) |
+| Model usage | `aflt usage`: runs, tokens and duration per project, bot or model across every space; Cursor Other Models subtotal | [docs/reference/model-usage.md](docs/reference/model-usage.md) |
 | Command reference | Every command with its purpose; exit codes | [docs/reference/command-reference.md](docs/reference/command-reference.md) |
 | Caveats | Known limits (full list) | [docs/reference/caveats.md](docs/reference/caveats.md) |
 | For AI agents | Install, commands, engines, delegation and orchestration from an agent | [AGENTS.md](AGENTS.md) |
@@ -148,7 +150,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 
 The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `features`, `screenshots` and the command-line quick start are printable with `aflt guide` (for example `aflt guide reference/loop-runner`); `aflt guide reference` is the index.
 
-**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
+**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
 
 ## Tests
 

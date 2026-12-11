@@ -1,0 +1,91 @@
+# Model usage (`aflt usage`)
+
+[← README](../../README.md)
+
+`aflt usage` shows which models your agents ran, across **every** space, so you can see what is using up Cursor's "Other Models" quota (non-Cursor models such as Claude, GPT, Gemini or Grok run through the Cursor CLI). It is read-only: it never writes a registry, turns or usage file and takes no locks.
+
+```bash
+aflt usage                       # every space, rows per project with nested model rows
+aflt usage --by model --since 7d
+aflt usage --by bot --project my-app
+aflt usage --space retro-rpg --json
+aflt usage --space "(default)"   # only the fleet root (~/.agentfleet)
+```
+
+| Flag | Meaning |
+|------|---------|
+| `--space S` | Only this space. `(default)` is the fleet root, `(AGENTFLEET_HOME)` an explicit `AGENTFLEET_HOME` outside it; `default` means a named space called `default` when one exists, else the fleet root. An unknown name fails and lists the spaces. Here `--space` is a filter: `aflt --space S usage` and `aflt usage --space S` do the same, and neither selects a space. |
+| `--project P` | Only this project (case-insensitive exact match; `(no project)` for sessions without one) |
+| `--since X` | Runs at or after `30m`, `12h`, `7d`, `2w` ago, a date `YYYY-MM-DD` (local midnight) or an ISO timestamp. Runs whose time cannot be read are left out when `--since` is given. |
+| `--by K` | `project` (one row per project, its spaces and model count), `bot` (one row per session title, with project @ space), `model` (one row per model and class, with engines). Default: project rows, each with model rows under it. |
+| `--json` | `{ generatedAt, filters, spaces, rows, totals, classes, classifier, notes, warnings }`; unknown values are `null` |
+
+## Where the numbers come from
+
+Homes read: the fleet root `~/.agentfleet` (`(default)`), each named space under `~/.agentfleet/spaces/`, and an explicitly set `AGENTFLEET_HOME` that is neither (`(AGENTFLEET_HOME)`), each once (by resolved path). A home whose `sessions.json` cannot be read is skipped with a `warnings` entry.
+
+For each session in each home, aflt reads `runs/<id>/turns.jsonl`. **A run is one recorded turn that is not already covered by a headless run.** A headless run (`aflt run`, a loop phase) records one `headless-run` turn for the whole engine invocation; turns imported later from the engine's own log (Cursor transcripts, Copilot `events.jsonl`) describe the same work and are skipped (`lib/usage.js` `coveredTurnIndexes`, the same rule as the session token rollups). Interactive turns with no headless run count one each.
+
+What each backend records:
+
+| Backend | Model | Tokens | Duration |
+|---------|-------|--------|----------|
+| Cursor headless (`aflt run`, loop phases) | engine-reported display name when present (`Claude Opus 5.5 300K High`), else the session's `--model` slug | reported (prompt incl. cache, response) | reported when Cursor gives it |
+| Cursor interactive (transcripts) | usually none, so the session model | estimated from text length (`~`) or none | none |
+| Copilot | engine-reported model | reported; credits / premium requests stay in the turn | sometimes |
+| OpenCode | engine-reported model | reported | sometimes |
+
+Model for a run = the turn's `usage.model`, else the session's `model`, else `(unrecorded)` (`modelSource` in records: `turn`, `session` or `null`). Project = the session's `project`, else `(no project)`; bot = the session title.
+
+## Classes
+
+| Class | Marker | Counted in |
+|-------|--------|------------|
+| `cursor-other`: a non-Cursor model run through Cursor | `OTHER` | **Cursor Other Models** subtotal |
+| `cursor-own`: Cursor's own models (Composer, Auto) | `own` | its own subtotal |
+| `cursor-unclassified`: a Cursor run whose model matches no pattern, or is unrecorded | `?` | its own subtotal (never guessed into the quota) |
+| `other-backend`: Copilot or OpenCode | `copilot` / `opencode` | listed apart; **not** counted against Cursor Other Models |
+
+A project or bot row shows `OTHER` when any of its runs is `cursor-other`, otherwise the markers of its runs (for example `own/copilot`).
+
+This is an **approximate heuristic** on model names. Only engine `cursor` runs can count against the quota. A Cursor model name is lowercased, every run of non-alphanumerics becomes `-`, and it is split into tokens. A pattern matches when it equals a token or is the start of one (`gpt` matches `gpt-5.1-codex-high` and `gpt5`; `o3` matches `o3-mini` but not `foo3`; a pattern with dashes must match consecutive tokens). Cursor's own patterns are checked first.
+
+Built-in lists (`lib/model-usage.js` `DEFAULT_CURSOR_OWN_MODELS`, `DEFAULT_OTHER_MODELS`):
+
+- Cursor's own: `composer`, `auto`, `cursor-small`, `cursor`
+- Other models: `claude`, `anthropic`, `opus`, `sonnet`, `haiku`, `gpt`, `codex`, `openai`, `o1`, `o3`, `o4`, `gemini`, `grok`, `xai`, `deepseek`, `kimi`, `llama`, `qwen`, `mistral`, `glm`, `minimax`
+
+Change them in the fleet `config.json` (`$AGENTFLEET_HOME/config.json`, else `~/.agentfleet/config.json`):
+
+```json
+{
+  "usage": {
+    "cursorOwnModels": ["my-cursor-model"],
+    "otherModels": ["newvendor"],
+    "mode": "extend"
+  }
+}
+```
+
+`"extend"` (default) adds the lists to the built-ins; `"replace"` swaps each list you give (a list you leave out keeps its built-ins). Entries that are not non-empty strings are ignored; a malformed config falls back to the built-ins. `--json` prints the effective lists under `classifier`.
+
+## Reading the numbers
+
+- Tokens are summed only over runs that recorded them. `unknown` (JSON `null`) means no run in the group recorded tokens; it is never shown as 0, and those runs still count.
+- `~` before a number: the sum includes estimated tokens (`estimatedRuns`). `+` after it: some runs in the group have no token count (`unknownRuns`), so the real total is higher.
+- Duration is summed over runs that report one (`durationKnownRuns`); `unknown` when none did, `+` when some did not.
+- Each row and total carries `runs`, `knownRuns`, `unknownRuns`, `estimatedRuns`, `tokens { prompt, response, total }`, `durationMs`, `durationKnownRuns`, `firstAt`, `lastAt`.
+
+## Known limitations
+
+- The same model can appear under two names, the session's slug (`claude-opus-5-5-high`) and the engine's display name (`Claude Opus 5.5 300K High`). They are shown as recorded, not merged.
+- Interactive Cursor turns often have estimated tokens, or none, and no model of their own.
+- Unrecorded models stay `?`; add a pattern only when you know what they were.
+- Cursor's own rules decide what counts against "Other Models" (for example how `Auto` is billed, and per-plan quotas) and can change; this report does not read them.
+- Tokens are not Cursor's quota unit. Use them to see which projects and models use the most, not to predict the quota.
+- Copilot and OpenCode use their own quotas and are out of scope for the Cursor subtotal.
+
+## Possible follow-ups
+
+- Per-call counts from `runs/<id>/calls.jsonl` (loop phases record one line per model call).
+- A dashboard Usage view (a read-only `/api/usage` would need its own query name, since `?space=` already selects the viewed space, and the dashboard's redaction).

@@ -49,9 +49,16 @@ aflt projects my-app --json
   },
   "repositories": {
     "github.com/example/my-app": { "path": "~/github/example/my-app" }
+  },
+  "usage": {
+    "cursorOwnModels": [],
+    "otherModels": ["newvendor"],
+    "mode": "extend"
   }
 }
 ```
+
+Optional `"usage"` edits the model-name patterns `aflt usage` uses to flag non-Cursor models run through Cursor: `"extend"` (default) adds the lists to the built-ins, `"replace"` swaps each list given; bad entries are ignored. Read from this file only (not from named spaces). See [model usage](model-usage.md).
 
 Optional `"project"` is a create-time default for non-repo agent groups (after `AFLT_PROJECT`, before mapping inference / basename/`adhoc`). Optional `"memoryRepo"` is set by `aflt memory init` (override with `AFLT_MEMORY_REPO`). Optional `"memoryActiveDays"` sets the Active/Dormant threshold for root `DASHBOARD.md` (overridden by `--active-days`; default 14). Optional `"repositories"` maps normalized remote identities → local checkout paths (per machine; never commit these into the memory repo).
 

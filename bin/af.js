@@ -181,6 +181,15 @@ Usage:
                             config.json repositories. Shows validation problems
                             (unmapped/unavailable checkouts, shared remotes, duplicate ids).
                             No registry/Herdr/memory writes. See docs/PROJECT-REPO-METADATA.md.
+  aflt usage [--space S] [--project P] [--since DUR|DATE] [--by project|bot|model] [--json]
+                            Read-only model usage across every space: runs, prompt /
+                            response tokens and duration per project, bot or model.
+                            Flags non-Cursor models run through Cursor (OTHER) and
+                            subtotals them as "Cursor Other Models"; Copilot/OpenCode
+                            are listed apart. --space here filters (fleet root =
+                            "(default)"). --since 30m|12h|7d|2w|YYYY-MM-DD|ISO.
+                            Approximate name heuristic; config.json "usage". See
+                            docs/reference/model-usage.md.
   aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
                             [--run-loops [--scheduler-dry-run]]
                             Serves by default (--serve is an optional alias).
@@ -939,6 +948,17 @@ const SPACE_USAGE =
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
 
+const USAGE_TEXT =
+  'usage: aflt usage [--space S] [--project P] [--since DUR|DATE] [--by project|bot|model] [--json]\n' +
+  '  Read-only model usage across every space (runs, tokens, duration).\n' +
+  '  --space S       only this space ("(default)" = the fleet root); a filter, not a selection\n' +
+  '  --project P     only this project (case-insensitive; "(no project)" for none)\n' +
+  '  --since X       30m, 12h, 7d, 2w, YYYY-MM-DD (local midnight) or an ISO timestamp\n' +
+  '  --by K          project | bot | model (default: project, then model)\n' +
+  '  Markers: OTHER = non-Cursor model via Cursor (Cursor Other Models), own = Cursor model,\n' +
+  '  ? = unclassified Cursor model, copilot/opencode = other backend (not in the Cursor subtotal).\n' +
+  '  Approximate heuristic; edit with config.json "usage". See docs/reference/model-usage.md.';
+
 const DASHBOARD_USAGE =
   'usage: aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]\n' +
   '                      [--run-loops [--scheduler-dry-run]]\n' +
@@ -1050,6 +1070,8 @@ function earlyHelpUsage(argv) {
       return SPACE_USAGE;
     case 'service':
       return SERVICE_USAGE;
+    case 'usage':
+      return USAGE_TEXT;
     case 'eval':
       return EVAL_USAGE;
     case 'notify':
@@ -1148,9 +1170,11 @@ async function main() {
   const interactiveArgs = require('../lib/interactive/args');
   const ia = interactiveArgs.parseInteractiveArgv(stripped.argv);
   const liveView = ia.interactive && ia.argv.length === 0;
+  // `aflt usage` reads every space; its --space is a filter, not a selection.
+  const usageView = stripped.argv[0] === 'usage';
   // The live view reads every space and each loop carries its own, so a global
   // --space is ignored there (never validated, never an error).
-  if (stripped.sawSpace && !liveView) {
+  if (stripped.sawSpace && !liveView && !usageView) {
     try {
       const applied = applySpaceSelection({
         sawSpace: true,
@@ -1286,6 +1310,9 @@ async function main() {
       break;
     case 'dashboard':
       await cmdDashboard(rest);
+      break;
+    case 'usage':
+      cmdUsage(rest, { sawSpace: stripped.sawSpace, space: stripped.space });
       break;
     case 'making-of':
       await cmdMakingOf(rest);
@@ -2407,6 +2434,60 @@ function cmdProjects(argv) {
     return;
   }
   process.stdout.write(projectMeta.formatProjectsText(report));
+}
+
+/**
+ * `aflt usage`: read-only model usage across every space (lib/model-usage.js).
+ * A global --space was stripped in main() without selecting a space; it is
+ * passed here as a filter.
+ */
+function cmdUsage(argv, spaceOpt = {}) {
+  const modelUsage = require('../lib/model-usage');
+  const { args, flags } = parseArgs(argv);
+  const asJson = recoverBoolFlag(flags, 'json', args);
+  if (args.length) fail(`unexpected argument: ${args[0]}\n${USAGE_TEXT}`, { json: asJson });
+  const strFlag = (key) => {
+    if (flags[key] == null) return null;
+    if (flags[key] === true) fail(`--${key} needs a value\n${USAGE_TEXT}`, { json: asJson });
+    return String(flags[key]);
+  };
+  if (spaceOpt.sawSpace && !spaceOpt.space) {
+    fail('--space needs a value (a space name, or "(default)" for the fleet root)', { json: asJson });
+  }
+  const by = strFlag('by');
+  if (by != null && !modelUsage.GROUP_BY.includes(by)) {
+    fail(`invalid --by value: ${by} (want ${modelUsage.GROUP_BY.join(', ')})`, { json: asJson });
+  }
+  const sinceRaw = strFlag('since');
+  let since = null;
+  if (sinceRaw != null) {
+    try {
+      since = modelUsage.parseSince(sinceRaw);
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+  }
+  let report;
+  try {
+    report = modelUsage.buildUsageReport({
+      env: process.env,
+      space: spaceOpt.sawSpace ? spaceOpt.space : null,
+      project: strFlag('project'),
+      since,
+      by,
+    });
+  } catch (err) {
+    fail(err.message || String(err), {
+      json: asJson,
+      code: err.code,
+      spaces: Array.isArray(err.spaces) ? err.spaces : undefined,
+    });
+  }
+  if (asJson) {
+    emitJson(report);
+    return;
+  }
+  process.stdout.write(modelUsage.formatUsageText(report));
 }
 
 /**
