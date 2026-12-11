@@ -78,7 +78,7 @@ Change them in the fleet `config.json` (`$AGENTFLEET_HOME/config.json`, else `~/
 
 ## Known limitations
 
-- The same model can appear under two names, the session's slug (`claude-opus-5-5-high`) and the engine's display name (`Claude Opus 5.5 300K High`). They are shown as recorded, not merged.
+- Slug and display-name forms of one model are merged into one row: `claude-opus-5-5-high`, `claude-opus-5.5-300k-high` and `Claude Opus 5.5 300K High` all give the same key (lowercase, split on non-alphanumerics, drop a context-window size such as `300k` or `1m`; `canonicalModelKey` in `lib/model-usage.js`). The row is labelled with a recorded display name when there is one, else the most frequent recorded name. The merge is per engine, so a Copilot run of the same model stays in its own row, and it happens before the OTHER / own classification, so all variants share one class. `--json` model rows list the recorded names under `modelNames`. Names that differ in more than case, punctuation or context size (for example a display name that drops the effort word) are not merged.
 - Interactive Cursor turns often have estimated tokens, or none, and no model of their own.
 - Unrecorded models stay `?`; add a pattern only when you know what they were.
 - Cursor's own rules decide what counts against "Other Models" (for example how `Auto` is billed, and per-plan quotas) and can change; this report does not read them.
