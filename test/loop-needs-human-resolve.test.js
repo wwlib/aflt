@@ -237,6 +237,54 @@ describe('needs-human.json is resolved when the loop leaves needs_human (#47)', 
     assert.equal(loop.resolveNeedsHumanFile(name, { status: 'running' }).resolved, false);
   });
 
+  for (const mtimes of ['tied', 'reversed']) {
+    it(`prunes by filename stamp and clash suffix, not mtime (${mtimes} mtimes, #77)`, () => {
+      const loop = require('../lib/loop');
+      const name = `nh-prune-${mtimes}`;
+      const file = loop.needsHumanPath(name);
+      const dir = path.dirname(file);
+      fs.mkdirSync(dir, { recursive: true });
+      const ordered = [
+        'needs-human.resolved-20200101T000000000Z.json',
+        'needs-human.resolved-20200101T000000000Z-2.json',
+        'needs-human.resolved-20200101T000000000Z-3.json',
+        'needs-human.resolved-20200102T000000000Z.json',
+        'needs-human.resolved-20200102T000000000Z-2.json',
+        'needs-human.resolved-20200102T000000000Z-10.json',
+        'needs-human.resolved-20200103T000000000Z.json',
+      ];
+      const base = Date.UTC(2020, 5, 1) / 1000;
+      ordered.forEach((f, i) => {
+        const full = path.join(dir, f);
+        fs.writeFileSync(full, JSON.stringify({ f }));
+        const t = mtimes === 'tied' ? base : base + (ordered.length - i) * 60;
+        fs.utimesSync(full, t, t);
+      });
+
+      // The newly resolved file has the newest mtime but the oldest stamp.
+      const RealDate = Date;
+      const fixed = RealDate.UTC(2019, 11, 31);
+      global.Date = class extends RealDate {
+        constructor(...args) {
+          super(...(args.length ? args : [fixed]));
+        }
+        static now() {
+          return fixed;
+        }
+      };
+      let r;
+      try {
+        fs.writeFileSync(file, JSON.stringify({ n: 'new' }));
+        r = loop.resolveNeedsHumanFile(name, { status: 'running', resolvedBy: 'resume' });
+      } finally {
+        global.Date = RealDate;
+      }
+      assert.equal(r.resolved, true);
+      assert.equal(path.basename(r.path), 'needs-human.resolved-20191231T000000000Z.json');
+      assert.deepEqual(resolvedFiles(loop, name).sort(), ordered.slice(2).sort());
+    });
+  }
+
   it('never throws when the file cannot be read', () => {
     const loop = require('../lib/loop');
     const file = loop.needsHumanPath('nh-bad');
