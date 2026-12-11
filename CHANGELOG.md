@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.4 (2026-12-10)
+
 - **Added: `aflt usage`, model usage across every space (#68)** — `aflt usage [--space S] [--project P] [--since DUR|DATE] [--by project|bot|model] [--json]` reads `sessions.json` and `runs/<id>/turns.jsonl` in the fleet root, every named space and an explicit `AGENTFLEET_HOME` (read-only; no writes, no locks; an unreadable home is skipped with a warning) and reports runs, prompt / response / total tokens and duration per project (with model rows), bot or model. A run is one recorded turn not already covered by a headless run (`usage.coveredTurnIndexes`). Each Cursor run is classified by an approximate model-name heuristic: `OTHER` (a non-Cursor model such as Claude, GPT, Gemini or Grok run through Cursor), `own` (Composer, Auto) or `?` (unmatched or unrecorded); Copilot and OpenCode runs are listed as other backends. The report ends with a Cursor Other Models subtotal, kept apart from the unclassified and other-backend subtotals. Tokens are summed only where recorded (`unknown` / `null`, never 0; `~` marks estimates, `+` partial sums). The patterns can be extended or replaced with fleet `config.json` `usage` `{ cursorOwnModels, otherModels, mode }`. `--space` is a filter here (`(default)` = fleet root), so `aflt --space S usage` does not select a space. New `lib/model-usage.js`; docs `docs/reference/model-usage.md`; bash completion. No dashboard view yet (follow-up). Tests: `test/model-usage.test.js`.
 
 ## 1.15.3 (2026-12-10)
