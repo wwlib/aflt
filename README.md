@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.9" src="https://img.shields.io/badge/version-1.15.9-blue"/>
+  <img alt="version 1.15.10" src="https://img.shields.io/badge/version-1.15.10-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.9):** live view wording fixes: a finished, failed or stopped loop says `ran` and `Cost:` instead of `so far`, a `plan-next` step reads `not started` until it runs, `1 run` is singular, and the label reads `eval score`; token counts in the millions use an uppercase `M` everywhere, including `aflt usage` and the dashboard (#97) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.10):** the dashboard has a `Usage` view that shows `aflt usage` data across every space (runs, tokens and duration per project, bot or model), backed by a read-only `GET /api/usage` (#85) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 

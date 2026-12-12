@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.10 (2026-12-12)
+
 - **Added: Usage view in the dashboard (#85)** — a **Usage** button next to History, Graph and Loops shows the data of `aflt usage` across every space: runs, prompt / response / total tokens and duration by project (with model rows), bot or model, the same `OTHER` / `own` / `?` / copilot / opencode markers, the **Cursor Other Models** subtotal and the same `unknown`, `~` and `+` token rules. Filters for space, project, time window and grouping match the CLI flags. It is read-only and reads through the same code as the CLI (`lib/model-usage.js`), so the two cannot disagree. New `GET /api/usage` (`?usageSpace=`, `project`, `since`, `by`; `?space=` still only picks the dashboard's space), cached briefly by the size and mtime of the sessions and turns files, with the dashboard's redaction applied. `?view=usage` opens the view. See [docs/reference/model-usage.md](docs/reference/model-usage.md).
 
 ## 1.15.9 (2026-12-12)
