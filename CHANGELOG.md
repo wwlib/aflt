@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Added: Usage view in the dashboard (#85)** — a **Usage** button next to History, Graph and Loops shows the data of `aflt usage` across every space: runs, prompt / response / total tokens and duration by project (with model rows), bot or model, the same `OTHER` / `own` / `?` / copilot / opencode markers, the **Cursor Other Models** subtotal and the same `unknown`, `~` and `+` token rules. Filters for space, project, time window and grouping match the CLI flags. It is read-only and reads through the same code as the CLI (`lib/model-usage.js`), so the two cannot disagree. New `GET /api/usage` (`?usageSpace=`, `project`, `since`, `by`; `?space=` still only picks the dashboard's space), cached briefly by the size and mtime of the sessions and turns files, with the dashboard's redaction applied. `?view=usage` opens the view. See [docs/reference/model-usage.md](docs/reference/model-usage.md).
+
 ## 1.15.8 (2026-12-12)
 
 - **Fixed: `S` (zip and delete a space) checks for `zip` and `unzip` first (#93)** — pressing `S` now looks for both programs before the space picker opens. If one is missing, a notice names it, gives install hints (`sudo apt install zip unzip`, `sudo dnf install zip unzip`, `brew install zip unzip`) and says nothing was zipped or deleted; before, the flow ran its check and failed only after a space was picked. `aflt doctor` gets an advisory `archive_tools` row (a warning, never a failure). `aflt space archive` is unchanged. New `lib/prechecks.js` (`archiveToolsStatus`, `archiveToolsCheck`); `createSpaceAdmin(...).tools()`. Tests: `test/prechecks.test.js`.

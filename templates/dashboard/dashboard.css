@@ -1876,3 +1876,93 @@ a.loops-btn { display: inline-block; text-decoration: none; }
   grid-column: 1 / -1;
   margin: 0;
 }
+
+/* Usage view (#85) */
+.shell[data-view="usage"] { grid-template-columns: 1fr; }
+.shell[data-view="usage"] .panel { display: none; }
+.shell[data-view="usage"] .stage { border-right: 0; }
+.usage-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem 1rem;
+  overflow: auto;
+  background: var(--cp-bg);
+}
+.usage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.4rem;
+}
+.usage-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cp-text-muted);
+}
+.usage-filter select {
+  min-width: 9rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--cp-border);
+  border-radius: 0.35rem;
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  font: inherit;
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.usage-updated { color: var(--cp-text-muted); font-size: 0.75rem; margin-left: auto; }
+.usage-scope { margin: 0 0 0.75rem; color: var(--cp-text-muted); font-size: 0.78rem; }
+.usage-body .empty { padding: 1.5rem 0; color: var(--cp-text-muted); }
+.usage-body .usage-error { color: var(--cp-danger); }
+.usage-tile-sub { display: block; margin-top: 0.1rem; font-size: 0.68rem; color: var(--cp-text-muted); }
+.usage-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--cp-border);
+  border-radius: 0.55rem;
+  background: var(--cp-surface);
+}
+.usage-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.usage-table th,
+.usage-table td { padding: 0.35rem 0.6rem; text-align: left; white-space: nowrap; }
+.usage-table th {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cp-text-muted);
+  border-bottom: 1px solid var(--cp-border);
+  font-weight: 600;
+}
+.usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.usage-table .usage-c-where { white-space: normal; color: var(--cp-text-muted); }
+.usage-group-row td { border-top: 1px solid var(--cp-border); font-weight: 600; }
+.usage-group-row:first-child td { border-top: 0; }
+.usage-model-row td { color: var(--cp-text-muted); font-weight: 400; }
+.usage-model-row .usage-c-model { padding-left: 1.5rem; }
+.usage-total-row td { border-top: 2px solid var(--cp-border-strong); font-weight: 700; background: var(--cp-surface-soft); }
+.usage-marker {
+  display: inline-block;
+  min-width: 2.6rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--cp-border-strong);
+  border-radius: 0.8rem;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--cp-text-muted);
+}
+.usage-marker.m-OTHER { color: var(--state-waiting); border-color: var(--state-waiting); }
+.usage-marker.m-own { color: var(--state-completed); border-color: var(--state-completed); }
+.usage-marker.m-unknown { color: var(--state-idle); border-color: var(--state-idle); }
+.usage-subtotals { list-style: none; margin: 0.9rem 0 0.5rem; padding: 0; font-size: 0.8rem; display: grid; gap: 0.3rem; }
+.usage-sub-label { font-weight: 600; }
+.usage-sub-val { color: var(--cp-text-muted); }
+.usage-note { margin: 0.3rem 0 0; color: var(--cp-text-muted); font-size: 0.74rem; }
+.usage-warnings { margin: 0.6rem 0 0; padding-left: 1.1rem; color: var(--state-waiting); font-size: 0.78rem; }
