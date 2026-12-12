@@ -36,10 +36,13 @@ function usage(fields) {
   return { accuracy: 'reported', source: 'cursor-result', cli: 'cursor', model: null, ...fields };
 }
 
-function iso(daysAgo, hour) {
-  const d = new Date(Date.now() - daysAgo * 86400000);
-  d.setUTCHours(hour, 0, 0, 0);
-  return d.toISOString();
+/**
+ * A timestamp `hours` before now. Offsets from the current time, not a fixed
+ * hour of a past day, so a "since" window means the same at every time of day
+ * (a fixed "yesterday 10:00 UTC" drifts out of a 36h window after 22:00 UTC).
+ */
+function hoursAgo(hours) {
+  return new Date(Date.now() - hours * 3600000).toISOString();
 }
 
 /** @returns {{ home: string, root: string }} HOME with .agentfleet inside */
@@ -56,24 +59,24 @@ function buildUsageFleet(prefix) {
     {
       r1: [
         {
-          at: iso(3, 10),
+          at: hoursAgo(82),
           engine: 'cursor',
           source: 'headless-run',
           chatId: 'c1',
           usage: usage({ model: 'Claude Opus 5.5 300K High', totalInput: 1000, outputTokens: 200, totalTokens: 1200, durationMs: 60000 }),
         },
         {
-          at: iso(3, 11),
+          at: hoursAgo(81),
           engine: 'cursor',
           source: 'cursor-transcript',
           chatId: 'c1',
           usage: usage({ accuracy: 'estimated', source: 'estimated-chars', totalInput: 900, outputTokens: 150, totalTokens: 1050 }),
         },
-        { at: iso(0, 1), engine: 'cursor', source: 'headless-run', chatId: 'c1' },
+        { at: hoursAgo(2), engine: 'cursor', source: 'headless-run', chatId: 'c1' },
       ],
       r2: [
         {
-          at: iso(2, 10),
+          at: hoursAgo(58),
           engine: 'cursor',
           source: 'headless-run',
           chatId: 'c2',
@@ -82,7 +85,7 @@ function buildUsageFleet(prefix) {
       ],
       r3: [
         {
-          at: iso(40, 10),
+          at: hoursAgo(40 * 24),
           engine: 'cursor',
           source: 'headless-run',
           chatId: 'c3',
@@ -97,7 +100,7 @@ function buildUsageFleet(prefix) {
     {
       s1: [
         {
-          at: iso(1, 10),
+          at: hoursAgo(30),
           engine: 'copilot',
           source: 'copilot-events',
           chatId: 'k1',
@@ -106,7 +109,7 @@ function buildUsageFleet(prefix) {
       ],
       s2: [
         {
-          at: iso(1, 11),
+          at: hoursAgo(29),
           engine: 'cursor',
           source: 'cursor-transcript',
           chatId: 'g1',
@@ -118,7 +121,7 @@ function buildUsageFleet(prefix) {
   writeHome(path.join(root, 'spaces', 'sp2'), [session('o1', 'oc', 'opencode', 'grok-x', 'Gamma')], {
     o1: [
       {
-        at: iso(2, 12),
+        at: hoursAgo(56),
         engine: 'opencode',
         source: 'opencode-db',
         chatId: 'p1',
