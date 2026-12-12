@@ -89,7 +89,7 @@ describe('help: generated from the key table', () => {
     const { sections } = keymap.helpSections();
     assert.deepEqual(
       sections.map((s) => s.id),
-      ['move', 'loops', 'sessions', 'projects', 'views', 'general', 'overlay']
+      ['move', 'loops', 'sessions', 'projects', 'spaces', 'views', 'general', 'overlay']
     );
     const textOf = (id) => sections.find((s) => s.id === id).items.map((i) => `${i.key}:${i.text}`).join('\n');
     assert.match(textOf('move'), /enter:.*fold/);
@@ -171,7 +171,9 @@ describe('help: generated from the key table', () => {
         assert.ok(all.includes(s.title), `${columns}: ${s.title}`);
         for (const i of s.items) assert.ok(all.includes(squash(`${i.key} ${i.text}`)), `${columns}: ${i.key} ${i.text}`);
       }
-      assert.deepEqual(jargonHits(all), []);
+      // "space" is the product's own word for the one key that zips and deletes a whole space.
+      const spaceKey = sections.find((x) => x.id === 'spaces').items.map((i) => squash(`${i.key} ${i.text}`));
+      assert.deepEqual(jargonHits(spaceKey.reduce((t, k) => t.split(k).join(''), all)), []);
       await store.handleToken('escape');
       assert.equal(store.state.overlay, null);
     }
@@ -385,7 +387,7 @@ describe('footer hints: P and d, priority, fit', () => {
       assert.match(v.footerText, /P projects/, key);
       assert.match(v.footerText, /d dashboard/, key);
       assert.ok(v.footerText.length + 1 <= 100, `${key}: ${v.footerText.length + 1} columns`);
-      assert.match(v.footerText, /q quit$/);
+      assert.match(v.footerText, /q quit( {2}S spaces)?$/);
     }
   });
 

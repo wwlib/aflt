@@ -11,7 +11,7 @@
 
 | Command | Purpose |
 |---------|---------|
-| `aflt --interactive` | Ink live view of every project's loops and sessions (`--view loops\|alerts\|wizard`, `--select LOOP\|SPACE/LOOP`) |
+| `aflt --interactive` | Ink live view of every project's loops and sessions (`--view loops\|alerts\|wizard`, `--select LOOP\|SPACE/LOOP`; `S` zips a whole space and deletes it) |
 | `aflt wizard` | Start flow from a recipe (TTY); `--list`, `--dry-run` / `--print` preview, `--set name=value` |
 | `aflt init` | Create/onboard a project with git, a space, SPEC/AGENTS, and optional eval guidance |
 | `aflt new` | Create + register + interactive launch |
