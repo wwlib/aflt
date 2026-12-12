@@ -48,6 +48,7 @@ const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
 const spaceRehome = require('../lib/space-rehome');
 const spaceRetire = require('../lib/space-retire');
+const spaceRestore = require('../lib/space-restore');
 const evalMeasure = require('../scripts/eval/measure');
 
 /** Snapshot of process.env before --space rewrites AGENTFLEET_HOME. */
@@ -773,6 +774,15 @@ Usage:
                             mcp-oauth-config/session-token-keys; redacts
                             config.json notify.key. Default out: ~/aflt-archives.
                             See docs/how-to/retire-a-space.md.
+  aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]
+                            Bring back a space from a zip made by space archive
+                            (or the live view's S). Checks the zip and its
+                            MANIFEST.json first, never merges, refuses an
+                            existing space unless --overwrite (the old folder is
+                            kept under restore-backups/) and never when a run is
+                            active. Engine chats return only where the spot is
+                            free. --as restores under another name; --dry-run
+                            writes nothing. See docs/how-to/retire-a-space.md.
   aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]
                             Checked delete of a named space (dry-run default).
                             Refuses env overrides, a stray per-space LaunchAgent
@@ -937,12 +947,13 @@ const LOOP_USAGE =
 const LOOP_RELOAD_USAGE = 'usage: aflt loop reload <name> [<file>] [--dry-run] [--json]';
 
 const SPACE_USAGE =
-  'usage: aflt space list|ls|create|current|remove|archive|retire|rehome [--json]\n' +
+  'usage: aflt space list|ls|create|current|remove|archive|restore|retire|rehome [--json]\n' +
   '  aflt space list|ls [--json]\n' +
   '  aflt space create <name> [--json]\n' +
   '  aflt space current [--json]\n' +
   '  aflt space remove <name> [--force] [--json]\n' +
   '  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]\n' +
+  '  aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]\n' +
   '  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]\n' +
   '  aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
@@ -10441,6 +10452,34 @@ async function cmdSpace(argv) {
     }
     process.stdout.write(`${result.zip}\n`);
     process.stdout.write(`sha256 ${result.sha256}\n`);
+    return;
+  }
+
+  if (sub === 'restore') {
+    const at = argv.indexOf('restore');
+    const parsed = spaceRestore.parseRestoreArgs(argv.slice(at + 1));
+    const wantJson = asJson || parsed.json;
+    if (parsed.error) {
+      fail(parsed.error + '\nusage: aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]', {
+        json: wantJson,
+      });
+    }
+    const result = spaceRestore.restoreSpace(parsed.zip, {
+      as: parsed.as,
+      overwrite: parsed.overwrite,
+      dryRun: parsed.dryRun,
+      noEngine: parsed.noEngine,
+      env: process.env,
+      originalEnv: ORIGINAL_PROCESS_ENV || { ...process.env },
+    });
+    if (wantJson) {
+      emitJson(result);
+    } else if (result.ok) {
+      process.stdout.write(spaceRestore.formatRestoreSummary(result));
+    } else {
+      process.stderr.write(spaceRestore.formatRestoreSummary(result));
+    }
+    if (!result.ok) process.exitCode = 1;
     return;
   }
 
