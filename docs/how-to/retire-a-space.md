@@ -126,6 +126,17 @@ unzip -tq <archive.zip>
 shasum -a 256 <archive.zip>
 ```
 
+## From the live view
+
+`aflt --interactive`, press `S`, pick the space, `enter`. The live view calls the same `archiveSpace` and `retireSpace` as the commands above, in this order:
+
+1. A check with no zip. If it finds anything in the way, you get a plain notice and nothing is written.
+2. The zip (path and size shown).
+3. The check again, with that zip.
+4. A question: type the space's name to delete it (`esc` or a wrong name deletes nothing).
+
+It is blocked by what blocks `space retire`: a busy session, an active loop, an environment override (checked against the environment aflt was started with), a per-space LaunchAgent or dashboard. **It stops nothing for you**: select a loop or session and press `x`, or end it yourself, then press `S` again. The zip is kept either way; after a delete it is the only copy. Project folders are kept. Any space can be deleted.
+
 ## Things not to touch
 
 Work repos, other spaces, the fleet root, the **shared** dashboard / other Herdr panes. Never `pkill` / `killall` / fuzzy targets — exact ids and pids only.

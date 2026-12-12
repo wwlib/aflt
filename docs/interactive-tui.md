@@ -91,6 +91,7 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `P` | anywhere | Show one project or all of them (when you have more than one) |
 | `A` | loop, step, session | Archive: hide it from the list; nothing is deleted (asks first) |
 | `D` | loop, step, session | Delete for good (type the name to confirm) |
+| `S` | anywhere (when there is a space) | Zip a whole space and delete it (asks first; you type its name) |
 | `v` | anywhere | Show or hide archived projects |
 | `u` | archived row (with `v` on) | Unarchive: bring it back to the list (asks first) |
 | `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
@@ -106,12 +107,23 @@ On a loop (or one of its steps) the project is the loop's sessions: the loop its
 - **Delete** (`D`) asks you to type the name, then does what `aflt purge --with-children` does: it deletes aflt's record of the sessions, their run logs, results and plans, and their Cursor/Copilot agent chats. For a loop it also deletes the loop's saved state (`loops/<name>/` in that project's space), so `aflt loop status` no longer lists it. Your project folder is kept. Delete can't be undone.
 - Both refuse while the loop is running or waiting: stop it with `x` first.
 
+### Zip and delete a space (`S`)
+
+A space is a whole fleet home (every project in it), not one project. `S` lists every space with its loop and session counts; `enter` on one starts:
+
+1. **Check.** Nothing is written. If anything is in the way, a notice says what and what to do, and stops.
+2. **Zip.** The whole space (sessions, run logs, loops, memory folder, and the Cursor/Copilot chats) goes to one zip in `~/aflt-archives`. The path and size are shown.
+3. **Check again** against that zip. A problem that appeared meanwhile is shown the same way; the zip is kept.
+4. **Ask.** Type the space's name to delete it. `esc` or a wrong name deletes nothing and says where the zip is.
+
+Your project folders are kept, and so is the zip (the only copy of what was deleted). The live view never stops anything: a running session or loop, a per-space dashboard or LaunchAgent, or an `AGENTFLEET_HOME` exported in your shell (pointing at this space or elsewhere) blocks the delete, and you end it yourself (select a loop or session and press `x`). Any space can be deleted; the checks decide. Same checks as `aflt space archive` and `aflt space retire` ([how to retire a space](how-to/retire-a-space.md)).
+
 ### Overlays
 
 - **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.
 - **Log.** `↑↓` / page keys scroll, `g` / `G` top and bottom, `F` follow on or off, `esc` closes.
 - **Confirm.** `y` or `enter` does it, `n` or `esc` cancels.
-- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, archive and delete, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
+- **Help (`?`).** A key reference grouped by area (move and select, loop actions, sessions, archive and delete, spaces, views and opening things, general, and the keys inside logs, pickers and questions), with a one-line legend of the status words first. It is built from the same key table as the footer and the key handler (`keymap.js` `helpSections`), so it lists every key that works and cannot drift; `test/interactive-live-polish.test.js` fails when a bound key is missing. It scrolls with `↑↓`, `PgUp`, `PgDn`. Two settings live here too: `b` bell when more rows need you, `h` highlight rows that need you; each shows on or off.
 
 ## Starting something new (`n`, `aflt wizard`)
 
