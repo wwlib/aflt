@@ -119,6 +119,17 @@ A space is a whole fleet home (every project in it), not one project. `S` lists 
 
 Your project folders are kept, with their `.agentfleet.json` (it still names the deleted space; the next aflt command run there says so), and so is Cursor's own `~/.cursor/projects/<slug>` folder. The zip is kept too (the only copy of what was deleted; `aflt space restore <zip>` brings the space back, see [how to retire a space](how-to/retire-a-space.md#restore-a-space-from-its-archive)). The live view never stops anything: a running session or loop, a per-space dashboard or LaunchAgent, or an `AGENTFLEET_HOME` exported in your shell (pointing at this space or elsewhere) blocks the delete, and you end it yourself (select a loop or session and press `x`). Any space can be deleted; the checks decide. Same checks as `aflt space archive` and `aflt space retire` ([how to retire a space](how-to/retire-a-space.md)).
 
+### Restore a zipped space (`R`)
+
+`R` brings a space back from a zip, the way back from `S` (and from `aflt space archive`). It works with no spaces left, which is when you need it most.
+
+0. **Tools.** Like `S`, it first checks that `zip` and `unzip` are installed. If one is missing a notice says so, with install hints, and nothing opens.
+1. **Pick a zip.** The zips in `~/aflt-archives`, newest first, each with its size; the last row lets you type a path instead (`~/` works). Nothing is written yet.
+2. **Read.** A summary says what will happen: the space's name, the zip and the aflt version that made it, where the space will be, how many files, sessions and loops, which Cursor and Copilot chats are put back and which are left alone (chats already on this computer are never replaced), and any warning (for example a setting that was left out of the zip for safety and must be set again). If something is in the way (not a zip, a loop still running, and so on), a notice says what and nothing is written.
+3. **Confirm.** `enter` restores it; `esc` cancels. The restore repeats the same checks first. The result is shown as a notice; open the space with `P`.
+
+If a space with that name already exists, you choose: **restore it under a new name** (first, so `enter` is the safe choice; you type the name, and a name that is taken or not allowed asks again), **replace the existing one** (its folder is moved to `~/.agentfleet/restore-backups`, not deleted, and the summary says so before you confirm), or **cancel**. Nothing existing is ever merged into or silently overwritten. On the command line the same thing is `aflt space restore <zip> [--as NAME] [--overwrite] [--dry-run]`, see [how to retire a space](how-to/retire-a-space.md#restore-a-space-from-its-archive).
+
 ### Overlays
 
 - **Model.** Type to filter (`opus max` finds `claude-opus-5-5-max`), `↑↓` to move, `enter` to use it. The list comes from the loop's engine, and the line above it says which list it is: *live list from Cursor*, *saved Cursor list (refreshed daily)*, or, when the engine could not be asked, *built-in list (couldn't ask Cursor for its models)* (aflt's own short fallback; Copilot has no list command, so its list reads *known Copilot models*). The start flow's model question uses the same wording. A typed id that is not listed is checked with the engine first; a rejected id keeps the picker open with the engine's message and a *did you mean* suggestion.

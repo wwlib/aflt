@@ -173,7 +173,9 @@ describe('help: generated from the key table', () => {
       }
       // "space" is the product's own word for the one key that zips and deletes a whole space.
       const spaceKey = sections.find((x) => x.id === 'spaces').items.map((i) => squash(`${i.key} ${i.text}`));
-      assert.deepEqual(jargonHits(spaceKey.reduce((t, k) => t.split(k).join(''), all)), []);
+      // Help pages can split an item across two screens, so judge each screen line and skip the ones that are part of a spaces item.
+      const outside = seen.map(squash).filter((l) => l && !spaceKey.some((k) => k.includes(l)));
+      assert.deepEqual(jargonHits(outside.join('\n')), []);
       await store.handleToken('escape');
       assert.equal(store.state.overlay, null);
     }
@@ -387,7 +389,7 @@ describe('footer hints: P and d, priority, fit', () => {
       assert.match(v.footerText, /P projects/, key);
       assert.match(v.footerText, /d dashboard/, key);
       assert.ok(v.footerText.length + 1 <= 100, `${key}: ${v.footerText.length + 1} columns`);
-      assert.match(v.footerText, /q quit( {2}S spaces)?$/);
+      assert.match(v.footerText, /q quit( {2}R restore)?( {2}S spaces)?$/);
     }
   });
 

@@ -20,6 +20,7 @@ aflt space retire lab --archive ~/aflt-archives/lab-….zip --apply --yes --json
 aflt space restore ~/aflt-archives/lab-….zip --dry-run          # check an archive, write nothing
 aflt space restore ~/aflt-archives/lab-….zip                    # bring lab back
 aflt space restore ~/aflt-archives/lab-….zip --as lab-copy      # or under another name
+# in the live view (aflt --interactive): R does the same, step by step
 aflt space rehome --from root --group project --project myapp --to lab --dry-run
 aflt space rehome --undo ~/.agentfleet/rehome/<timestamp>.manifest.json
 ```
