@@ -57,7 +57,7 @@
 | `aflt loop reload` | Apply your edits to a loop's config (validated; between steps when the loop runs; never starts a runner) |
 | `aflt models` | Model ids an engine offers (`--engine`, `--refresh`) |
 | `aflt service` | macOS LaunchAgent for the dashboard (`install` / `uninstall` / `status`) |
-| `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`) |
+| `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`; `restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run]` brings an archived space back) |
 | `aflt eval measure` | Hermetic self-measurement → `eval/results/<timestamp>.json` |
 | `aflt eval score` | Deterministic 0–100 score vs `eval/RUBRIC.md`; appends `eval/history.jsonl`; optional `--write-baseline` |
 | `aflt eval report` | Latest score + trend from history (`--json`) |

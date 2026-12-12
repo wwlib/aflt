@@ -70,7 +70,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.
 - **Agent docs** — opt-in `agentDocs`: safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify.
-- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow.
+- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow, and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`).
 - **Ops** — `aflt setup`, `import`, `doctor`, `notify test`, `service`, `purge` / `orphans`, `turns backfill`; `--json` / `--dry-run`.
 
 ## Screenshots
@@ -131,7 +131,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 | Herdr integration | Labels, adopt, reboot recovery, resume backends; the aflt sessions panel mod (`RECIPE.md`) and its layout | [docs/reference/herdr.md](docs/reference/herdr.md) · [herdr/mods/af-sessions](herdr/mods/af-sessions) · [herdr/layouts/af.json](herdr/layouts/af.json) |
 | Orchestration | Master → workers: spawn, wait, result, handoffs, launch env | [docs/reference/orchestration.md](docs/reference/orchestration.md) |
 | Loop runner | Loop definitions, phases, gates, budgets, continue, diagnosis, making-of, service | [docs/reference/loop-runner.md](docs/reference/loop-runner.md) |
-| Named spaces | Isolated fleet homes: create, archive, retire, rehome; how to retire a space safely | [docs/reference/named-spaces.md](docs/reference/named-spaces.md) · [retire a space](docs/how-to/retire-a-space.md) |
+| Named spaces | Isolated fleet homes: create, archive, restore, retire, rehome; how to retire and restore a space safely | [docs/reference/named-spaces.md](docs/reference/named-spaces.md) · [retire a space](docs/how-to/retire-a-space.md) |
 | Self-eval | `aflt eval measure` / `score` / `gate` / `plateau`; the self-improve loop runbook and design notes | [docs/reference/self-eval.md](docs/reference/self-eval.md) · [runbook](docs/self-improve-runbook.md) · [design](docs/self-improving-loop-design.md) |
 | Copilot live test | Copilot-only work Mac: validate, dry-run and a live `hello-aflt` run with `--fresh` | [docs/copilot-live-test.md](docs/copilot-live-test.md) |
 | Agent docs | Opt-in `agentDocs` checkpoints and batched Doc Bot notify | [docs/reference/agent-docs.md](docs/reference/agent-docs.md) |
@@ -150,7 +150,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 
 The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `features`, `screenshots` and the command-line quick start are printable with `aflt guide` (for example `aflt guide reference/loop-runner`); `aflt guide reference` is the index.
 
-**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
+**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
 
 ## Tests
 

@@ -47,5 +47,5 @@ CLI coding agents are powerful but ephemeral: chat IDs live in engine-local stor
 | **Messaging** | Opt-in `aflt msg` / `inbox` / `thread` + stdio MCP (`aflt mcp`) for Copilot & Cursor |
 | **Documentarian** | Opt-in `aflt docs`; auto once after headless master / `aflt wait --docs` |
 | **Agent docs** | Opt-in `agentDocs`: shared process + `AGENT-DOCS.md`, launch paths, safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify, archive labeling |
-| **Spaces** | `--space NAME` isolated fleet homes; `aflt space list\|ls\|create\|current\|remove\|archive\|retire\|rehome`; Herdr panel space picker; [retire how-to](how-to/retire-a-space.md) |
+| **Spaces** | `--space NAME` isolated fleet homes; `aflt space list\|ls\|create\|current\|remove\|archive\|restore\|retire\|rehome`; Herdr panel space picker; [retire how-to](how-to/retire-a-space.md) |
 | **Ops** | `aflt setup`, `aflt import`, `aflt doctor`, `aflt notify test`, `aflt loop`, `aflt eval measure\|score\|report\|gate\|plateau`, `aflt service`, `aflt purge` / `aflt orphans`, `aflt turns backfill`, `--json` / `--dry-run` on mutating paths |
