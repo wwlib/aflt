@@ -10290,7 +10290,13 @@ async function cmdSpace(argv) {
         (result.port != null ? `  port: ${result.port}\n` : '') +
         `  memoryRepo: ${result.memoryRepo}\n` +
         (result.memory && result.memory.initialized
-          ? '  memory: local git repo initialised (no commits, no remote)\n'
+          ? `  memory: local git repo initialised (${
+              result.memory.committed
+                ? 'first commit made'
+                : result.memory.commit && result.memory.commit.reason === 'git identity not set'
+                  ? 'no commits yet: git user.name and user.email are not set'
+                  : 'no commits yet'
+            }, no remote)\n`
           : `  memory: not initialised (${result.memory ? result.memory.reason : 'unknown'}); run aflt --space ${result.name} memory init ${result.memoryRepo}\n`) +
         `  service: ${result.serviceLabel}\n` +
         `  notify: off\n`
@@ -10535,9 +10541,21 @@ async function cmdSpace(argv) {
         process.stdout.write(`  archive: ${result.archive.path}\n`);
       }
       process.stdout.write(`  would purge ${result.sessions.length} session(s) then remove space\n`);
+      for (const line of (result.leftovers && result.leftovers.removes) || []) {
+        process.stdout.write(`  would also remove: ${line}\n`);
+      }
+      for (const line of (result.leftovers && result.leftovers.keeps) || []) {
+        process.stdout.write(`  would keep: ${line}\n`);
+      }
       return;
     }
     process.stdout.write(`retired space ${result.space}\n`);
+    for (const line of (result.leftovers && result.leftovers.removes) || []) {
+      process.stdout.write(`  also removed: ${line}\n`);
+    }
+    for (const line of (result.leftovers && result.leftovers.keeps) || []) {
+      process.stdout.write(`  kept: ${line}\n`);
+    }
     if (result.verify) {
       process.stdout.write(
         `  verify: ${result.verify.ok ? 'ok' : 'FAILED'} (spaceGone=${result.verify.spaceGone})\n`

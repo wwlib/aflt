@@ -70,7 +70,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.
 - **Agent docs** — opt-in `agentDocs`: safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify.
-- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow, and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`).
+- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow (it names what it removes besides the space and what it keeps; your project folders stay), and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`).
 - **Ops** — `aflt setup`, `import`, `doctor`, `notify test`, `service`, `purge` / `orphans`, `turns backfill`; `--json` / `--dry-run`.
 
 ## Screenshots
