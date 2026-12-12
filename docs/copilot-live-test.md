@@ -257,8 +257,8 @@ Prefer **`--json`** for metrics. Human text is a short summary; JSON includes (f
 
 With `aflt dashboard` open on `?space=copilot-live`:
 
-- **List row:** name, status, current phase, attempt, elapsed, budget (`N/M runs · H/h`), tokens and recorded cost (`6.1m tok · 278.8 credits · $2.79`)
-- **Detail:** Started / Updated (local time), step pipeline, phase tree with **eval scores**, eval output tails, History session links, **Tokens** rollup (`formatLoopUsage`: e.g. `6.1m tok · 9 turns · reported · 278.8 credits · $2.79`; `cost unknown` only when the engine recorded no cost, e.g. Cursor), plus a note when totals were recomputed from per-session records
+- **List row:** name, status, current phase, attempt, elapsed, budget (`N/M runs · H/h`), tokens and recorded cost (`6.1M tok · 278.8 credits · $2.79`)
+- **Detail:** Started / Updated (local time), step pipeline, phase tree with **eval scores**, eval output tails, History session links, **Tokens** rollup (`formatLoopUsage`: e.g. `6.1M tok · 9 turns · reported · 278.8 credits · $2.79`; `cost unknown` only when the engine recorded no cost, e.g. Cursor), plus a note when totals were recomputed from per-session records
 - History view: phase workers nest under the loop master; session rows show compact token meta
 
 ### Token / cost honesty
