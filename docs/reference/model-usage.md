@@ -20,6 +20,14 @@ aflt usage --space "(fleet root)"   # only the fleet root (~/.agentfleet); "root
 | `--by K` | `project` (one row per project, its spaces and model count), `bot` (one row per session title, with project @ space), `model` (one row per model and class, with engines). Default: project rows, each with model rows under it. |
 | `--json` | `{ generatedAt, filters, spaces, rows, totals, classes, classifier, notes, warnings }`; unknown values are `null` |
 
+## In the dashboard
+
+`aflt dashboard` has a **Usage** tab next to History, Graph and Loops (`?view=usage` opens it). It shows the same report as `aflt usage` and reads it through the same code (`lib/model-usage.js`), so the two never disagree: the same columns, the `OTHER` / `own` / `?` / `copilot` / `opencode` markers, the **Cursor Other Models** subtotal, merged slug and display-name rows, and the `unknown` / `~` / `+` token rules. The filters at the top are the CLI flags: **Space** (`--space`), **Project** (`--project`), **Since** (`--since`: all time, 24 hours, 7 days, 30 days) and **Group by** (`--by`: project then model, project, bot, model). Usage covers every space, so the Space picker at the top of the page does not filter it. The view is read-only and refreshes every 15 seconds while it is open (a **Refresh** button forces it).
+
+![Usage view of the dashboard](../images/dashboard-usage.png)
+
+`GET /api/usage` (read-only) serves it. Query: `usageSpace` (the usage space filter; `space` is the dashboard's viewed space and never filters usage), `project`, `since`, `by` (`project`, `bot`, `model`), and `html=1` for a ready-made, escaped HTML fragment. The JSON is the `aflt usage --json` report plus a `display` object on every row and total (the CLI's token and duration strings, for example `~1.4K+`), `query`, and `choices` (`spaces`, `projects`). The dashboard's redaction applies to every string it serves, and home folder paths are left out. A bad `by` or `since`, or an unknown `usageSpace`, is `400` (an unknown space lists the known ones); anything but GET is `405`. Reports are cached per query: reused for a couple of seconds, then for as long as the size and modification time of every `sessions.json`, `config.json` and `turns.jsonl` are unchanged (at most a minute), so polling does not rescan every space.
+
 ## Where the numbers come from
 
 Homes read: the fleet root `~/.agentfleet` (`(fleet root)`), each named space under `~/.agentfleet/spaces/`, and a home set from outside aflt that is neither (`(external home)`), each once (by resolved path). A home whose `sessions.json` cannot be read is skipped with a `warnings` entry.
@@ -88,4 +96,4 @@ Change them in the fleet `config.json` (`~/.agentfleet/config.json`):
 ## Possible follow-ups
 
 - Per-call counts from `runs/<id>/calls.jsonl` (loop phases record one line per model call).
-- A dashboard Usage view (a read-only `/api/usage` would need its own query name, since `?space=` already selects the viewed space, and the dashboard's redaction).
+- Per-bot and per-project trends over time in the dashboard Usage view.

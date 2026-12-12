@@ -42,10 +42,10 @@ CLI coding agents are powerful but ephemeral: chat IDs live in engine-local stor
 | **Making of** | `aflt making-of <loop>` — every AI call, commit, diff and artifact of a loop run, with tokens and recorded Copilot credits / $; `/making-of/<loop>` on the dashboard |
 | **Eval** | `aflt eval measure` / `score` / `report` / `gate` / `plateau` — hermetic measure → rubric score → improve gate + self-improve loop example |
 | **Projects** | Optional `session.project` + `aflt ls --project` / `aflt timeline` / `aflt projects` (repo mappings + validation) |
-| **Live dashboard** | `aflt dashboard` / `--snapshot` — local history-first activity UI (tree + Gantt; optional star graph; Loops view; one dashboard for every space; a viewer that never starts loops; snapshots take `--view graph\|history\|loops` and `--loop NAME`; not `aflt memory dashboard`) |
+| **Live dashboard** | `aflt dashboard` / `--snapshot` — local history-first activity UI (tree + Gantt; optional star graph; Loops view; Usage view (the data of `aflt usage`); one dashboard for every space; a viewer that never starts loops; snapshots take `--view graph\|history\|loops` and `--loop NAME`; not `aflt memory dashboard`) |
 | **Memory** | Opt-in `aflt memory` repo: sync per-project timelines + root `DASHBOARD.md` into a local git working tree; `memory config` refreshes template-managed root docs; optional `--commit`/`--push` for generated `_aflt/` + root `DASHBOARD.md` |
 | **Messaging** | Opt-in `aflt msg` / `inbox` / `thread` + stdio MCP (`aflt mcp`) for Copilot & Cursor |
 | **Documentarian** | Opt-in `aflt docs`; auto once after headless master / `aflt wait --docs` |
 | **Agent docs** | Opt-in `agentDocs`: shared process + `AGENT-DOCS.md`, launch paths, safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify, archive labeling |
-| **Spaces** | `--space NAME` isolated fleet homes; `aflt space list\|ls\|create\|current\|remove\|archive\|retire\|rehome`; Herdr panel space picker; [retire how-to](how-to/retire-a-space.md) |
+| **Spaces** | `--space NAME` isolated fleet homes; `aflt space list\|ls\|create\|current\|remove\|archive\|restore\|retire\|rehome`; Herdr panel space picker; [retire how-to](how-to/retire-a-space.md) |
 | **Ops** | `aflt setup`, `aflt import`, `aflt doctor`, `aflt notify test`, `aflt loop`, `aflt eval measure\|score\|report\|gate\|plateau`, `aflt service`, `aflt purge` / `aflt orphans`, `aflt turns backfill`, `--json` / `--dry-run` on mutating paths |

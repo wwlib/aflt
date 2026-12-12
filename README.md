@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.8" src="https://img.shields.io/badge/version-1.15.8-blue"/>
+  <img alt="version 1.15.11" src="https://img.shields.io/badge/version-1.15.11-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.8):** pressing `S` in the live view now checks for `zip` and `unzip` before the space picker opens, and the wizard checks your git identity (`user.name` / `user.email`) before a recipe that makes commits starts; `aflt doctor` reports both as advisory warnings (#93, #94) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.11):** `aflt space restore <zip>` brings back a space that `aflt space archive` (or the live view's `S`) zipped: it checks the zip first, never merges into or overwrites an existing space unless you say so, and has a `--dry-run` (#96) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
@@ -65,12 +65,12 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
 - **Model usage** — `aflt usage`: which projects, bots and models ran across every space, with non-Cursor models run through Cursor flagged and subtotaled (Cursor Other Models).
-- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
+- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph, Loops and Usage views (a viewer; Usage shows the data of `aflt usage` across every space).
 - **Memory** — opt-in `aflt memory` repo: per-project timelines and a root `DASHBOARD.md` in a local git tree; new spaces get their own, set up at `aflt space create`.
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.
 - **Agent docs** — opt-in `agentDocs`: safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify.
-- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow (it names what it removes besides the space and what it keeps; your project folders stay).
+- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow (it names what it removes besides the space and what it keeps; your project folders stay), and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`).
 - **Ops** — `aflt setup`, `import`, `doctor`, `notify test`, `service`, `purge` / `orphans`, `turns backfill`; `--json` / `--dry-run`.
 
 ## Screenshots
@@ -131,7 +131,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 | Herdr integration | Labels, adopt, reboot recovery, resume backends; the aflt sessions panel mod (`RECIPE.md`) and its layout | [docs/reference/herdr.md](docs/reference/herdr.md) · [herdr/mods/af-sessions](herdr/mods/af-sessions) · [herdr/layouts/af.json](herdr/layouts/af.json) |
 | Orchestration | Master → workers: spawn, wait, result, handoffs, launch env | [docs/reference/orchestration.md](docs/reference/orchestration.md) |
 | Loop runner | Loop definitions, phases, gates, budgets, continue, diagnosis, making-of, service | [docs/reference/loop-runner.md](docs/reference/loop-runner.md) |
-| Named spaces | Isolated fleet homes: create, archive, retire, rehome; how to retire a space safely | [docs/reference/named-spaces.md](docs/reference/named-spaces.md) · [retire a space](docs/how-to/retire-a-space.md) |
+| Named spaces | Isolated fleet homes: create, archive, restore, retire, rehome; how to retire and restore a space safely | [docs/reference/named-spaces.md](docs/reference/named-spaces.md) · [retire a space](docs/how-to/retire-a-space.md) |
 | Self-eval | `aflt eval measure` / `score` / `gate` / `plateau`; the self-improve loop runbook and design notes | [docs/reference/self-eval.md](docs/reference/self-eval.md) · [runbook](docs/self-improve-runbook.md) · [design](docs/self-improving-loop-design.md) |
 | Copilot live test | Copilot-only work Mac: validate, dry-run and a live `hello-aflt` run with `--fresh` | [docs/copilot-live-test.md](docs/copilot-live-test.md) |
 | Agent docs | Opt-in `agentDocs` checkpoints and batched Doc Bot notify | [docs/reference/agent-docs.md](docs/reference/agent-docs.md) |
@@ -150,7 +150,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 
 The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `features`, `screenshots` and the command-line quick start are printable with `aflt guide` (for example `aflt guide reference/loop-runner`); `aflt guide reference` is the index.
 
-**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
+**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive`, `unarchive`, `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
 
 ## Tests
 

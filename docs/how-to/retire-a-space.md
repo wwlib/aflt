@@ -8,6 +8,7 @@ The **normal** dashboard model is **one shared** `aflt dashboard` (default port 
 
 - **`aflt space archive <name>`** — builds a verified 0600 zip of the space directory plus engine chat data (Copilot session-state / Cursor chats + transcripts). Read-only with respect to the space and engine trees; only its private staging dir is deleted. Redacts `config.json` `notify.key`. Never copies `mcp-oauth-config` / `session-token-keys`.
 - **`aflt space retire <name>`** — dry-run by default. Refuses env overrides, a per-space LaunchAgent, a live **per-space** dashboard, active loops, busy sessions, and a missing/stale archive. Unpushed in-space memory is also a blocker unless a valid `--archive` zip is supplied (the zip includes the memory tree); `--no-archive` still refuses. With `--apply` it purges every session (including archived/done) then `space remove --force`. It **never** stops processes for you.
+- **`aflt space restore <zip>`** — the way back: brings the space (and, where safe, its engine chats) back from the zip. See [Restore a space from its archive](#restore-a-space-from-its-archive).
 - Soft-hide **`aflt archive`** (no `space`) only sets the registry `archived` flag. It is **not** a zip and does not delete anything.
 
 Manual equivalent: stop strays and sessions below → `space archive` (right before retire) → `purge --apply --yes` for each id → `space remove --force`.
@@ -153,6 +154,26 @@ shasum -a 256 <archive.zip>
 4. A question: type the space's name to delete it (`esc` or a wrong name deletes nothing). It lists what else goes (the wizard's saved progress, waiting Doc Bot entries) and what stays (your project folder and its `.agentfleet.json`, Cursor's own project folder).
 
 It is blocked by what blocks `space retire`: a busy session, an active loop, an environment override (checked against the environment aflt was started with), a per-space LaunchAgent or dashboard. **It stops nothing for you**: select a loop or session and press `x`, or end it yourself, then press `S` again. The zip is kept either way; after a delete it is the only copy. Project folders are kept. Any space can be deleted.
+
+## Restore a space from its archive
+
+The zip from `space archive` (or `S`) is the only copy of a retired space, so check that it restores before you rely on it:
+
+```bash
+aflt space restore ~/aflt-archives/lab-2026-12-12-103145.zip --dry-run   # validates, writes nothing
+aflt space restore ~/aflt-archives/lab-2026-12-12-103145.zip             # restore as "lab"
+aflt space restore <zip> --as lab-check                                   # a second copy under another name
+```
+
+What it checks and does:
+
+1. **The zip.** `unzip -t` passes; only `MANIFEST.json`, `space/` and `engine/` are inside; no path escape, no symlink with entries below it, no `mcp-oauth-config` / `session-token-keys`; the manifest is a valid `aflt space archive` manifest. If anything fails nothing is written.
+2. **The name.** The space is restored under the name in the manifest, or the one you give with `--as NAME` (recorded folder paths, the `config.json` space name and the service label are rewritten for the new name; project folders and loop names are unchanged). If that space already exists restore stops: pick another `--as` name, or pass `--overwrite`. `--overwrite` refuses while a loop or session runs in the existing space, and moves the old folder to `~/.agentfleet/restore-backups/<name>-<date>-<time>` (delete it yourself when you are sure).
+3. **Active runs.** An archive taken while a loop runner or session was running is refused while that pid is alive on this machine (stop it first).
+4. **The copy.** The space is unpacked into a hidden staging folder next to `spaces/`, its file and session counts are checked against the manifest, and it is renamed into `spaces/<name>` in one step; a failure leaves no half-restored space.
+5. **Engine chats.** Cursor chats (`~/.cursor/chats/<hash>/<chatId>`), Cursor transcripts and Copilot session-state return to where the engine looks for them, only if that spot is free, the chat id and the Cursor workspace hash match this machine and the path stays inside the engine folder. Anything that already exists is left alone; the summary says what was skipped and why. `--no-engine` skips them. A chat can only resume if its project folder exists on this machine.
+
+The summary lists the archive, the space folder, file / session / loop counts, engine items restored and skipped, and warnings (redacted secrets such as `notify.key` must be set again; a memory repo outside the space is not in the zip; symlinks in the zip are not restored). Check the result with `aflt space ls`, `aflt --space NAME ls --all` and `aflt --space NAME loop status`. The live view has no restore key yet; use the command.
 
 ## Things not to touch
 

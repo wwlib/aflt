@@ -172,7 +172,7 @@ describe('one source of truth for loop tokens', () => {
     assert.equal(detail.usage.accuracy, 'reported');
     assert.equal(detail.budget.tokensUsed, expectedTotal);
     const tile = ui.formatLoopUsage(detail.usage);
-    assert.match(tile, /^4m tok · 3 turns · reported/);
+    assert.match(tile, /^4M tok · 3 turns · reported/);
     assert.doesNotMatch(tile, /~|estimated/);
 
     // Live view: snapshot of every space → loop row → detail pane.

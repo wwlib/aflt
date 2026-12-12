@@ -5,7 +5,7 @@
 │     m0-init        finished                         ││ Started 14:00 · 12m 0s so far             │
 │   ● m1-count       running                          ││ Project: quick-cli                        │
 │     eval           not started                      ││ AI: Cursor · claude-opus-5-5-high         │
-│     plan-next      planning next steps              ││ Limits: none · 41k tokens · 6 runs        │
+│     plan-next      not started                      ││ Limits: none · 41k tokens · 6 runs        │
 │ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
 │     m1-count       finished                         ││                                           │
 │     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │

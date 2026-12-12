@@ -49,7 +49,7 @@ A `retro-rpg-tui` loop from the Tile Quest RPG recipe on Copilot Auto (space `re
 *Loops view (`aflt dashboard`, space `scratch-composer`): status, engine/model, Started / Updated in local time, active elapsed time (20m 53s, not the 3 h wall clock since the first run), budget, token rollup, step pipeline, phase tree with eval scores, and the **Making of** button. Stop is grey and disabled because the loop has completed.*
 
 ![aflt dashboard Loops view for a Copilot run: tokens, AI credits and dollars](images/dashboard-loops-copilot.png)
-*Loops view for the Copilot Claude Sonnet 5.5 run: the row and the Tokens line show recorded AI credits and dollars (6.1m tok · 278.8 credits · $2.79). Older loops without `usageRollupVersion` may note that the stored rollup was double-counted; new runs set the marker and skip that note.*
+*Loops view for the Copilot Claude Sonnet 5.5 run: the row and the Tokens line show recorded AI credits and dollars (6.1M tok · 278.8 credits · $2.79). Older loops without `usageRollupVersion` may note that the stored rollup was double-counted; new runs set the marker and skip that note.*
 
 ![aflt dashboard History view: the loop master with one session per phase](images/dashboard-history-loop.png)
 *History view (24h preset): the loop master with one session per phase, each with its token count and turn markers.*

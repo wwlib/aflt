@@ -690,7 +690,7 @@ describe('not-running diagnosis and plainStatus words', () => {
     assert.equal(words.plainSessionState('failed'), 'failed');
     assert.equal(words.plainPhaseState('pending'), 'not started');
     assert.equal(words.plainPhaseState('passed'), 'finished');
-    assert.equal(words.plainPhaseState('pending', { type: 'plan-next' }), 'planning next steps');
+    assert.equal(words.plainPhaseState('pending', { type: 'plan-next' }), 'not started');
     assert.equal(words.plainPhaseState('running', { type: 'plan-next' }), 'planning next steps');
     assert.equal(words.plainPhaseState('passed', { type: 'plan-next' }), 'finished');
     assert.equal(words.plainLoopState('needs_human'), 'waiting for you');
