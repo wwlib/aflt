@@ -30,7 +30,7 @@ aflt --space demo resume                        # or aflt pick — TTY multi-sel
 aflt --space demo resume --all --via herdr      # fleet reopen after reboot
 
 # New looped project: folder + git + space + SPEC/AGENTS, then a drafted loop
-unset AGENTFLEET_HOME
+# Select spaces with --space or .agentfleet.json; aflt sets AGENTFLEET_HOME itself for the processes it starts.
 aflt init tile-dungeon --engine cursor && cd tile-dungeon
 # Review/edit SPEC.md and AGENTS.md before drafting:
 git add -A && git commit -m "Seed project docs"

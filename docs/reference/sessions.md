@@ -6,7 +6,7 @@ See also: [session lifecycle commands](session-lifecycle.md), [configuration](co
 
 ## Sessions & registry
 
-Home directory: **`$AGENTFLEET_HOME`** (default `~/.agentfleet`, or `~/.agentfleet/spaces/<name>` when `--space` is set and `AGENTFLEET_HOME` is unset). An explicit `AGENTFLEET_HOME` always wins; when both are set and disagree, aflt prints a warning and uses `AGENTFLEET_HOME`. Override registry file with **`AGENTFLEET_REGISTRY`**.
+Home directory: **the space folder** `~/.agentfleet/spaces/<name>` (chosen with `--space` or the project's `.agentfleet.json`; the fleet root `~/.agentfleet` holds `spaces/` and is not a space). aflt sets the folder up itself for the processes it starts (see *Internals* in [named spaces](named-spaces.md)). Override registry file with **`AGENTFLEET_REGISTRY`**.
 
 | Path | Role |
 |------|------|

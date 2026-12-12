@@ -6,7 +6,7 @@ See also: [templates/AGENT-DOCS.md](../../templates/AGENT-DOCS.md), [templates/D
 
 ## Agent documentation (opt-in)
 
-**Off by default.** Enable with `.agentfleet.json` `{"agentDocs": true}` (optional `docCheckpointHours`, default 4 — overdue labeling only; elapsed time is **not** progress). Fleet knobs in `$AGENTFLEET_HOME/config.json`:
+**Off by default.** Enable with `.agentfleet.json` `{"agentDocs": true}` (optional `docCheckpointHours`, default 4 — overdue labeling only; elapsed time is **not** progress). Fleet knobs in `<space folder>/config.json`:
 
 ```json
 {

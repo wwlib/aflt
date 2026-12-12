@@ -36,7 +36,7 @@ export AFLT_NOTIFY_URL=https://hooks.example.com/aflt
 export AFLT_NOTIFY_KEY=your-secret
 ```
 
-Fleet home becomes `~/.agentfleet/spaces/self-improve` when `AGENTFLEET_HOME` is unset.
+The space folder is `~/.agentfleet/spaces/self-improve`.
 
 ## 3. Preflight
 
@@ -98,7 +98,7 @@ aflt --space self-improve loop start ~/github/wwlib/aflt/examples/loops/self-imp
 
 ## 6. needs_human and recovery
 
-After three failed improve rounds (or a non-retryable failure with `escalation` configured), status becomes **`needs_human`** instead of `failed`. Notify event **`loop.needs_human`** (and `loop.gate.waiting`) fires with a diagnostic bundle. State is under `$AGENTFLEET_HOME/loops/self-improve/needs-human.json`.
+After three failed improve rounds (or a non-retryable failure with `escalation` configured), status becomes **`needs_human`** instead of `failed`. Notify event **`loop.needs_human`** (and `loop.gate.waiting`) fires with a diagnostic bundle. State is under `<space folder>/loops/self-improve/needs-human.json`.
 
 | Action | Command |
 |--------|---------|

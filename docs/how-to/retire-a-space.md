@@ -2,7 +2,7 @@
 
 Safe teardown for an aflt named space under `~/.agentfleet/spaces/<name>`: inventory → stop live work → zip archive → checked delete.
 
-The **normal** dashboard model is **one shared** `aflt dashboard` (default port 8787; optional `--space <name>` only **preselects** the UI) that uses the **space switcher** (`?space=`) to view other spaces (it is a viewer and does not run loops; loops have their own background runners). An extra dashboard or LaunchAgent whose process is **bound** to *this* space (its own `--space` / `AGENTFLEET_HOME` / legacy `dashboard-serve.json` for that space without `multiSpace`) is a **stray**. Retire only refuses dashboards/LaunchAgents bound to *this* space — not the shared viewer that merely lists it.
+The **normal** dashboard model is **one shared** `aflt dashboard` (default port 8787; optional `--space <name>` only **preselects** the UI) that uses the **space switcher** (`?space=`) to view other spaces (it is a viewer and does not run loops; loops have their own background runners). An extra dashboard or LaunchAgent whose process is **bound** to *this* space (its own `--space` / its own space folder / legacy `dashboard-serve.json` for that space without `multiSpace`) is a **stray**. Retire only refuses dashboards/LaunchAgents bound to *this* space — not the shared viewer that merely lists it.
 
 ## What this does
 
@@ -23,7 +23,7 @@ Why each matters:
 
 | Variable | Risk |
 |---|---|
-| `AGENTFLEET_HOME` | Wins over `--space`; purge/remove hit that tree instead of `~/.agentfleet/spaces/$SPACE`. |
+| `AGENTFLEET_HOME` | Internal to aflt (aflt sets it for the processes it starts). If you exported it in your shell, retire refuses whether it points at this space or elsewhere: it wins over `--space`, so purge/remove could hit a different tree than `~/.agentfleet/spaces/$SPACE`. Unset it and use `--space`. A value aflt set itself for a child process is not blocked. |
 | `AGENTFLEET_REGISTRY` | Session lookup and delete hit a different `sessions.json` than the space home. |
 | `AGENTFLEET_COPILOT_HOME` / `COPILOT_HOME` | Redirect where purge looks for Copilot session-state. |
 | `AGENTFLEET_CURSOR_HOME` | Redirects Cursor chats / agent-transcripts for purge. |
@@ -55,7 +55,7 @@ cat ~/.agentfleet/spaces/$SPACE/dashboard-serve.json   # pid may be stale; file 
 If a **per-space LaunchAgent** or a **per-space dashboard** is present, that is unexpected:
 
 1. Uninstall the LaunchAgent: `$E aflt --space $SPACE service uninstall --json` (KeepAlive would restart a killed dashboard and **recreate the space folder** after remove — that is why the check stays).
-2. Stop the per-space dashboard only after verifying: pid alive, its command/env is **this** space (`--space $SPACE` or `AGENTFLEET_HOME` bound to this space), listening on the recorded port; then `kill -TERM <pid>` (exact pid only).
+2. Stop the per-space dashboard only after verifying: pid alive, its command/env is **this** space (`--space $SPACE`, or its environment bound to this space's folder), listening on the recorded port; then `kill -TERM <pid>` (exact pid only).
 
 **Do NOT** stop the shared dashboard (the named-space serve process others use with the switcher, e.g. port 8787) just because this space shows up in its dropdown. Viewing via `?space=` does not bind the process to this space (`dashboard-serve.json` is written only for the home the process was started in), and retire does not count that shared dashboard as this space’s dashboard.
 
@@ -128,4 +128,4 @@ shasum -a 256 <archive.zip>
 
 ## Things not to touch
 
-Work repos, other spaces, the default fleet, the **shared** dashboard / other Herdr panes. Never `pkill` / `killall` / fuzzy targets — exact ids and pids only.
+Work repos, other spaces, the fleet root, the **shared** dashboard / other Herdr panes. Never `pkill` / `killall` / fuzzy targets — exact ids and pids only.

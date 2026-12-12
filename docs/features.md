@@ -33,7 +33,7 @@ CLI coding agents are powerful but ephemeral: chat IDs live in engine-local stor
 
 | Area | What you get |
 |------|----------------|
-| **Registry** | Atomic `sessions.json`; runs/, results/, plans/, messages/, docs/ under `$AGENTFLEET_HOME` |
+| **Registry** | Atomic `sessions.json`; runs/, results/, plans/, messages/, docs/ under the space folder |
 | **Engines** | Cursor CLI (`cursor-agent` / `agent`), GitHub Copilot CLI, and OpenCode (`opencode`); precedence `--engine` → `AGENTFLEET_ENGINE` → `config.json` → `cursor` |
 | **Modes** | Interactive TUI (Herdr by default when `hc` is on PATH) vs headless `aflt run` / spawn |
 | **Herdr** | `hc` terminals + desktop app spaces/tabs + bundled `af-sessions` panel; shell-only reboot recovery via in-tab relaunch |

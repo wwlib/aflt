@@ -366,6 +366,35 @@ esac
     assert.ok(fs.existsSync(spacePath('lab')));
   });
 
+  it('retire dry-run refuses a user-set AGENTFLEET_HOME, pointing at the space or away', () => {
+    createLabSpace();
+    const sp = spacePath('lab');
+    const at = af(['space', 'retire', 'lab', '--no-archive', '--json'], { AGENTFLEET_HOME: sp });
+    assert.notEqual(at.status, 0);
+    const atBlock = JSON.parse(at.stdout).blockers.find((b) => b.key === 'AGENTFLEET_HOME');
+    assert.ok(atBlock, at.stdout);
+    assert.equal(atBlock.variant, 'points_at_space');
+    assert.match(atBlock.hint, /unset AGENTFLEET_HOME/);
+
+    const away = af(['space', 'retire', 'lab', '--no-archive', '--json'], {
+      AGENTFLEET_HOME: path.join(home, 'elsewhere'),
+    });
+    const awayBlock = JSON.parse(away.stdout).blockers.find((b) => b.key === 'AGENTFLEET_HOME');
+    assert.ok(awayBlock, away.stdout);
+    assert.equal(awayBlock.variant, 'points_away');
+    assert.ok(fs.existsSync(sp));
+  });
+
+  it('retire dry-run ignores an AGENTFLEET_HOME that aflt set itself (marker)', () => {
+    createLabSpace();
+    const r = af(['space', 'retire', 'lab', '--no-archive', '--json'], {
+      AGENTFLEET_HOME: spacePath('lab'),
+      AFLT_HOME_INTERNAL: '1',
+    });
+    const payload = JSON.parse(r.stdout);
+    assert.ok(!payload.blockers.some((b) => b.key === 'AGENTFLEET_HOME'), JSON.stringify(payload.blockers));
+  });
+
   it('retire dry-run refuses launchagent plist', () => {
     createLabSpace();
     const plist = service.plistPath({ HOME: home }, { space: 'lab' });
@@ -496,21 +525,21 @@ srv.listen(port, '127.0.0.1', () => {
     }
   });
 
-  it('retire dry-run ignores shared/default dashboard; stale space file warns other_home', async () => {
+  it('retire dry-run ignores shared (fleet root) dashboard; stale space file warns other_home', async () => {
     createLabSpace();
     const sp = spacePath('lab');
-    const defaultHome = path.join(home, '.agentfleet');
-    fs.mkdirSync(defaultHome, { recursive: true });
+    const fleetRoot = path.join(home, '.agentfleet');
+    fs.mkdirSync(fleetRoot, { recursive: true });
     const script = writeDashboardServerScript();
     const port = 18921;
     const child = await startServer(
       [script, 'dashboard', '--serve', String(port)],
-      { AGENTFLEET_HOME: defaultHome }
+      { AGENTFLEET_HOME: fleetRoot }
     );
 
-    // Shared dashboard records serve file under the DEFAULT home only.
+    // Shared dashboard records serve file under the fleet root only.
     fs.writeFileSync(
-      path.join(defaultHome, 'dashboard-serve.json'),
+      path.join(fleetRoot, 'dashboard-serve.json'),
       JSON.stringify({
         port,
         host: '127.0.0.1',

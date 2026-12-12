@@ -55,7 +55,6 @@ empty folder that is **not** inside another git repo and does not sit next to
 similar projects; agents can search sibling folders when they get stuck.
 
 ```bash
-unset AGENTFLEET_HOME
 mkdir -p ~/aflt-projects && cd ~/aflt-projects      # or: cd "$(mktemp -d /tmp/aflt-new.XXXX)"
 ```
 
@@ -219,11 +218,11 @@ anything outside the folder that the engine could pick up:
 - no named space selected, or a space that also holds sessions for other folders
   (its `results/` folder is passed to the engine with `--add-dir`).
 
-`--isolated` turns those warnings into errors. When `AGENTFLEET_HOME` is already
-set, `aflt init --isolated` uses the **project space home** for init (with a
-warning naming old and new paths) instead of failing — but **`AGENTFLEET_HOME`
-stays set in your shell**, so later loop commands still honor it until you
-`unset AGENTFLEET_HOME` and rely on `--space` or project auto-space.
+`--isolated` turns those warnings into errors. If a leftover shell setting
+redirects the fleet folder, `aflt init --isolated` uses the **project's own
+space folder** for init (with a warning naming old and new paths) instead of
+failing; remove that setting from your shell and rely on `--space` or project
+auto-space.
 Not covered by these checks:
 Cursor account **User Rules** and installed skills, which Cursor adds to every
 chat, and the fact that Cursor's tools can read any path on disk. The drafting
@@ -231,7 +230,7 @@ prompt, the planner prompt, the fix prompt and the starter `AGENTS.md` all tell
 the agent to stay inside the project.
 
 When a loop starts, the runner copies each `promptFile` (and any check script
-outside the project, with its folder) into `$AGENTFLEET_HOME/loops/<name>/`
+outside the project, with its folder) into `<space folder>/loops/<name>/`
 and resume reads the copies, so removing the checkout a loop came from does
 not break it. `aflt loop validate` warns about prompt files or check commands
 outside the project.

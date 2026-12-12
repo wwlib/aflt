@@ -6,15 +6,14 @@ This tutorial is for humans and for agents that help humans. Flag lists and defa
 
 ## How to follow along
 
-Create a **throwaway space** first so you never touch your real fleet home:
+Create a **throwaway space** first so you never touch your real fleet state:
 
 ```bash
-unset AGENTFLEET_HOME
 aflt space create tutorial
 # then pass --space tutorial on every command
 ```
 
-That isolates registry, config, memory, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. An explicit `AGENTFLEET_HOME` overrides space selection, so keep it unset for these exercises. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
+That isolates registry, config, memory, and LaunchAgent label under `~/.agentfleet/spaces/tutorial`. Select spaces only with `--space` or the project's `.agentfleet.json`; the CLI sets up the fleet folder itself for the processes it starts. If `AFLT_MEMORY_REPO` is set, it also overrides the space's memory path; unset it to keep tutorial notes out of your usual memory repo. Notify starts **off**. A named space isolates fleet state, not engine tools or shared Herdr configuration. When you are done, see [11 — Named spaces](11-spaces.md) for safe removal (`aflt space remove tutorial --force` only after you intend to delete that throwaway tree).
 
 ## Suggested reading order
 

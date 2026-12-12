@@ -47,7 +47,7 @@ pattern-kill processes). `loop pause` and `loop stop` auto-apply the project spa
 `budget.maxTokens` caps total reported tokens when engines record usage;
 enforcement is skipped when usage is unknown.
 
-**Project space:** when `AGENTFLEET_HOME` is unset, `loop run`, `start`,
+**Project space:** `loop run`, `start`,
 `status`, `resume`, `approve`, `pause`, `stop`, `budget`, and `retry` read the `space` from
 `.agentfleet.json` (from project cwd or the definition path on run/start), unless
 a space is already selected by `--space`. The dashboard and
@@ -102,7 +102,7 @@ otherwise `aflt loop resume <name> --detach`). The approved file content is not
 a protected-path violation; editing the file again makes it one until you
 reload again. The loop's own agents and checks cannot run `loop reload`.
 
-State lives under `$AGENTFLEET_HOME/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `$AGENTFLEET_HOME/loops/definitions` (or configured loops dir).
+State lives under `<space folder>/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `<space folder>/loops/definitions` (or configured loops dir).
 
 ## Examples in the repo
 
@@ -170,13 +170,13 @@ Phase `gate: "approve"` pauses the runner **before** that phase's work: `status=
 
 Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): when the eval milestone sets `eval.coverage`, put **`live-eval`** (script) immediately after that milestone, then the approval gate on the **next** phase (so humans see a live baseline at the gate). With no `live-eval`, gate after the eval milestone when `eval.coverage` is present; otherwise gate after M0.
 
-- Optional `escalation: { "afterFailedRounds": 3, "event": "loop.needs_human" }` — after a non-retryable phase failure (exhausted fix attempts, protected-path violation, commit-gate refusal, failed `onPass` commit/merge/push, or non-retryable engine error), the runner sets `status=needs_human` instead of `failed`, writes `$AGENTFLEET_HOME/loops/<name>/needs-human.json`, and emits `loop.needs_human` plus `loop.gate.waiting` with a diagnostic bundle. Resume with `aflt loop resume <name>` (fresh attempt on the failed phase) or `aflt loop stop <name>`. When the loop leaves `needs_human` (resume, retry, continue, stop), the runner stamps `resolvedAt` / `resolvedStatus` / `resolvedBy` into the file and renames it to `needs-human.resolved-<timestamp>.json` (the newest 5 are kept), so a check for `needs-human.json` only fires while a human is really needed; `aflt loop status` flags a leftover file as `needs-human.json is stale (status=…)` (`staleNeedsHuman: true` in `--json`). Plan-next improve loops also count consecutive failed rounds toward `afterFailedRounds`. Without `escalation`, behavior is unchanged (`failed`).
+- Optional `escalation: { "afterFailedRounds": 3, "event": "loop.needs_human" }` — after a non-retryable phase failure (exhausted fix attempts, protected-path violation, commit-gate refusal, failed `onPass` commit/merge/push, or non-retryable engine error), the runner sets `status=needs_human` instead of `failed`, writes `<space folder>/loops/<name>/needs-human.json`, and emits `loop.needs_human` plus `loop.gate.waiting` with a diagnostic bundle. Resume with `aflt loop resume <name>` (fresh attempt on the failed phase) or `aflt loop stop <name>`. When the loop leaves `needs_human` (resume, retry, continue, stop), the runner stamps `resolvedAt` / `resolvedStatus` / `resolvedBy` into the file and renames it to `needs-human.resolved-<timestamp>.json` (the newest 5 are kept), so a check for `needs-human.json` only fires while a human is really needed; `aflt loop status` flags a leftover file as `needs-human.json is stale (status=…)` (`staleNeedsHuman: true` in `--json`). Plan-next improve loops also count consecutive failed rounds toward `afterFailedRounds`. Without `escalation`, behavior is unchanged (`failed`).
 - Failed `onPass` (`commit` / `merge` / `push`) after a green eval marks the phase **failed** (history `loop.phase.onpass_failed`); `nothing to commit` is still success. A finished loop’s `statusReport` / `/api/loops` clears live `phaseId` / `step` / `attempt` (keeps `lastPhaseId`) and shows Model from recorded `usage.models` when the definition has none. Loops **Resume** is enabled only for paused / stopped / failed / `needs_human`. `aflt loop run` prints one stderr progress line per phase (`[loop name] m1 passed …`); `--json` suppresses it.
 - The gate records **cost so far** (`state.gate.costSoFar`): history, dashboard banner, and notify carry `costSoFar`, `costKnown`, `credits`, `usd`, `activeHours`, `totalTokens`, `runsUsed`.
 - `improveModel` (definition, or on the plan-next phase) sets the model of planner-inserted improve rounds that set none. Without it they use the loop's model chain (phase → definition `model` → `COPILOT_MODEL` → config default); they do **not** inherit the plan-next phase's `model`.
 - Planned improve rounds whose `eval.command` climbs out of the project (`../x.js`, or a missing absolute path elsewhere) are rejected and sent back to the planner.
 - `"workdir": { "mode": "project" }` — run in the project's own clean git repo even though it is not empty and holds the definition (what `aflt loop init` sets). Refuses a dirty tree and the aflt checkout.
-- `type: "plan-next"`: planner must write `$AGENTFLEET_HOME/loops/<name>/plan-next.json` as `{ "done": true }` or `{ "phases": [ … ] }`
+- `type: "plan-next"`: planner must write `<space folder>/loops/<name>/plan-next.json` as `{ "done": true }` or `{ "phases": [ … ] }`
 - `type: "script"`: no worker AI call — the phase's `eval.command` is the step (seed a scaffold, run a setup script). The command itself can still call a live model/backend and incur costs. No prompt, no session, no fix attempts, not counted in `budget.maxRuns`; `onPass` still applies. hello-aflt's `seed-docs` and hello-aflt-seeded's `m0` use this; dry-run shows them as `engine=null session=null maxFix=0 … permission=no-agent`.
 - Newly planned phases get `gate: "approve"` unless the phase sets `gate` or the loop sets `plannedPhaseGate: "none"`
 - Cap growth with `budget.maxPhases`
@@ -284,7 +284,7 @@ prints a continue hint. `loop start` on completed refuses unless `--fresh`.
 
 ## Review a run: making of
 
-After (or during) a real loop run, `aflt making-of <name>` writes one self-contained HTML page (default `$AGENTFLEET_HOME/loops/<name>/making-of.html`) with:
+After (or during) a real loop run, `aflt making-of <name>` writes one self-contained HTML page (default `<space folder>/loops/<name>/making-of.html`) with:
 
 - every AI call in order: prompt, reply, reasoning, tool calls with results, tokens, and for Copilot the AI credits and dollars Copilot recorded (Cursor reports tokens only, so no cost is shown);
 - every commit in the loop's repo with its phase, files and diff;

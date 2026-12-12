@@ -7,7 +7,7 @@ Recipes drive `aflt wizard [recipe]`: on a terminal it asks a few questions (the
 | Source | Path |
 |--------|------|
 | Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
-| User | `$AGENTFLEET_HOME/recipes/` and `~/.agentfleet/recipes/` |
+| User | `<space folder>/recipes/` and `~/.agentfleet/recipes/` |
 
 Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build steps for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not stop the wizard).
 

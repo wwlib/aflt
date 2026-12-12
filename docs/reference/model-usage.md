@@ -9,12 +9,12 @@ aflt usage                       # every space, rows per project with nested mod
 aflt usage --by model --since 7d
 aflt usage --by bot --project my-app
 aflt usage --space retro-rpg --json
-aflt usage --space "(default)"   # only the fleet root (~/.agentfleet)
+aflt usage --space "(fleet root)"   # only the fleet root (~/.agentfleet); "root" works too
 ```
 
 | Flag | Meaning |
 |------|---------|
-| `--space S` | Only this space. `(default)` is the fleet root, `(AGENTFLEET_HOME)` an explicit `AGENTFLEET_HOME` outside it; `default` means a named space called `default` when one exists, else the fleet root. An unknown name fails and lists the spaces. Here `--space` is a filter: `aflt --space S usage` and `aflt usage --space S` do the same, and neither selects a space. |
+| `--space S` | Only this space. `(fleet root)` (or `root`) is the fleet root, which is not a space; `(external home)` is a home set from outside aflt that is neither. A named space always wins its own name, so a space called `root` or `default` is a normal space. `default`, `(default)` (fleet root) and `(AGENTFLEET_HOME)` (external home) are deprecated aliases, kept for scripts. An unknown name fails and lists the spaces. Here `--space` is a filter: `aflt --space S usage` and `aflt usage --space S` do the same, and neither selects a space. |
 | `--project P` | Only this project (case-insensitive exact match; `(no project)` for sessions without one) |
 | `--since X` | Runs at or after `30m`, `12h`, `7d`, `2w` ago, a date `YYYY-MM-DD` (local midnight) or an ISO timestamp. Runs whose time cannot be read are left out when `--since` is given. |
 | `--by K` | `project` (one row per project, its spaces and model count), `bot` (one row per session title, with project @ space), `model` (one row per model and class, with engines). Default: project rows, each with model rows under it. |
@@ -22,7 +22,7 @@ aflt usage --space "(default)"   # only the fleet root (~/.agentfleet)
 
 ## Where the numbers come from
 
-Homes read: the fleet root `~/.agentfleet` (`(default)`), each named space under `~/.agentfleet/spaces/`, and an explicitly set `AGENTFLEET_HOME` that is neither (`(AGENTFLEET_HOME)`), each once (by resolved path). A home whose `sessions.json` cannot be read is skipped with a `warnings` entry.
+Homes read: the fleet root `~/.agentfleet` (`(fleet root)`), each named space under `~/.agentfleet/spaces/`, and a home set from outside aflt that is neither (`(external home)`), each once (by resolved path). A home whose `sessions.json` cannot be read is skipped with a `warnings` entry.
 
 For each session in each home, aflt reads `runs/<id>/turns.jsonl`. **A run is one recorded turn that is not already covered by a headless run.** A headless run (`aflt run`, a loop phase) records one `headless-run` turn for the whole engine invocation; turns imported later from the engine's own log (Cursor transcripts, Copilot `events.jsonl`) describe the same work and are skipped (`lib/usage.js` `coveredTurnIndexes`, the same rule as the session token rollups). Interactive turns with no headless run count one each.
 
@@ -55,7 +55,7 @@ Built-in lists (`lib/model-usage.js` `DEFAULT_CURSOR_OWN_MODELS`, `DEFAULT_OTHER
 - Cursor's own: `composer`, `auto`, `cursor-small`, `cursor`
 - Other models: `claude`, `anthropic`, `opus`, `sonnet`, `haiku`, `gpt`, `codex`, `openai`, `o1`, `o3`, `o4`, `gemini`, `grok`, `xai`, `deepseek`, `kimi`, `llama`, `qwen`, `mistral`, `glm`, `minimax`
 
-Change them in the fleet `config.json` (`$AGENTFLEET_HOME/config.json`, else `~/.agentfleet/config.json`):
+Change them in the fleet `config.json` (`~/.agentfleet/config.json`):
 
 ```json
 {

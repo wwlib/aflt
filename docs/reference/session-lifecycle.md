@@ -131,7 +131,7 @@ Loop runners have a separate memory-note path.
 ### Interactive turn capture (History Gantt)
 
 Interactive Copilot turns (and Cursor transcripts when uniquely mapped) are
-captured into `$AGENTFLEET_HOME/runs/<id>/turns.jsonl` so the dashboard History
+captured into `<space folder>/runs/<id>/turns.jsonl` so the dashboard History
 Gantt shows completed markers with redacted prompt + reply text on hover. Live
 dashboard refresh pairs each Copilot `user.message` with the final
 `assistant.message` of the agent loop that follows (completed when the next

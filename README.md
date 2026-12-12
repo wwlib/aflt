@@ -54,7 +54,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 
 ## Features at a glance
 
-- **Registry** — atomic `sessions.json` plus runs/, results/, plans/, messages/, docs/ under `$AGENTFLEET_HOME`.
+- **Registry** — atomic `sessions.json` plus runs/, results/, plans/, messages/, docs/ under the space folder.
 - **Engines** — Cursor CLI, GitHub Copilot CLI and OpenCode; precedence `--engine` → `AGENTFLEET_ENGINE` → `config.json` → `cursor`.
 - **Modes** — interactive (Herdr by default when `hc` is on PATH) or headless `aflt run` / `spawn`.
 - **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task.
@@ -106,7 +106,7 @@ npm install -g github:wwlib/aflt
 
 ## Architecture
 
-You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registry under `$AGENTFLEET_HOME`, launches or resumes the engine CLIs in Herdr, tmux, iTerm2, WezTerm or the current terminal, runs headless one-shots, and adds orchestration, loops, and opt-in messaging and docs on top. The master → workers flow is in [docs/reference/orchestration.md](docs/reference/orchestration.md).
+You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registry under the space folder, launches or resumes the engine CLIs in Herdr, tmux, iTerm2, WezTerm or the current terminal, runs headless one-shots, and adds orchestration, loops, and opt-in messaging and docs on top. The master → workers flow is in [docs/reference/orchestration.md](docs/reference/orchestration.md).
 
 <p align="center">
   <img src="assets/architecture.png" alt="aflt architecture: controller → aflt CLI → registry, engines, Herdr, orchestration, opt-in messaging and docs" width="900"/>
@@ -125,7 +125,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 | Screenshots | Full gallery with captions | [docs/screenshots.md](docs/screenshots.md) |
 | Install details | Machine setup, engines, bash completion, migration, doctor | [docs/reference/install.md](docs/reference/install.md) · [completions/af.bash](completions/af.bash) |
 | Setup (work computer) | Environment setup, Herdr, troubleshooting | [docs/SETUP.md](docs/SETUP.md) |
-| Sessions & registry | `$AGENTFLEET_HOME` layout, session fields, project names, STATUS vs HERDR | [docs/reference/sessions.md](docs/reference/sessions.md) |
+| Sessions & registry | Space folder layout, session fields, project names, STATUS vs HERDR | [docs/reference/sessions.md](docs/reference/sessions.md) |
 | Session lifecycle | `new` / `ls` / `resume` / `rm` / `purge` / `orphans`, dashboard details, project docs, turn capture | [docs/reference/session-lifecycle.md](docs/reference/session-lifecycle.md) |
 | Engines | Cursor, Copilot and OpenCode flags; headless vs interactive; engine × mode capabilities and `aflt wait` outcomes | [docs/reference/engines.md](docs/reference/engines.md) · [docs/CAPABILITIES.md](docs/CAPABILITIES.md) |
 | Herdr integration | Labels, adopt, reboot recovery, resume backends; the aflt sessions panel mod (`RECIPE.md`) and its layout | [docs/reference/herdr.md](docs/reference/herdr.md) · [herdr/mods/af-sessions](herdr/mods/af-sessions) · [herdr/layouts/af.json](herdr/layouts/af.json) |
@@ -158,7 +158,7 @@ The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `feat
 npm test
 ```
 
-The hermetic suite uses the Node test runner; the opt-in live `create-chat` smoke test requires a real `cursor-agent`. Coverage includes registry, engines, Herdr backends and the aflt sessions panel space picker, orchestration, messaging, MCP, docs and tutorial commands, project/timeline, project memory, live dashboard (local-time stamps, Stop state, loop credits), loops (active-time budget, script phases, verify tiers, commit gate, escalation, failover, hello-aflt and hello-aflt-seeded), making-of, usage, named spaces, eval, dry-run purity, interactive rm/stop pickers, and hermetic `AGENTFLEET_HOME` fixtures.
+The hermetic suite uses the Node test runner; the opt-in live `create-chat` smoke test requires a real `cursor-agent`. Coverage includes registry, engines, Herdr backends and the aflt sessions panel space picker, orchestration, messaging, MCP, docs and tutorial commands, project/timeline, project memory, live dashboard (local-time stamps, Stop state, loop credits), loops (active-time budget, script phases, verify tiers, commit gate, escalation, failover, hello-aflt and hello-aflt-seeded), making-of, usage, named spaces, eval, dry-run purity, interactive rm/stop pickers, and hermetic throwaway-home fixtures.
 
 ## Versioning and releases
 

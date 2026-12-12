@@ -66,10 +66,9 @@ preselects the header **Space** dropdown; without either it shows the picker
 and never chooses a space for you. If the wrong space is shown, pick another in
 the dropdown, open `?space=<name>`, or restart with `--space <name>`. Port
 **8787** is the default bind when you do
-not pass `--port`; it is not a special "default space" dashboard.
+not pass `--port`; it is not tied to any space.
 
 ```bash
-unset AGENTFLEET_HOME
 aflt --space tutorial dashboard
 ```
 

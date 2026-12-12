@@ -8,7 +8,7 @@
 
 ## What aflt is
 
-**aflt** (AgentFleet) is a local CLI that tracks, resumes, and orchestrates **Cursor CLI**, **GitHub Copilot CLI**, and **OpenCode** sessions. Chat IDs live in engine-local stores and terminals die on reboot; aflt keeps a small registry under `$AGENTFLEET_HOME` (default `~/.agentfleet`), launches or resumes the right engine into Herdr/tmux/iTerm/WezTerm (or this terminal), runs headless one-shots that capture output, and can run a master → workers fleet.
+**aflt** (AgentFleet) is a local CLI that tracks, resumes, and orchestrates **Cursor CLI**, **GitHub Copilot CLI**, and **OpenCode** sessions. Chat IDs live in engine-local stores and terminals die on reboot; aflt keeps a small registry under `~/.agentfleet`, launches or resumes the right engine into Herdr/tmux/iTerm/WezTerm (or this terminal), runs headless one-shots that capture output, and can run a master → workers fleet.
 
 Aliases: `af` and `agentfleet` run the same CLI as `aflt`.
 
@@ -24,10 +24,10 @@ Aliases: `af` and `agentfleet` run the same CLI as `aflt`.
 | Concept | Meaning |
 |---------|---------|
 | **Session** | A tracked row in `sessions.json` (id, title, chatId, cwd, engine, lifecycle status, optional project/parent/role) |
-| **Run** | One headless (or captured) execution; logs under `$AGENTFLEET_HOME/runs/<id>/` |
+| **Run** | One headless (or captured) execution; logs under `<space folder>/runs/<id>/` |
 | **Engine** | `cursor`, `copilot`, or `opencode` — default for *new* sessions: `--engine` → `AGENTFLEET_ENGINE` → `config.json` `defaultEngine` → builtin `cursor` |
 | **Project** | Optional grouping name (`session.project`). Projects need **no git**. See [PROJECT-REPO-METADATA.md](../PROJECT-REPO-METADATA.md) |
-| **Space** | Named fleet home under `~/.agentfleet/spaces/<name>` via `--space`. The fleet root `~/.agentfleet` is not a writable/selectable work space; mutating commands and gated reads need a named space, project `space` in `.agentfleet.json`, or `AGENTFLEET_HOME` pointing at a named space home |
+| **Space** | Named fleet home under `~/.agentfleet/spaces/<name>` via `--space`. The fleet root `~/.agentfleet` is not a writable/selectable work space; mutating commands and gated reads need a named space, or a project `space` in `.agentfleet.json` |
 | **Memory** | Opt-in local git repo for timelines and `DASHBOARD.md` (`aflt memory …`) |
 | **Dashboard** | Live local UI: `aflt dashboard` (not the same as `aflt memory dashboard`) |
 | **Loop** | Multi-phase plan→develop→eval→fix runner (`aflt loop …`) |
@@ -59,7 +59,6 @@ Deeper matrices and setup: [CAPABILITIES.md](../CAPABILITIES.md), [SETUP.md](../
 In your throwaway space, confirm you are isolated and see an empty registry:
 
 ```bash
-unset AGENTFLEET_HOME
 aflt space create tutorial          # skip if it already exists
 aflt --space tutorial space current
 aflt --space tutorial ls

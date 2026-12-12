@@ -26,7 +26,7 @@ aflt --space tutorial rm <title|id> --dry-run
 aflt --space tutorial rm --children <master> --dry-run
 ```
 
-Removes registry rows and af-owned files under `$AGENTFLEET_HOME` (`results/`, `plans/`). **Never** deletes `runs/<id>/`. `--keep-files`: registry only. Prefer exact ids/titles (agents: non-TTY / `--json` stay exact-only).
+Removes registry rows and af-owned files under the space folder (`results/`, `plans/`). **Never** deletes `runs/<id>/`. `--keep-files`: registry only. Prefer exact ids/titles (agents: non-TTY / `--json` stay exact-only).
 
 ## Full delete: purge
 

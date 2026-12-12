@@ -71,14 +71,14 @@ Expect a soft warn if Cursor is missing (`cursor_bin` does not fail the command)
 
 ## Isolate the fleet (recommended)
 
-A live hello-aflt run writes sessions under `$AGENTFLEET_HOME`. Use a **named space** so you do not touch the default `~/.agentfleet` home:
+A live hello-aflt run writes sessions under the space folder. Use a **named space** so you do not touch the fleet root `~/.agentfleet`:
 
 ```bash
 aflt space create copilot-live   # once
 aflt space current               # or: aflt --space copilot-live space current
 ```
 
-Then pass `--space copilot-live` on every `aflt` command (the `AFLT_SPACE` environment variable is no longer used). Explicit `AGENTFLEET_HOME` always wins over spaces.
+Then pass `--space copilot-live` on every `aflt` command (the `AFLT_SPACE` environment variable is no longer used).
 
 New spaces get no dashboard port: one `aflt dashboard` (default bind **8787**, or `--port N`) views every space through `?space=`. Inspect the space with:
 
@@ -92,7 +92,7 @@ aflt --space copilot-live space current --json
 
 Hello-aflt's `.agentfleet/loop.json` **omits** `engine`, so phases inherit:
 
-`--engine` (n/a on loop) → `AGENTFLEET_ENGINE` → `$AGENTFLEET_HOME/config.json` `defaultEngine` → builtin `cursor`
+`--engine` (n/a on loop) → `AGENTFLEET_ENGINE` → `<space folder>/config.json` `defaultEngine` → builtin `cursor`
 
 On a Copilot-only Mac, set the default **before** the live run:
 
@@ -118,7 +118,7 @@ Resolution for each phase (first hit wins):
 1. Phase `model` in the loop definition
 2. Loop-level `model`
 3. `COPILOT_MODEL` when the phase engine is Copilot
-4. `$AGENTFLEET_HOME/config.json` `defaultModel` (alias `model`)
+4. `<space folder>/config.json` `defaultModel` (alias `model`)
 5. Otherwise the CLI's own default (no `--model`). If Copilot answers `Model "…" is not available`, aflt retries that phase once with `--model auto` and uses `auto` for the rest of the run. Change the fallback with `AGENTFLEET_COPILOT_FALLBACK_MODEL=<model>`, or turn it off with `AGENTFLEET_COPILOT_FALLBACK_MODEL=none`.
 
 ```bash
@@ -327,7 +327,7 @@ Fill in after the run (paste into `$OUT/RESULTS.md` or a ticket):
 - Node (`node -v`):
 - Copilot CLI (`copilot version`):
 - aflt (`aflt --version`):
-- Space / AGENTFLEET_HOME:
+- Space (`aflt space current` / the `--space` you passed):
 - Dashboard URL / port:
 - Engine selection: AGENTFLEET_ENGINE= / `aflt engine` output:
 - Model: `COPILOT_MODEL` / config `defaultModel` / fallback to `auto` (yes/no):
@@ -384,7 +384,7 @@ Fill in after the run (paste into `$OUT/RESULTS.md` or a ticket):
 
 **Planner write grant fixed:** Copilot plan-next now receives an add-dir for the
 loop state directory and a scoped write grant for exactly
-`$AGENTFLEET_HOME/loops/<name>/plan-next.json`. The earlier missing-grant TODO is
+`<space folder>/loops/<name>/plan-next.json`. The earlier missing-grant TODO is
 not an open limitation; report an actual missing/stuck plan file as a failure
 to investigate, rather than assuming manual intervention or Cursor is required.
 

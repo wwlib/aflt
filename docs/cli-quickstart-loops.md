@@ -178,7 +178,7 @@ When the loop finishes, Graph shows one completed node per phase. The live view 
 
 The completed page: 389 AI calls, 600 tool calls, 37.5 minutes, 11 commits, 21.89M input tokens and 186.7k output tokens. Every build phase passed; **live-eval** is a script step (no AI call); **plan-next** took 11.3s. Credits were still not recorded on this run (0 of 389 calls), so no dollar figure is shown. Costs are never estimated: Copilot credits come from its usage records (1e9 nano-AIU = 1 credit = $0.01); Cursor reports tokens per run and no cost, so its page shows tokens only.
 
-What aflt records for this (per phase session, `$AGENTFLEET_HOME/runs/<session>/`):
+What aflt records for this (per phase session, `<space folder>/runs/<session>/`):
 
 | File | Contents |
 |------|----------|
@@ -295,7 +295,7 @@ aflt --interactive                                               # watch it (opt
 
 The runner logs to `<home>/logs/loop-<name>.log`.
 
-Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from the project dir (auto-space when `AGENTFLEET_HOME` is unset). **`loop pause`** and **`loop stop`** need `--space` when the loop lives in a named space (e.g. `aflt --space td-copilot loop stop hello-aflt`).
+Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from the project dir (the project's `.agentfleet.json` selects the space). **`loop pause`** and **`loop stop`** need `--space` when the loop lives in a named space (e.g. `aflt --space td-copilot loop stop hello-aflt`).
 
 ### Non-default: copy M0 in with a script (`hello-aflt-seeded`)
 

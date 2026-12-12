@@ -12,7 +12,6 @@ Screenshots: [dashboard-graph.png](../images/dashboard-graph.png), [dashboard-hi
 ## Serve
 
 ```bash
-unset AGENTFLEET_HOME
 aflt --space tutorial dashboard
 # defaults: --host 127.0.0.1 --port 8787; --serve is an accepted alias
 ```
@@ -39,7 +38,7 @@ Herdr focus) apply to whichever space you are **viewing** — the header **Space
 dropdown or `?space=<name>` on the URL.
 
 The dropdown lists **named spaces only** under `~/.agentfleet/spaces/` (no
-`(default)` row for the fleet-root home). With no `?space=`, a space preselected by `--space NAME` (or the
+row for the fleet root). With no `?space=`, a space preselected by `--space NAME` (or the
 project's `.agentfleet.json` `space`) opens first, else a still-valid saved
 pick; otherwise the dropdown asks you to choose (`/api/state` returns
 `needsSpace`) — it never picks the first named space for you. Once a space is
@@ -125,7 +124,7 @@ aflt --space tutorial service install --print   # show plist without writing
 
 - Requires a named space (`aflt --space <name> service install …`); refuses the fleet root
 - LaunchAgent label/plist: `dev.aflt.dashboard.<space>`
-- Logs under `$AGENTFLEET_HOME/logs`
+- Logs under `<space folder>/logs`
 - KeepAlive runs `aflt dashboard --serve`
 - Unsupported on non-macOS (clear error, exit 1)
 - Default `--port` comes from the space config when set
