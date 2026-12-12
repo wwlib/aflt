@@ -158,7 +158,7 @@ describe('live view rows', () => {
     const running = rows.filter((r) => r.running);
     assert.deepEqual(running.map((r) => r.key), ['phase:quick-cli/quick-cli:m1-count']);
     assert.ok(rows.filter((r) => r.type === 'loop').every((r) => r.running === undefined));
-    assert.equal(rows.find((r) => r.key === 'phase:quick-cli/quick-cli:plan-next').word, 'planning next steps');
+    assert.equal(rows.find((r) => r.key === 'phase:quick-cli/quick-cli:plan-next').word, 'not started');
     assert.equal(rows.find((r) => r.key === 'phase:quick-cli/quick-cli:eval').word, 'not started');
   });
 

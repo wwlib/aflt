@@ -21,7 +21,7 @@
 | `aflt timeline` | Read-only project session tree |
 | `aflt projects` | Read-only project↔repo mappings + validation |
 | `aflt usage` | Read-only model usage across every space (runs, tokens, duration by project / bot / model); flags non-Cursor models run through Cursor and subtotals them as Cursor Other Models ([model usage](model-usage.md)) |
-| `aflt dashboard` | Live activity UI (serves by default; `--serve` is an alias; a viewer that never starts loops) or SVG/HTML snapshot (`--snapshot <file> [--view graph\|history\|loops] [--loop NAME]`) (≠ memory dashboard) |
+| `aflt dashboard` | Live activity UI (serves by default; `--serve` is an alias; a viewer that never starts loops) or SVG/HTML snapshot (`--snapshot <file> [--view graph\|history\|loops] [--loop NAME]`); its **Usage** view shows the data of `aflt usage` ([model usage](model-usage.md)) (≠ memory dashboard) |
 | `aflt making-of` | Every AI call, commit, diff and artifact of a loop run (HTML; `--serve`, `--with-files`, `--json`) |
 | `aflt turns backfill` | Import interactive turns into `runs/<id>/turns.jsonl` |
 | `aflt memory` | Opt-in project-memory repo (init / sync / dashboard / config / doc / status; sync/config `--commit`/`--push`) |

@@ -259,10 +259,10 @@ describe('status text wraps to the width instead of being cut', () => {
       const v = store.view({ columns, rows: 30 });
       const lines = v.list.map((l) => l.segs.map((s) => s.text).join(''));
       assert.ok(lines.some((t) => /loop · waiting for you \(approval\)$/.test(t.trimEnd())), lines.join('\n'));
-      assert.ok(lines.some((t) => /planning next steps$/.test(t.trimEnd())));
+      assert.ok(lines.some((t) => /    plan-next      not started/.test(t.trimEnd())));
       const frame = frameAt(store, columns, 30);
       assert.match(frame, /loop · waiting for you \(approval\)/);
-      assert.match(frame, /planning next steps/);
+      assert.match(frame, /    plan-next      not started/);
       assert.doesNotMatch(frame, /…/);
       for (const line of frame.split('\n')) assert.ok(line.length <= columns, `${columns}: "${line}"`);
     });

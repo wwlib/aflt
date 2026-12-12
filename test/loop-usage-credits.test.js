@@ -150,7 +150,7 @@ describe('Loops UI usage formatting', () => {
 
   it('formatLoopUsage shows credits and dollars instead of cost unknown', () => {
     const s = ui.formatLoopUsage(usage);
-    assert.match(s, /6\.1m tok/);
+    assert.match(s, /6\.1M tok/);
     assert.match(s, /278\.8 credits · \$2\.79/);
     assert.doesNotMatch(s, /cost unknown/);
     assert.equal(ui.formatUsageCost({ credits: 3.456, usd: 0.03456 }), '3.46 credits · $0.03');
@@ -160,9 +160,9 @@ describe('Loops UI usage formatting', () => {
 
   it('loop rows (tiles) show tokens and credits', () => {
     const html = ui.renderLoopsListHtml([{ name: 'hello-aflt', status: 'failed', usage, budget: { runsUsed: 9 } }]);
-    assert.match(html, /6\.1m tok · 278\.8 credits · \$2\.79/);
+    assert.match(html, /6\.1M tok · 278\.8 credits · \$2\.79/);
     const cursorRow = ui.renderLoopsListHtml([{ name: 'c', status: 'completed', usage: { totalTokens: 9468307 } }]);
-    assert.match(cursorRow, /9\.5m tok/);
+    assert.match(cursorRow, /9\.5M tok/);
     assert.doesNotMatch(cursorRow, /credits/);
   });
 

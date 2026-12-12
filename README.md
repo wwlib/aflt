@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.8" src="https://img.shields.io/badge/version-1.15.8-blue"/>
+  <img alt="version 1.15.10" src="https://img.shields.io/badge/version-1.15.10-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.8):** pressing `S` in the live view now checks for `zip` and `unzip` before the space picker opens, and the wizard checks your git identity (`user.name` / `user.email`) before a recipe that makes commits starts; `aflt doctor` reports both as advisory warnings (#93, #94) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.10):** the dashboard has a `Usage` view that shows `aflt usage` data across every space (runs, tokens and duration per project, bot or model), backed by a read-only `GET /api/usage` (#85) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
@@ -65,7 +65,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
 - **Model usage** — `aflt usage`: which projects, bots and models ran across every space, with non-Cursor models run through Cursor flagged and subtotaled (Cursor Other Models).
-- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
+- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph, Loops and Usage views (a viewer; Usage shows the data of `aflt usage` across every space).
 - **Memory** — opt-in `aflt memory` repo: per-project timelines and a root `DASHBOARD.md` in a local git tree; new spaces get their own, set up at `aflt space create`.
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.
