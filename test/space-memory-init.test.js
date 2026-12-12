@@ -66,9 +66,22 @@ describe('space memory init (#73)', () => {
       AGENTFLEET_HOME: process.env.AGENTFLEET_HOME,
       AFLT_MEMORY_REPO: process.env.AFLT_MEMORY_REPO,
       PATH: process.env.PATH,
+      GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+      GIT_CONFIG_SYSTEM: process.env.GIT_CONFIG_SYSTEM,
+      GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM,
+      GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME,
+      GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL,
+      GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME,
+      GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL,
+      EMAIL: process.env.EMAIL,
     };
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-spacemem-'));
     process.env.HOME = home;
+    // No git identity anywhere: the seeded files stay uncommitted (the commit path is tested in archive-manifest-memory.test.js).
+    process.env.GIT_CONFIG_GLOBAL = os.devNull;
+    process.env.GIT_CONFIG_SYSTEM = os.devNull;
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']) delete process.env[k];
     delete process.env.AGENTFLEET_HOME;
     delete process.env.AFLT_MEMORY_REPO;
     util.resetSpaceSelection();
@@ -91,7 +104,7 @@ describe('space memory init (#73)', () => {
   }
 
   describe('createSpace', () => {
-    it('seeds the space memory as a local git repo with marker and templates', () => {
+    it('seeds the space memory as a local git repo with marker and templates (uncommitted when git has no identity)', () => {
       const res = spaceLib.createSpace('seeded');
       assert.equal(res.memory.initialized, true);
       const mem = res.memoryRepo;
@@ -100,7 +113,8 @@ describe('space memory init (#73)', () => {
         assert.ok(fs.existsSync(path.join(mem, f)), f + ' missing');
       }
       assert.ok(memory.isMemoryRepo(mem));
-      assert.notEqual(git(mem, ['rev-parse', '--verify', 'HEAD']).status, 0, 'no commits');
+      assert.notEqual(git(mem, ['rev-parse', '--verify', 'HEAD']).status, 0, 'no commits without a git identity');
+      assert.equal(res.memory.committed, false);
       assert.equal(git(mem, ['remote']).stdout.trim(), '', 'no remote');
     });
 

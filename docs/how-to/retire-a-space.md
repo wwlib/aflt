@@ -91,6 +91,8 @@ $E aflt space archive $SPACE --json
 
 Produces `~/aflt-archives/<space>-<YYYY-MM-DD>-<HHMMSS>.zip` (0600), `MANIFEST.json`, sha256. Excludes `mcp-oauth-config` / `session-token-keys`; redacts `notify.key`.
 
+`MANIFEST.json` `skipped` lists what is not in the zip and why. A session with no engine chat gets an honest reason: `loop container (no engine chat)` for the loop root, `no engine chat for this phase type (script)` for a script phase, and `no engine chat: plan-next did not run an agent (the live score already met the target)` for a plan-next phase that short-circuited. `engine chat missing` means a chat that should exist and is gone. The `memoryRepo.git` block says whether the memory repo has commits (`hasCommits`) and how many files are uncommitted (`dirtyCount`): a space's own memory repo is committed by aflt (see [memory](../tutorial/05-memory.md)), so a finished loop shows `hasCommits: true` and `dirtyCount: 0`.
+
 **Warn:** chat transcripts and `runs/*/engine/*.jsonl` can contain anything pasted into a chat. A memory repo **outside** the space is not in the archive.
 
 ## Delete
@@ -109,6 +111,20 @@ Manual:
 3. `$E aflt space remove $SPACE --force --json` — `rm -rf` of the whole space (loops/, config.json, memory/ git repo); no live checks.
 
 Order matters: **purge first**. `space remove` alone leaves engine chats behind.
+
+## What else a delete removes, and what it keeps
+
+`retire --apply` (and the live view's `S`) also cleans up two pieces of aflt's own state that live outside the space folder. The dry-run prints both lists (`would also remove:` / `would keep:`; `--json` has them under `leftovers`).
+
+Removed with the space:
+
+- **The wizard's saved progress** for the project folder (`wizard-state/progress-<recipe>-<hash>.json` and its `.log` in the fleet root), when that folder's `.agentfleet.json` names this space. Without this the wizard would offer to "pick up the last try" for a space that is gone. Another project's progress is never touched.
+- **Doc Bot queue entries** for this space's sessions in the fleet root's `doc-bot-pending.json`. A run started from outside any space queues there, not in the space. Entries for other sessions and the batch records stay.
+
+Kept, and named in the question and in the result:
+
+- **Your project folder and its `.agentfleet.json`.** aflt never edits or deletes your project files. The file still names the deleted space, so the next aflt command run from that folder prints one note that the space does not exist (it may have been zipped and deleted) and that commands which save state will start it empty. Remove the `"space"` line, or pass `--space`, to stop using it.
+- **Cursor's own folder `~/.cursor/projects/<slug>`.** Cursor manages it, it can hold Cursor sign-in files, and the project folder it belongs to stays. The chats and transcripts in it that belong to this space's sessions are in the zip and are removed by the purge. The folder itself is not zipped, so the sign-in files never end up in a backup.
 
 ## Manual steps the CLI does not do
 
@@ -134,7 +150,7 @@ shasum -a 256 <archive.zip>
 1. A check with no zip. If it finds anything in the way, you get a plain notice and nothing is written.
 2. The zip (path and size shown).
 3. The check again, with that zip.
-4. A question: type the space's name to delete it (`esc` or a wrong name deletes nothing).
+4. A question: type the space's name to delete it (`esc` or a wrong name deletes nothing). It lists what else goes (the wizard's saved progress, waiting Doc Bot entries) and what stays (your project folder and its `.agentfleet.json`, Cursor's own project folder).
 
 It is blocked by what blocks `space retire`: a busy session, an active loop, an environment override (checked against the environment aflt was started with), a per-space LaunchAgent or dashboard. **It stops nothing for you**: select a loop or session and press `x`, or end it yourself, then press `S` again. The zip is kept either way; after a delete it is the only copy. Project folders are kept. Any space can be deleted.
 

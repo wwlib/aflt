@@ -124,9 +124,12 @@ describe('aflt memory', () => {
     assert.equal(String(git.stdout).trim(), 'true');
     const cfg = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
     assert.equal(cfg.memoryRepo, fs.realpathSync(memRepo));
-    // never committed
+    // the files init wrote are the repo's first (and only) commit, and nothing is left uncommitted
     const log = spawnSync('git', ['-C', memRepo, 'log', '--oneline'], { encoding: 'utf8' });
-    assert.notEqual(log.status, 0);
+    assert.equal(log.status, 0);
+    assert.match(log.stdout.trim(), /^[0-9a-f]+ memory: initialise aflt memory repo$/);
+    const status = spawnSync('git', ['-C', memRepo, 'status', '--porcelain'], { encoding: 'utf8' });
+    assert.equal(status.stdout.trim(), '');
   });
 
   it('init is idempotent and re-registers', () => {
