@@ -108,7 +108,7 @@ describe('always-use-spaces policy', () => {
     assert.doesNotMatch(JSON.stringify(spaceCheck), /\(default\)/);
   });
 
-  it('space list / current have no (default) row', () => {
+  it('space list / current have no fleet-root row', () => {
     const empty = af(['space', 'list', '--json']);
     assert.equal(empty.status, 0, empty.stderr);
     const ej = JSON.parse(empty.stdout);
@@ -532,8 +532,8 @@ describe('always-use-spaces policy', () => {
   });
 });
 
-describe('doctor mixed default fleet', () => {
-  it('strict fails and non-strict warns when default home is mixed', () => {
+describe('doctor mixed fleet root', () => {
+  it('strict fails and non-strict warns when the fleet root is mixed', () => {
     const doctor = require('../lib/doctor');
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'af-doc-mix-'));
     const fleet = path.join(home, '.agentfleet');
@@ -557,9 +557,9 @@ describe('doctor mixed default fleet', () => {
       delete process.env.AGENTFLEET_HOME;
       util.resetSpaceSelection();
       const env = { HOME: home };
-      const warn = doctor.mixedDefaultFleetCheck(env, { strict: false });
+      const warn = doctor.mixedFleetRootCheck(env, { strict: false });
       assert.equal(warn.status, 'warn');
-      const fail = doctor.mixedDefaultFleetCheck(env, { strict: true });
+      const fail = doctor.mixedFleetRootCheck(env, { strict: true });
       assert.equal(fail.status, 'fail');
     } finally {
       if (prev.HOME === undefined) delete process.env.HOME;
@@ -572,7 +572,7 @@ describe('doctor mixed default fleet', () => {
   });
 });
 
-describe('mixed default fleet (lib)', () => {
+describe('mixed fleet root (lib)', () => {
   let fleet;
 
   beforeEach(() => {
@@ -608,7 +608,7 @@ describe('mixed default fleet (lib)', () => {
       path.join(fleet, 'loops', 'loop-b', 'state.json'),
       JSON.stringify({ name: 'loop-b', definition: { project: 'three', cwd: '.' } })
     );
-    const r = policy.analyzeMixedDefaultFleet(fleet);
+    const r = policy.analyzeMixedFleetRoot(fleet);
     assert.equal(r.mixed, true);
     assert.ok(r.families.length >= 2);
   });
@@ -625,7 +625,7 @@ describe('mixed default fleet (lib)', () => {
         2
       )
     );
-    const r = policy.analyzeMixedDefaultFleet(fleet);
+    const r = policy.analyzeMixedFleetRoot(fleet);
     assert.equal(r.mixed, false);
   });
 });

@@ -137,7 +137,7 @@ Don't start AI work from a script phase when a built-in covers the need.
   it, `aflt loop run` expects an empty fresh repo and refuses unless
   `--allow-existing`. Keep the definition outside the repo unless the user
   wants it committed (for example
-  `$AGENTFLEET_HOME/loops/definitions/<name>.json`). Leave `onPass` at
+  `<space folder>/loops/definitions/<name>.json`). Leave `onPass` at
   `none` and `allow.*` false unless the user wants commits. Use
   `protected.paths` for anything agents must not touch. `workdir.mode:
   "worktree"` isolates a loop in a git worktree, but ask the user first; some

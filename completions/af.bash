@@ -1,6 +1,8 @@
 # bash completion for aflt (aliases: af, agentfleet)
 _af_session_titles() {
   local home reg
+  # AGENTFLEET_HOME is set by aflt for its child processes (internal); users do
+  # not set it. Completion reads it only when present, else the fleet root.
   home="${AGENTFLEET_HOME:-$HOME/.agentfleet}"
   reg="${AGENTFLEET_REGISTRY:-$home/sessions.json}"
   if [[ ! -f "$reg" ]]; then

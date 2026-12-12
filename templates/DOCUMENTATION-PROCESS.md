@@ -56,7 +56,7 @@ status-notes/archive/*.md    addressed or no longer relevant (history)
 ## Checkpoints (cadence, acknowledgement, retry)
 
 Opt-in projects record documentation checkpoints via aflt. Fleet knobs live in
-`$AGENTFLEET_HOME/config.json` under `"agentDocs"` (defaults shown):
+`<space folder>/config.json` under `"agentDocs"` (defaults shown):
 
 ```json
 {
@@ -94,7 +94,7 @@ aflt docs notify flush|ack|status|retry
 repo). Agents leave a clear status note when a checkpoint completes.
 
 **Notes are written successfully before notifications are sent.** Pending
-turn/checkpoint events queue under `$AGENTFLEET_HOME/doc-bot-pending.json` and
+turn/checkpoint events queue under `<space folder>/doc-bot-pending.json` and
 flush as **one message per batch** after a note is ready. Record an acknowledgement
 with `aflt docs notify ack --id <batchId|messageId>` after Doc Bot reports notes
 written (or marks the inbox item complete).

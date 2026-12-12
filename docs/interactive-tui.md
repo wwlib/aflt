@@ -116,7 +116,7 @@ A space is a whole fleet home (every project in it), not one project. `S` lists 
 3. **Check again** against that zip. A problem that appeared meanwhile is shown the same way; the zip is kept.
 4. **Ask.** Type the space's name to delete it. `esc` or a wrong name deletes nothing and says where the zip is.
 
-Your project folders are kept, and so is the zip (the only copy of what was deleted). The live view never stops anything: a running session or loop, a per-space dashboard or LaunchAgent, or an `AGENTFLEET_HOME` that points somewhere else blocks the delete, and you end it yourself (select a loop or session and press `x`). Any space can be deleted; the checks decide. Same checks as `aflt space archive` and `aflt space retire` ([how to retire a space](how-to/retire-a-space.md)).
+Your project folders are kept, and so is the zip (the only copy of what was deleted). The live view never stops anything: a running session or loop, a per-space dashboard or LaunchAgent, or an `AGENTFLEET_HOME` exported in your shell (pointing at this space or elsewhere) blocks the delete, and you end it yourself (select a loop or session and press `x`). Any space can be deleted; the checks decide. Same checks as `aflt space archive` and `aflt space retire` ([how to retire a space](how-to/retire-a-space.md)).
 
 ### Overlays
 

@@ -88,7 +88,7 @@ describe('space rehome', () => {
       'space',
       'rehome',
       '--from',
-      'default',
+      'root',
       '--group',
       'project',
       '--project',
@@ -124,7 +124,7 @@ describe('space rehome', () => {
       'space',
       'rehome',
       '--from',
-      'default',
+      'root',
       '--group',
       'project',
       '--project',
@@ -215,7 +215,7 @@ describe('space rehome', () => {
       'space',
       'rehome',
       '--from',
-      'default',
+      'root',
       '--group',
       'project',
       '--project',
@@ -244,7 +244,7 @@ describe('space rehome', () => {
       'space',
       'rehome',
       '--from',
-      'default',
+      'root',
       '--group',
       'project',
       '--project',
@@ -327,7 +327,7 @@ describe('space rehome', () => {
       'space',
       'rehome',
       '--from',
-      'default',
+      'root',
       '--group',
       'loop',
       '--loop',
@@ -367,7 +367,7 @@ describe('space rehome', () => {
     });
 
     const plan = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'comfy',
       to: 'dst',
@@ -426,7 +426,7 @@ describe('space rehome', () => {
     }));
 
     const plan = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'liveapp',
       to: 'dst',
@@ -456,7 +456,7 @@ describe('space rehome', () => {
     });
 
     const plan = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'shellapp',
       to: 'dst',
@@ -510,7 +510,7 @@ describe('space rehome', () => {
     fs.mkdirSync(path.join(from, 'runs', 'sess-dead-pid'), { recursive: true });
 
     const plan = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'pidapp',
       to: 'dst',
@@ -551,7 +551,7 @@ describe('space rehome', () => {
     fs.mkdirSync(path.join(from, 'runs', 'sess-stale-and-pid'), { recursive: true });
 
     const planFail = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'hcfail',
       to: 'dst',
@@ -578,7 +578,7 @@ describe('space rehome', () => {
     ]);
     fs.mkdirSync(path.join(from, 'runs', 'sess-stale-default-hc'), { recursive: true });
     const planDefaultHc = spaceRehome.planRehome({
-      from: 'default',
+      from: 'root',
       group: 'project',
       project: 'hcfail2',
       to: 'dst2',

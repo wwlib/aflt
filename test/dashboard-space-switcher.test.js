@@ -381,7 +381,7 @@ describe('dashboard space switcher', () => {
     assert.ok(!spacesApi.body.spaces.some((s) => s.name == null || s.label === '(default)'));
   });
 
-  it('empty spaces dir does not present the default home as a space', async () => {
+  it('empty spaces dir does not present the fleet root as a space', async () => {
     const emptyUser = mkHome();
     const emptyServe = path.join(emptyUser, '.agentfleet');
     fs.mkdirSync(path.join(emptyServe, 'spaces'), { recursive: true, mode: 0o700 });
@@ -425,7 +425,7 @@ describe('dashboard space switcher', () => {
     }
   });
 
-  it('viewSpaceFromRequest / resolveViewSpaceName ignore default-like picks', () => {
+  it('viewSpaceFromRequest / resolveViewSpaceName ignore empty picks only', () => {
     const serveCtx = viewSpace.serveSpaceContext({ name: null, home: serveHome });
     const uMissing = new URL('http://127.0.0.1/');
     const resolved = viewSpace.viewSpaceFromRequest(uMissing, serveCtx);
@@ -433,16 +433,17 @@ describe('dashboard space switcher', () => {
     assert.equal(resolved.name, null);
     assert.equal(resolved.empty, false);
 
-    const uDefault = new URL('http://127.0.0.1/?space=(default)');
-    const fromDefault = viewSpace.viewSpaceFromRequest(uDefault, serveCtx);
-    assert.equal(fromDefault.needsSpace, true);
-    assert.equal(fromDefault.name, null);
+    const uEmpty = new URL('http://127.0.0.1/?space=');
+    const fromEmpty = viewSpace.viewSpaceFromRequest(uEmpty, serveCtx);
+    assert.equal(fromEmpty.needsSpace, true);
+    assert.equal(fromEmpty.name, null);
 
-    assert.equal(viewSpace.resolveViewSpaceName('(default)'), null);
     assert.equal(viewSpace.resolveViewSpaceName(''), null);
+    assert.equal(viewSpace.resolveViewSpaceName(null), null);
     assert.equal(viewSpace.resolveViewSpaceName(otherSpace), otherSpace);
-    assert.equal(viewSpace.resolveViewSpaceName('(default)', { fallbackFirst: true }), otherSpace);
-    assert.equal(viewSpace.isDefaultLikeSpaceName('(default)'), true);
+    assert.equal(viewSpace.resolveViewSpaceName('', { fallbackFirst: true }), otherSpace);
+    assert.equal(viewSpace.isEmptySpaceValue(''), true);
+    assert.equal(viewSpace.isEmptySpaceValue('default'), false);
   });
 
   it('absent ?space= returns needsSpace even when a legacy named serveCtx is set', async () => {

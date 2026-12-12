@@ -65,7 +65,7 @@ Full environment recipe (PATH, hc version, reboot recovery): [docs/SETUP.md](../
 
 ## Registry relationship
 
-- Registry lives under `$AGENTFLEET_HOME` (`sessions.json`, `runs/`, …)
+- Registry lives under the space folder (`sessions.json`, `runs/`, …)
 - Herdr panes are **not** the registry — `aflt sync` persists last-known Herdr evidence without changing lifecycle `status` / `lastUsed`
 - `aflt adopt` moves live af panes into the right session-group spaces (app should be open)
 - After reboot, `--keep` tabs may return as shell-only; `aflt resume` relaunches into the existing tab

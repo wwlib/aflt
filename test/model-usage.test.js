@@ -264,11 +264,11 @@ describe('model-usage homes and records', () => {
   });
   after(() => fs.rmSync(fleet.tmp, { recursive: true, force: true }));
 
-  it('lists the fleet root, named spaces and an explicit AGENTFLEET_HOME once each', () => {
+  it('lists the fleet root, named spaces and an external home once each', () => {
     const homes = mu.listUsageHomes({ env: fleet.env });
-    assert.deepEqual(homes.map((h) => h.space), ['(default)', 'sp1', 'sp2', '(AGENTFLEET_HOME)']);
+    assert.deepEqual(homes.map((h) => h.space), ['(fleet root)', 'sp1', 'sp2', '(external home)']);
     const dup = mu.listUsageHomes({ env: { HOME: fleet.tmp, AGENTFLEET_HOME: path.join(fleet.root, 'spaces', 'sp1') } });
-    assert.deepEqual(dup.map((h) => h.space), ['(default)', 'sp1', 'sp2']);
+    assert.deepEqual(dup.map((h) => h.space), ['(fleet root)', 'sp1', 'sp2']);
   });
 
   it('records skip covered turns and keep unknown-token runs', () => {
@@ -298,7 +298,7 @@ describe('model-usage homes and records', () => {
     assert.equal(alpha.unknownRuns, 1);
     assert.deepEqual(alpha.tokens, { prompt: 1500, response: 300, total: 1800 });
     assert.equal(alpha.marker, 'OTHER');
-    assert.deepEqual(alpha.spaces, ['(default)']);
+    assert.deepEqual(alpha.spaces, ['(fleet root)']);
     assert.equal(alpha.models.length, 2);
     const composer = alpha.models.find((m) => m.model === 'Composer 2.5');
     assert.equal(composer.class, 'cursor-own');
@@ -321,7 +321,7 @@ describe('model-usage homes and records', () => {
     const bot = byBot.rows.find((r) => r.bot === 'alpha-bot');
     assert.equal(bot.runs, 2);
     assert.deepEqual(bot.projects, ['alpha']);
-    assert.deepEqual(bot.spaces, ['(default)']);
+    assert.deepEqual(bot.spaces, ['(fleet root)']);
 
     const byModel = report(fleet, { by: 'model' });
     const gpt = byModel.rows.find((r) => r.model === 'gpt-5');
@@ -355,9 +355,9 @@ describe('model-usage homes and records', () => {
     assert.equal(p.rows[0].project, 'Gamma');
     assert.equal(report(fleet, { project: '(no project)' }).totals.runs, 1);
     assert.equal(report(fleet, { space: 'sp1' }).totals.runs, 2);
-    assert.equal(report(fleet, { space: '(default)' }).totals.runs, 4);
-    assert.equal(report(fleet, { space: 'default' }).totals.runs, 4);
-    assert.equal(report(fleet, { space: '(AGENTFLEET_HOME)' }).totals.runs, 1);
+    assert.equal(report(fleet, { space: '(fleet root)' }).totals.runs, 4);
+    assert.equal(report(fleet, { space: 'root' }).totals.runs, 4);
+    assert.equal(report(fleet, { space: '(external home)' }).totals.runs, 1);
     assert.throws(() => report(fleet, { space: 'nope' }), (err) => err.code === 'USAGE_UNKNOWN_SPACE' && /unknown space: nope/.test(err.message));
   });
 
@@ -367,7 +367,7 @@ describe('model-usage homes and records', () => {
     fs.writeFileSync(path.join(broken, 'sessions.json'), '{ nope');
     const rep = report(fleet, { env: { HOME: fleet.tmp, AGENTFLEET_HOME: broken } });
     assert.equal(rep.warnings.length, 1);
-    assert.equal(rep.warnings[0].space, '(AGENTFLEET_HOME)');
+    assert.equal(rep.warnings[0].space, '(external home)');
     assert.equal(rep.totals.runs, 7);
     fs.rmSync(broken, { recursive: true, force: true });
   });
@@ -375,7 +375,7 @@ describe('model-usage homes and records', () => {
   it('text output: markers, unknown tokens, estimates, Cursor Other Models block', () => {
     const text = mu.formatUsageText(report(fleet));
     assert.match(text, /^aflt usage — space: all · project: all · since: all time · by: project, model/);
-    assert.match(text, /^OTHER\s+alpha\s+2 models\s+3\s+1\.5K\+\s+300\+\s+1\.8K\+\s+1m17s\+\s+\(default\)$/m);
+    assert.match(text, /^OTHER\s+alpha\s+2 models\s+3\s+1\.5K\+\s+300\+\s+1\.8K\+\s+1m17s\+\s+\(fleet root\)$/m);
     assert.match(text, /^own\s+Composer 2\.5\s+1\s+500\s+100\s+600\s+17s$/m);
     assert.match(text, /^\?\s+\(unrecorded\)\s+1\s+unknown\s+unknown\s+unknown\s+unknown$/m);
     assert.match(text, /^OTHER\s+gemini-3-pro\s+1\s+~100\s+~50\s+~150\s+unknown$/m);
@@ -418,7 +418,7 @@ describe('aflt usage CLI', () => {
       assert.ok(k in j, `missing ${k}`);
     }
     assert.deepEqual(j.filters, { space: null, project: null, since: null, by: null });
-    assert.deepEqual(j.spaces.map((s) => s.space), ['(default)', 'sp1', 'sp2', '(AGENTFLEET_HOME)']);
+    assert.deepEqual(j.spaces.map((s) => s.space), ['(fleet root)', 'sp1', 'sp2', '(external home)']);
     assert.deepEqual(Object.keys(j.classes), ['cursorOther', 'cursorOwn', 'cursorUnclassified', 'otherBackends']);
     assert.equal(j.classes.cursorUnclassified.tokens.total, null);
     assert.equal(j.totals.runs, 8);
@@ -459,7 +459,7 @@ describe('aflt usage CLI', () => {
       assert.deepEqual(j.spaces.map((s) => s.space), ['sp1']);
       assert.ok(j.classifier.otherModels.includes('rootonly'), 'config is read from the fleet root, not the space');
     }
-    const root = runCli(['--space', '(default)', 'usage', '--json'], env);
+    const root = runCli(['--space', '(fleet root)', 'usage', '--json'], env);
     assert.equal(root.status, 0, root.stderr);
     assert.equal(JSON.parse(root.stdout).totals.runs, 4);
   });

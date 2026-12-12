@@ -42,6 +42,7 @@ const notify = require('../lib/notify');
 const loopLib = require('../lib/loop');
 const runnerEnsure = require('../lib/loop-runner-ensure');
 const doctorLib = require('../lib/doctor');
+const { warnIfUserSetHome, markInternalHome } = require('../lib/home-internal');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
 const spaceRehome = require('../lib/space-rehome');
@@ -187,7 +188,7 @@ Usage:
                             Flags non-Cursor models run through Cursor (OTHER) and
                             subtotals them as "Cursor Other Models"; Copilot/OpenCode
                             are listed apart. --space here filters (fleet root =
-                            "(default)"). --since 30m|12h|7d|2w|YYYY-MM-DD|ISO.
+                            "(fleet root)" or "root"). --since 30m|12h|7d|2w|YYYY-MM-DD|ISO.
                             Approximate name heuristic; config.json "usage". See
                             docs/reference/model-usage.md.
   aflt dashboard [--serve] [--port 8787] [--host 127.0.0.1] [--json] [--capture-completions]
@@ -246,7 +247,7 @@ Usage:
                             Create/register an aflt project-memory git repo (local only;
                             never adds a remote, never commits). Writes README/.gitignore/
                             .aflt-memory.json / DOC-AGENT.md when missing; registers
-                            realpath as memoryRepo in $AGENTFLEET_HOME/config.json.
+                            realpath as memoryRepo in the space's config.json.
                             Idempotent on an existing memory repo. A folder that only holds
                             aflt-made content (e.g. an old space memory dir) needs no --force.
                             Refuses a non-empty
@@ -397,7 +398,7 @@ Usage:
   aflt task claim <id> [--as <session>] [--force] [--json] [--dry-run]
   aflt task done <id> [--as <session>] [--json] [--dry-run]
                             Shared task list. Append-only JSONL under
-                            $AGENTFLEET_HOME/tasks/<scope>.jsonl. Current state
+                            <space folder>/tasks/<scope>.jsonl. Current state
                             is folded from the events. Status: open, claimed,
                             in_progress, blocked, review, done, canceled.
                             Scope defaults to the actor's project, else fleet.
@@ -527,7 +528,7 @@ Usage:
                             unarchives archived descendants.
   aflt rm <title|id> [<title|id>...] [--keep-files] [--force] [--dry-run]
                             Remove session(s) and af-owned files under
-                            $AGENTFLEET_HOME (results/, plans/). Never deletes
+                            the space folder (results/, plans/). Never deletes
                             runs/<id>/ logs. Clears parent links on remaining
                             children. Exact id/title preferred. On a TTY, no exact
                             match with fuzzy candidates prompts to confirm/pick
@@ -564,7 +565,7 @@ Usage:
   aflt which-backend          Show auto-detected resume --all backend
   aflt setup [--apply] [--json] [--herdr] [--memory <path>] [--force]
                             Machine setup preview (default) or apply. Checks Node,
-                            CLI aliases on PATH, $AGENTFLEET_HOME, engines; never
+                            CLI aliases on PATH, the fleet folder, engines; never
                             edits shell rc files, never mutates sessions, never
                             installs engines or publishes packages. --apply performs
                             only needed actions (idempotent). --memory <path> runs
@@ -630,7 +631,7 @@ Usage:
                             [--force] [--allow-existing] [--create-worktree]
                             Run a multi-phase loop (plan→develop→eval→fix,
                             optional plan-next). Persists state under
-                            $AGENTFLEET_HOME/loops/<name>/.
+                            <space folder>/loops/<name>/.
                             --dry-run prints the plan (resolved cwd, permission
                             mode, model) without locking or running. A cwd that
                             is not a clean empty git repo, or that contains the
@@ -737,7 +738,7 @@ Usage:
                             failed phase; --no-run only resets it).
   aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]
                             macOS LaunchAgent for \`aflt dashboard --serve\`
-                            (KeepAlive; logs under $AGENTFLEET_HOME/logs).
+                            (KeepAlive; logs under <space folder>/logs).
                             install requires a named space (--space);
                             label/plist: dev.aflt.dashboard.<space>. --print shows
                             the plist without writing. Unsupported on non-macOS.
@@ -746,7 +747,8 @@ Usage:
                             plist for cleanup.
   aflt space list|ls [--json]
                             List named spaces under ~/.agentfleet/spaces/; marks
-                            current (null when none selected).
+                            current: the space selected for this one command
+                            (null when none).
   aflt space create <name> [--json]
                             Create ~/.agentfleet/spaces/<name> with a space-local
                             config.json (notify off, isolated memoryRepo — seeded as a local
@@ -754,13 +756,16 @@ Usage:
                             LaunchAgent label). No dashboard port: one
                             aflt dashboard views every space.
   aflt space current [--json]
-                            Print the current named space, or null when none.
+                            Print the space selected for this one command
+                            (--space or the project's .agentfleet.json), or null
+                            when none. There is no standing current space; the
+                            live view reads every space.
   aflt space remove <name> [--force] [--json]
                             Remove a named space directory. Refuses non-empty
                             without --force. Never removes the fleet root.
                             Does not check for sessions, a live dashboard, or
                             the LaunchAgent; deletes the whole dir including
-                            the default memory git repo (<space>/memory).
+                            the space's memory git repo (<space>/memory).
   aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
                             Zip a named space (read-only w.r.t. space/engine
                             data). Engine chats included by default; excludes
@@ -778,7 +783,7 @@ Usage:
                             --archive from space archive; with --apply purges
                             sessions then remove --force. Never stops processes
                             itself.
-  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME
+  aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME
                             [--dry-run] [--json] [--project NAME | --cwd PATH | --loop NAME]
                             Copy matching sessions, runs/, loops/, and message
                             logs into another space (creates the destination
@@ -856,25 +861,19 @@ Global flags:
   aflt wizard --list [--json] | <recipe> [--set ...] --dry-run|--print [--json]
                             List or preview recipes (no execution). --set model=ID
                             is checked with the engine (--no-check skips).
-  --space NAME            Select a named space (any position). Resolves
-                            AGENTFLEET_HOME to ~/.agentfleet/spaces/NAME when
-                            AGENTFLEET_HOME is unset. The only way to pick a
-                            space besides a project .agentfleet.json "space".
-                            Names: [A-Za-z0-9][A-Za-z0-9._-]*. Required for
-                            aflt new, aflt run, aflt loop init, aflt loop run,
-                            and service install unless the project records a
-                            space in .agentfleet.json or AGENTFLEET_HOME points
-                            at a non-root home. For aflt dashboard, --space only
-                            preselects the UI view. --interactive ignores it (it
-                            shows every project).
+  --space NAME            Select a named space (any position): its folder is
+                            ~/.agentfleet/spaces/NAME. The only ways to pick a
+                            space are this flag and a project .agentfleet.json
+                            "space". Names: [A-Za-z0-9][A-Za-z0-9._-]*.
+                            Required for aflt new, aflt run, aflt loop init,
+                            aflt loop run, and service install unless the
+                            project records a space in .agentfleet.json. For
+                            aflt dashboard, --space only preselects the UI view.
+                            --interactive ignores it (it shows every project).
+                            "Current space" (aflt space current) means only
+                            this selection for the one command.
 
 Environment:
-  AGENTFLEET_HOME         Registry dir (default: ~/.agentfleet fleet root that
-                            holds spaces/, or ~/.agentfleet/spaces/<name> when a
-                            space is selected and this is unset). Explicit
-                            non-default paths (tests, hermetic homes) are allowed
-                            without --space. Explicit value always wins for the
-                            directory.
   AGENTFLEET_REGISTRY     Override sessions.json path
   AGENTFLEET_ENGINE       Default engine for NEW sessions (cursor|copilot|opencode);
                             after --engine flag, before config.json / builtin
@@ -924,7 +923,7 @@ Environment:
   AGENTFLEET_MASTER       Team master id when known
   AGENTFLEET_PARENT       Set on spawned workers (master af id)
   AGENTFLEET_RESULT       Set on spawned workers / masters (handoff or summary path)
-  AGENTFLEET_PLAN         Set on masters (plan under $AGENTFLEET_HOME/plans/)
+  AGENTFLEET_PLAN         Set on masters (plan under <space folder>/plans/)
   AGENTFLEET_ROLE         Set on masters (master) when launched via aflt master
   AGENTFLEET_SEND_GRACE   Seconds for aflt wait to ignore stale done/idle after send
   AGENTFLEET_MSG_MAX_THREAD  Max messages per thread (default 6)
@@ -944,14 +943,14 @@ const SPACE_USAGE =
   '  aflt space remove <name> [--force] [--json]\n' +
   '  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]\n' +
   '  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]\n' +
-  '  aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+  '  aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
 
 const USAGE_TEXT =
   'usage: aflt usage [--space S] [--project P] [--since DUR|DATE] [--by project|bot|model] [--json]\n' +
   '  Read-only model usage across every space (runs, tokens, duration).\n' +
-  '  --space S       only this space ("(default)" = the fleet root); a filter, not a selection\n' +
+  '  --space S       only this space ("(fleet root)" or "root" = the fleet root); a filter, not a selection\n' +
   '  --project P     only this project (case-insensitive; "(no project)" for none)\n' +
   '  --since X       30m, 12h, 7d, 2w, YYYY-MM-DD (local midnight) or an ISO timestamp\n' +
   '  --by K          project | bot | model (default: project, then model)\n' +
@@ -1167,6 +1166,11 @@ async function main() {
     fail(err.message || String(err));
   }
   const stripped = stripSpaceFlag(rawArgv);
+  // AGENTFLEET_HOME is internal: tell an interactive shell once (stderr only,
+  // exit code unchanged), judged on the env as the user gave it. Children then
+  // inherit the aflt marker so they stay quiet.
+  warnIfUserSetHome(ORIGINAL_PROCESS_ENV, { argv: stripped.argv });
+  markInternalHome(process.env);
   const interactiveArgs = require('../lib/interactive/args');
   const ia = interactiveArgs.parseInteractiveArgv(stripped.argv);
   const liveView = ia.interactive && ia.argv.length === 0;
@@ -1501,7 +1505,7 @@ async function cmdInit(argv) {
   if (result.fleetHomeOverride) {
     const { from, to } = result.fleetHomeOverride;
     out.push(
-      `  WARNING: AGENTFLEET_HOME was set to ${from}; --isolated uses the project space at ${to} (unset AGENTFLEET_HOME in your shell when using --space).`
+      `  WARNING: AGENTFLEET_HOME was set to ${from}; --isolated uses the project space at ${to} (unset AGENTFLEET_HOME in your shell; pick a space with --space or .agentfleet.json).`
     );
   }
   if (result.isolation && result.isolation.ok) out.push('  isolation: ok (no parent repo, parent or global instructions, or shared space)');
@@ -2452,7 +2456,7 @@ function cmdUsage(argv, spaceOpt = {}) {
     return String(flags[key]);
   };
   if (spaceOpt.sawSpace && !spaceOpt.space) {
-    fail('--space needs a value (a space name, or "(default)" for the fleet root)', { json: asJson });
+    fail('--space needs a value (a space name, or "(fleet root)" for the fleet root)', { json: asJson });
   }
   const by = strFlag('by');
   if (by != null && !modelUsage.GROUP_BY.includes(by)) {
@@ -8772,7 +8776,7 @@ async function cmdDoctor(argv) {
   add('node', true, process.version);
   const spaceName = currentSpaceName();
   add('space', true, spaceName || '(none)');
-  add('agentfleet_home', true, fleetDir());
+  add('fleet_home', true, fleetDir());
   add('registry', true, fs.existsSync(registryPath()) ? registryPath() : `${registryPath()} (will create on first write)`);
   try {
     const eng = engine.resolveEngine({});
@@ -8886,7 +8890,7 @@ async function cmdDoctor(argv) {
     add('agent_docs', true, `status unavailable: ${err.message}`);
   }
   try {
-    const mixed = doctorLib.mixedDefaultFleetCheck(process.env, { strict });
+    const mixed = doctorLib.mixedFleetRootCheck(process.env, { strict });
     checks.push({
       name: mixed.name,
       ok: mixed.ok,
@@ -8896,12 +8900,14 @@ async function cmdDoctor(argv) {
     });
   } catch (err) {
     checks.push({
-      name: 'default_home_mixed',
+      name: 'fleet_root_mixed',
       ok: false,
       status: strict ? 'fail' : 'warn',
       detail: err.message || String(err),
     });
   }
+  // AGENTFLEET_HOME set in the user's shell: judged on the env before --space.
+  checks.push(doctorLib.homeEnvCheck(ORIGINAL_PROCESS_ENV || process.env));
   // copilot/hc optional for plain-only workflows — warn on old herdr-core but do not fail exit
   const legacyOk = checks
     .filter(
@@ -8920,12 +8926,13 @@ async function cmdDoctor(argv) {
           'notify',
           'memory_doc_agent',
           'agent_docs',
-          'default_home_mixed',
+          'fleet_root_mixed',
+          doctorLib.HOME_ENV_CHECK,
         ].includes(c.name)
     )
     .every((c) => c.ok);
   let ok = legacyOk;
-  const mixedEntry = checks.find((c) => c.name === 'default_home_mixed');
+  const mixedEntry = checks.find((c) => c.name === 'fleet_root_mixed');
   if (strict && mixedEntry && mixedEntry.status === 'fail') ok = false;
   let failed = [];
   const extended = strict || flags.port != null || flags.loop != null;
@@ -10316,12 +10323,12 @@ async function cmdSpace(argv) {
       }
     }
 
-    const fromArg = flags.from != null && flags.from !== true ? String(flags.from) : 'default';
+    const fromArg = flags.from != null && flags.from !== true ? String(flags.from) : 'root';
     const group = flags.group != null && flags.group !== true ? String(flags.group) : '';
     const toName = flags.to != null && flags.to !== true ? String(flags.to) : '';
     if (!group || !toName) {
       fail(
-        'usage: aflt space rehome --from default --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+        'usage: aflt space rehome --from root --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
           '       (with --project NAME | --cwd PATH | --loop NAME as required by --group)',
         { json: asJson }
       );

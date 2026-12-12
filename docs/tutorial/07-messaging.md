@@ -71,7 +71,7 @@ master team log under `messages/<masterId>.jsonl`.
 
 ## Tasks and handoffs
 
-Tasks are a shared list for the sessions in a space. The log is append-only JSONL at `$AGENTFLEET_HOME/tasks/<scope>.jsonl`. `aflt task list` and `task show` fold that log into the current task: id, title, body, status (`open`, `claimed`, `in_progress`, `blocked`, `review`, `done`, `canceled`), owner, createdBy, links, and history. Scope defaults to the acting session's project, otherwise `fleet`. `claim` and `done` need `--as <session>` or `AGENTFLEET_SESSION`.
+Tasks are a shared list for the sessions in a space. The log is append-only JSONL at `<space folder>/tasks/<scope>.jsonl`. `aflt task list` and `task show` fold that log into the current task: id, title, body, status (`open`, `claimed`, `in_progress`, `blocked`, `review`, `done`, `canceled`), owner, createdBy, links, and history. Scope defaults to the acting session's project, otherwise `fleet`. `claim` and `done` need `--as <session>` or `AGENTFLEET_SESSION`.
 
 Message types are `question`, `answer`, `note` (the default when `--type` is omitted), `blocked`, `handoff`, `status`, `review_request`, and `done`. A message with no type stays a note and does not change a task.
 

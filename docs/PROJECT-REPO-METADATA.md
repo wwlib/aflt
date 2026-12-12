@@ -133,7 +133,7 @@ userinfo / `.git` / trailing slashes).
 2. parent/master project
 3. `AFLT_PROJECT`
 4. source `.agentfleet.json` `"project"` / `"projectId"`
-5. `$AGENTFLEET_HOME/config.json` `"project"`
+5. `<space folder>/config.json` `"project"`
 6. **Unambiguous mapping inference** (memory metadata + local checkouts + git remotes / location containment) — only when exactly one project matches
 7. git-root basename
 8. cwd basename / `adhoc`

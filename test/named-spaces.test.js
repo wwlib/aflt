@@ -220,16 +220,16 @@ describe('named spaces', () => {
     assert.equal(fs.existsSync(j.path), false);
   });
 
-  it('remove never deletes the default home; rejects non-named targets', () => {
-    const defaultHome = path.join(home, '.agentfleet');
-    fs.mkdirSync(defaultHome, { recursive: true });
-    fs.writeFileSync(path.join(defaultHome, 'config.json'), '{}\n');
+  it('remove never deletes the fleet root; rejects non-named targets', () => {
+    const fleetRoot = path.join(home, '.agentfleet');
+    fs.mkdirSync(fleetRoot, { recursive: true });
+    fs.writeFileSync(path.join(fleetRoot, 'config.json'), '{}\n');
 
     // "default" is not under spaces/ unless created as a named space
     const r = af(['space', 'remove', 'default', '--force'], { AGENTFLEET_HOME: null });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /not found|not a named space/i);
-    assert.ok(fs.existsSync(path.join(defaultHome, 'config.json')));
+    assert.ok(fs.existsSync(path.join(fleetRoot, 'config.json')));
   });
 
   it('new spaces get isolated memory and no dashboard port', () => {

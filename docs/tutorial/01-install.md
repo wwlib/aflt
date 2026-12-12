@@ -48,7 +48,7 @@ aflt doctor --strict     # preflight: engines, home, optional --loop FILE; exit 
 
 ```bash
 aflt setup                 # non-mutating plan
-aflt setup --apply         # create $AGENTFLEET_HOME if missing; link aliases if needed
+aflt setup --apply         # create ~/.agentfleet if missing; link aliases if needed
 aflt setup --apply --herdr
 aflt setup --apply --memory ~/aflt-memory
 aflt setup --json
@@ -107,19 +107,17 @@ Completes `aflt`, `af`, and `agentfleet`.
 ## Try it
 
 Projects created with `aflt init` record a **space** in `.agentfleet.json`. When
-`AGENTFLEET_HOME` is unset and you did not pass `--space`, these commands apply
+you did not pass `--space`, these commands apply
 that space automatically (same as `aflt loop init`): **loop run**, **loop
 start**, **loop status**, **loop resume**, **loop approve**, **loop pause**, and
 **loop stop** apply that space from the project dir. Pass `--space <name>` when
-you need to override. An explicit `AGENTFLEET_HOME` still wins over the
-recorded space; when both conflict, the CLI prints a warning. `unset
-AGENTFLEET_HOME` in your shell when you want `--space` / auto-space to work.
+you need to override. Select spaces only with `--space` or `.agentfleet.json`;
+the CLI sets up the fleet folder itself for the processes it starts.
 
-For tutorials, use a throwaway space so doctor/setup inspect that home, not your
-default — **unset `AGENTFLEET_HOME`** unless you mean to override:
+For tutorials, use a throwaway space so doctor/setup inspect that space, not
+your real fleet state:
 
 ```bash
-unset AGENTFLEET_HOME
 npm install -g github:wwlib/aflt
 aflt space create tutorial   # if needed
 aflt --space tutorial doctor --json | head -c 400

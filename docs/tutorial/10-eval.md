@@ -121,4 +121,4 @@ aflt --space tutorial eval plateau --json
 aflt eval gate --json        # RUBRIC GUARD vs HEAD; run from a clean tree when possible
 ```
 
-When you intentionally measure in a checkout, prefer a throwaway `--out` dir and never point measure at a live fleet home (measure uses its own sandbox `AGENTFLEET_HOME`).
+When you intentionally measure in a checkout, prefer a throwaway `--out` dir and never point measure at a live fleet home (measure uses its own throwaway sandbox).

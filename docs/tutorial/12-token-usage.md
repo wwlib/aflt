@@ -16,16 +16,16 @@ Stay in the throwaway space: pass `--space tutorial`. There is **no** `usage` su
 After a headless `aflt run` (or when interactive turns are captured / backfilled), each turn may carry an optional `usage` object on the JSONL row under:
 
 ```text
-$AGENTFLEET_HOME/runs/<id>/turns.jsonl
+<space folder>/runs/<id>/turns.jsonl
 ```
 
 Aflt also writes a session rollup next to it:
 
 ```text
-$AGENTFLEET_HOME/runs/<id>/usage-summary.json
+<space folder>/runs/<id>/usage-summary.json
 ```
 
-In a named space, that home is `~/.agentfleet/spaces/tutorial` (unless you set `AGENTFLEET_HOME` yourself — an explicit home always wins).
+In a named space, that folder is `~/.agentfleet/spaces/tutorial`.
 
 Find the run directory for a session:
 
@@ -222,7 +222,6 @@ aflt --space tutorial turns backfill --engine all --json
 
 ```bash
 aflt space create tutorial
-unset AGENTFLEET_HOME
 aflt --space tutorial space current
 aflt --space tutorial run "usage-probe" --engine cursor \
   --prompt "Reply with the single word pong and nothing else." \

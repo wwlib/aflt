@@ -13,16 +13,15 @@
 ## Selection
 
 ```bash
-unset AGENTFLEET_HOME
 aflt --space tutorial <command> …
 ```
 
 - Global `--space NAME` may appear in any position. It is the only way to pick a space besides a project's `.agentfleet.json` `"space"`; the old `AFLT_SPACE` environment variable is ignored (a terminal shows a one-line note when it is still set)
-- When a space is selected and `AGENTFLEET_HOME` is **unset** → `$HOME/.agentfleet/spaces/<NAME>`
-- Explicit `AGENTFLEET_HOME` still wins for the directory; the space name can still be tracked. When both disagree, the CLI warns and uses `AGENTFLEET_HOME`. `unset AGENTFLEET_HOME` when you want `--space` or project auto-space to select the fleet home.
+- A selected space lives in `$HOME/.agentfleet/spaces/<NAME>`; the CLI sets up that folder itself for the processes it starts (loop runners, workers, the MCP server)
+- "Current space" (`aflt space current`, `current` in `aflt space ls --json`) means only the `--space` / `.agentfleet.json` selection of this one command. There is no standing current space; the live view (`aflt --interactive`) has none
 - Names: `[A-Za-z0-9][A-Za-z0-9._-]*`
 - **No `--space` and no project space** → fleet root (`~/.agentfleet`) is not a usable home for session creators **or** for common reads (`aflt ls`, `timeline`, `orphans`, `children`, `inbox`, `export`, `sync`, `loop status`). Those refuse with `FLEET_SPACE_REQUIRED` and list available spaces (or a create hint). `aflt new` / `run` / `loop init` / `loop run` and `service install` also refuse unless `.agentfleet.json` sets `space` or you select a named space. **`aflt dashboard`** serves every named space from one process (UI picker / `?space=`; `--space` preselects only). **`aflt --interactive`** shows every named space; it ignores `--space` (press `P` to show one project). `aflt space *`, `doctor`, `setup`, and `dashboard --snapshot` stay ungated.
-- **`aflt init --isolated`** with `AGENTFLEET_HOME` set: init uses the **project space home** for that command and prints a warning naming old and new paths (no hard error). The **shell variable stays set**, so later commands still honor `AGENTFLEET_HOME` until you `unset` it.
+- **`aflt init --isolated`** always uses the project's own space folder for that command. If a leftover shell setting redirects the fleet folder elsewhere, init warns naming the old and new paths (no hard error); remove that setting from your shell (the CLI warns about it too).
 
 ## Commands
 
@@ -31,7 +30,7 @@ aflt space list [--json]      # alias: aflt space ls
 aflt space create <name> [--json]
 aflt space current [--json]
 aflt space remove <name> [--force] [--json]
-aflt space rehome --from default|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
+aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
     [--project NAME | --cwd PATH | --loop NAME]
 aflt space rehome --undo MANIFEST [--dry-run] [--json]
 ```
@@ -80,9 +79,9 @@ current: tutorial
   tutorial  …/.agentfleet/spaces/tutorial  port=-  label=dev.aflt.dashboard.tutorial
 ```
 
-Without a space selected, `space current` prints `(none)` (JSON: `space: null`, `label: null`).
+Without a `--space` / `.agentfleet.json` selection for this command, `space current` prints `(none)` (JSON: `space: null`, `label: null`). "Current" never means a standing choice: each command selects its own.
 
-`aflt space ls` is an alias of `space list`. `aflt space ls --json` returns `{ "current": null | "<name>", "spaces": [ { "name", "path", "current", "port", … } ] }` — no `(default)` row for the fleet root. The Herdr panel's space picker reads this.
+`aflt space ls` is an alias of `space list`. `aflt space ls --json` returns `{ "current": null | "<name>", "spaces": [ { "name", "path", "current", "port", … } ] }` — no row for the fleet root. The Herdr panel's space picker reads this.
 
 ### Remove (safe cleanup of this tutorial)
 
@@ -107,21 +106,21 @@ Use **`space rehome`** when a project's sessions, runs, loop state, and message 
 
 ```bash
 # Plan only — writes nothing
-aflt space rehome --from default --group project --project tutorial --to tutorial --dry-run
+aflt space rehome --from root --group project --project tutorial --to tutorial --dry-run
 
 # Move matching fleet-root artifacts into the tutorial space (creates the space if missing)
-aflt space rehome --from default --group project --project tutorial --to tutorial
+aflt space rehome --from root --group project --project tutorial --to tutorial
 
 # By checkout path or loop name
-aflt space rehome --from default --group cwd --cwd "$PWD" --to my-space
-aflt space rehome --from default --group loop --loop hello-aflt --to hello-space
+aflt space rehome --from root --group cwd --cwd "$PWD" --to my-space
+aflt space rehome --from root --group loop --loop hello-aflt --to hello-space
 ```
 
 Behavior:
 
 - **Copy → verify → delete** from the source home; never deletes until each copy is verified.
 - Moves **registry rows**, `runs/<id>/`, `loops/<name>/`, and `messages/` logs for the selected group; **session `cwd` values are unchanged** (projects are not relocated).
-- **`--from default`** is the fleet root `~/.agentfleet` when `AGENTFLEET_HOME` is unset (rehome source only — not a selectable space); **`--from <space>`** uses that named space as the source.
+- **`--from root`** is the fleet root `~/.agentfleet` (rehome source only — the fleet root is not a space); **`--from <space>`** uses that named space as the source. A space literally named `root` is a normal space and wins that name.
 - **Skips** sessions whose cwd is missing, temp dirs like `af-pn-repo-*`, or loops whose work cwd is gone (listed in the plan).
 - **Refuses** when the destination already has the same session id; **warns** on live Herdr tabs or a live loop `runner.lock`.
 - Writes a manifest under `<source>/rehome/`; **`aflt space rehome --undo MANIFEST`** restores from the backup (does not invent data).
@@ -130,8 +129,7 @@ Does not restart dashboards or Herdr.
 
 ## Project space from `aflt init`
 
-`aflt init` writes the space name into `.agentfleet.json`. With `AGENTFLEET_HOME`
-unset, **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`**,
+`aflt init` writes the space name into `.agentfleet.json`. **`aflt loop run`**, **`start`**, **`status`**, **`resume`**, **`approve`**,
 **`pause`**, and **`stop`** apply that space automatically when no `--space` has
 already selected one, and the command runs from the project (or when run/start
 receives a definition path under it). `--space` still wins when set.
@@ -144,7 +142,6 @@ dashboard is needed for loops to run. There is one dashboard for every space;
 `--space` only picks which space it shows first:
 
 ```bash
-unset AGENTFLEET_HOME
 aflt --space tutorial dashboard   # preselects ?space=tutorial
 ```
 

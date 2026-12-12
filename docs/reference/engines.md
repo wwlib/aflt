@@ -6,7 +6,7 @@ See also: [engine × mode capability matrix](../CAPABILITIES.md), [setup](../SET
 
 ## Engines (Cursor + Copilot + OpenCode)
 
-**New-session precedence:** `--engine` → `AGENTFLEET_ENGINE` → `$AGENTFLEET_HOME/config.json` `defaultEngine` → builtin **`cursor`**. Existing sessions always keep their recorded `engine`.
+**New-session precedence:** `--engine` → `AGENTFLEET_ENGINE` → `<space folder>/config.json` `defaultEngine` → builtin **`cursor`**. Existing sessions always keep their recorded `engine`.
 
 ```bash
 aflt engine                  # print current default + source

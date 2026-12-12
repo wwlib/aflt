@@ -66,9 +66,8 @@ lifecycle status, a colored runtime dot, and relative last-used. Group headers
 - Do not dock into shipped `main`; use the `af` layout (`layout.switch`).
 - aflt space ≠ Herdr space: Herdr's `spaces()` are app workspaces. Panel code
   names the aflt one `afltSpace`.
-- Herdr's `exec` uses your real environment: `AGENTFLEET_HOME` still wins over
-  `--space` for the directory. The picker always passes `--space` once a named
-  space is selected.
+- Herdr's `exec` uses your real environment. The picker always passes `--space`
+  once a named space is selected; select spaces only that way.
 
 ## Done when
 

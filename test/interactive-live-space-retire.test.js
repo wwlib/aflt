@@ -355,6 +355,26 @@ describe('live view: zip and delete a space', () => {
       assert.deepEqual(zips(), []);
       assert.ok(fs.existsSync(homeOf('alpha')));
     });
+
+    it('an AGENTFLEET_HOME exported in the shell that points at the space itself: a notice naming it, nothing zipped or deleted', async () => {
+      makeSpace('alpha');
+      const admin = makeAdmin({ baseEnv: cleanBaseEnv({ AGENTFLEET_HOME: homeOf('alpha') }) });
+      const store = makeStore(admin);
+      await startOn(store, 'alpha');
+      const o = store.state.overlay;
+      assert.equal(o.type, 'notice');
+      assert.match(o.lines[0], /AGENTFLEET_HOME pointing at this space/);
+      assert.match(o.lines[0], /unset AGENTFLEET_HOME/);
+      assert.deepEqual(zips(), []);
+      assert.ok(fs.existsSync(homeOf('alpha')));
+    });
+
+    it('an AGENTFLEET_HOME that aflt set itself (marker present) does not block the pre-check', () => {
+      makeSpace('alpha');
+      const admin = makeAdmin({ baseEnv: cleanBaseEnv({ AGENTFLEET_HOME: homeOf('alpha'), AFLT_HOME_INTERNAL: '1' }) });
+      const pre = admin.precheck('alpha');
+      assert.equal(pre.ok, true, JSON.stringify(pre));
+    });
   });
 
   describe('the question', { skip: ZIP_SKIP }, () => {

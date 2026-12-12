@@ -12,7 +12,7 @@ Off unless a URL is set. Sources (env overrides config for url/key/header):
 
 | Source | Keys |
 |--------|------|
-| `$AGENTFLEET_HOME/config.json` | `notify.url`, optional `notify.key`, optional `notify.header` |
+| `<space folder>/config.json` | `notify.url`, optional `notify.key`, optional `notify.header` |
 | Environment | `AFLT_NOTIFY_URL`, `AFLT_NOTIFY_KEY`, `AFLT_NOTIFY_HEADER` |
 
 Default auth header: `Authorization: Bearer <key>`. A custom `header` / `AFLT_NOTIFY_HEADER` sends the raw key.

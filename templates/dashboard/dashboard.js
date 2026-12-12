@@ -21,19 +21,19 @@ function withDashboardSpaceQuery(href) {
   return href + join + 'space=' + encodeURIComponent(dashboardViewSpaceName);
 }
 
-function isDefaultLikeSpaceName(raw) {
+/** Empty means "no space chosen"; any other value (even "default") is a plain space name. */
+function isEmptySpaceValue(raw) {
   if (raw == null) return true;
-  const s = String(raw).trim();
-  return s === '' || s === 'default' || s === '(default)';
+  return String(raw).trim() === '';
 }
 
 /**
- * Named-space rows only (drop any legacy null/(default) entries).
+ * Named-space rows only (drop any entry without a name).
  * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
  */
 function namedSpaceRows(rows) {
   return (Array.isArray(rows) ? rows : []).filter(function (r) {
-    return r && r.name != null && !isDefaultLikeSpaceName(r.name);
+    return r && r.name != null && !isEmptySpaceValue(r.name);
   });
 }
 
@@ -90,11 +90,11 @@ function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
   for (let i = 0; i < list.length; i++) {
     names[String(list[i].name)] = true;
   }
-  if (preferServe && serveName != null && !isDefaultLikeSpaceName(serveName)) {
+  if (preferServe && serveName != null && !isEmptySpaceValue(serveName)) {
     const sn = String(serveName).trim();
     if (names[sn]) return sn;
   }
-  if (preferred != null && !isDefaultLikeSpaceName(preferred)) {
+  if (preferred != null && !isEmptySpaceValue(preferred)) {
     const want = String(preferred).trim();
     if (names[want]) return want;
   }
@@ -105,14 +105,14 @@ function pickViewSpaceName(spaces, preferredOrOpts, maybeOpts) {
 /**
  * Ensure the Space dropdown includes the currently viewed `?space=` name even
  * when that space was missing from the API option list (e.g. symlink not yet
- * enumerated). Does not mark it as the serve space. Never adds a (default) row.
+ * enumerated). Does not mark it as the serve space. Never adds a fleet-root row.
  *
  * @param {Array<{name?: string|null, label?: string, serve?: boolean}>} rows
  * @param {string|null|undefined} viewSpaceName
  */
 function ensureViewedSpaceOption(rows, viewSpaceName) {
   const list = namedSpaceRows(rows);
-  const want = isDefaultLikeSpaceName(viewSpaceName) ? null : String(viewSpaceName).trim();
+  const want = isEmptySpaceValue(viewSpaceName) ? null : String(viewSpaceName).trim();
   if (want == null) return list;
   const has = list.some(function (r) {
     return r && String(r.name) === want;
@@ -2306,7 +2306,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     GRAPH_ZOOM_MIN, GRAPH_ZOOM_MAX, GRAPH_FIT_ZOOM_MAX, GRAPH_FIT_PADDING,
     GRAPH_LABEL_BELOW, GRAPH_LABEL_Y_OFFSET, GRAPH_LABEL_CHAR_WIDTH, GRAPH_LABEL_LINE_HEIGHT,
     makingOfHref, makingOfSessionHref, withDashboardSpaceQuery, ensureViewedSpaceOption,
-    isDefaultLikeSpaceName, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, CHOOSE_SPACE_HTML, graphNodeBounds,
+    isEmptySpaceValue, namedSpaceRows, pickViewSpaceName, NO_SPACES_EMPTY_HTML, CHOOSE_SPACE_HTML, graphNodeBounds,
     clampGraphSpread, graphForceParams, clampGraphZoom, fitGraphView, zoomGraphView, panGraphView,
     graphViewTransform, clampTimelineWindow, resolveTimelineWindow, formatTimelineAxisLabel,
     zoomTimelineWindow, panTimelineWindow, layoutTimelineMarkers, maxTimelineLaneCount,
@@ -2678,7 +2678,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         const params = new URLSearchParams(window.location.search);
         if (!params.has(VIEW_SPACE_QUERY)) return undefined;
         const raw = params.get(VIEW_SPACE_QUERY);
-        if (isDefaultLikeSpaceName(raw)) return null;
+        if (isEmptySpaceValue(raw)) return null;
         return String(raw).trim();
       } catch (_) {
         return undefined;
@@ -2688,7 +2688,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     function readSavedViewSpace() {
       try {
         const saved = localStorage.getItem(VIEW_SPACE_STORAGE);
-        if (!isDefaultLikeSpaceName(saved) && saved != null && String(saved).trim()) {
+        if (!isEmptySpaceValue(saved) && saved != null && String(saved).trim()) {
           return String(saved).trim();
         }
       } catch (_) {
@@ -2699,7 +2699,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
 
     function resolveInitialViewSpacePick() {
       const fromUrl = parseViewSpaceFromUrl();
-      // Explicit named ?space= wins. Absent / default-like: defer to the server
+      // Explicit named ?space= wins. Absent / empty: defer to the server
       // (named serve space) then localStorage — do not fetch ?space=saved yet so a
       // per-space dashboard opened at / still lands on its serve space.
       if (fromUrl !== undefined && fromUrl !== null) return fromUrl;
