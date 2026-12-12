@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.6 (2026-12-12)
+
 - **Added: zip and delete a space from the live view (#87)** — `S` in `aflt --interactive` opens a picker of every space (name, loops, sessions); `enter` runs one guided flow with `archiveSpace` and `retireSpace` called directly (no CLI shell-out): a dry run without a zip (anything in the way becomes a plain notice, nothing written), the zip (path and size shown), a dry run against that zip (a zip is kept if something changed meanwhile), then a question where you type the space's name. Only the exact name runs the applied retire with that zip (never `--no-archive`); `esc` or a wrong name deletes nothing and says where the zip is. The live view never stops a process: busy sessions, active loops, an environment override (checked against the environment aflt was started with, `baseEnv`), a per-space LaunchAgent or dashboard, an unpushed memory folder or a stale zip each get a sentence saying what to do. No space is special-cased: any named space can be zipped and deleted and `retireSpace`'s own checks decide. New `lib/interactive/live/space-admin.js` (`createSpaceAdmin`: `precheck`, `zip`, `plan`, `retire`, `explainBlockers`); store overlays `spaces` and `notice`; new help area *Spaces*. `S` is listed last in the footer so `P projects` and `d dashboard` still stay at 100 columns. Docs: `docs/interactive-tui.md`, `docs/how-to/retire-a-space.md`. Tests: test/interactive-live-space-retire.test.js.
 
 ## 1.15.5 (2026-12-10)
