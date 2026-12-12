@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.7" src="https://img.shields.io/badge/version-1.15.7-blue"/>
+  <img alt="version 1.15.8" src="https://img.shields.io/badge/version-1.15.8-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.7):** the home variable aflt sets for its own child processes is internal only, and a value set by the user gets a one-time warning and an `aflt doctor` warning; there is no default space: `~/.agentfleet` is the fleet root, which `aflt usage` labels `(fleet root)` (#87, #88). Two `aflt doctor --json` checks were renamed (#88) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.8):** pressing `S` in the live view now checks for `zip` and `unzip` before the space picker opens, and the wizard checks your git identity (`user.name` / `user.email`) before a recipe that makes commits starts; `aflt doctor` reports both as advisory warnings (#93, #94) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 

@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.8 (2026-12-12)
+
 - **Fixed: `S` (zip and delete a space) checks for `zip` and `unzip` first (#93)** — pressing `S` now looks for both programs before the space picker opens. If one is missing, a notice names it, gives install hints (`sudo apt install zip unzip`, `sudo dnf install zip unzip`, `brew install zip unzip`) and says nothing was zipped or deleted; before, the flow ran its check and failed only after a space was picked. `aflt doctor` gets an advisory `archive_tools` row (a warning, never a failure). `aflt space archive` is unchanged. New `lib/prechecks.js` (`archiveToolsStatus`, `archiveToolsCheck`); `createSpaceAdmin(...).tools()`. Tests: `test/prechecks.test.js`.
 - **Fixed: the wizard checks the git identity before it starts (#94)** — a recipe that makes commits (both built-in ones) now checks `user.name` and `user.email` as soon as the summary is ready, from the project folder's point of view (its own git config, the global config, or `GIT_AUTHOR_*` / `GIT_COMMITTER_*` / `EMAIL`). When one is missing the flow shows a question with the exact `git config --global user.name "Your Name"` / `user.email "you@example.com"` commands and the choices *I set it, check again*, *Change a setting…* and *Cancel*; nothing is created or committed and aflt never sets an identity for you. Before, the first commit failed partway through the recipe. `aflt doctor` gets an advisory `git_identity` row (a warning, never a failure). New start-flow screen `git-identity`, fact `gitIdentity`, `start-flow.recipeCommits`, `prechecks.gitIdentityStatus` / `gitIdentityLines` / `gitIdentityCheck`. Tests: `test/prechecks.test.js`, `test/wizard-start-flow.test.js`.
 
