@@ -596,11 +596,16 @@ describe('aflt space restore', () => {
       const { r, payload } = afJson([
         'space',
         'restore',
-        tiny([{ name: 'space/link', data: target, mode: 0o120777 }]),
+        tiny([
+          { name: 'space/link', data: target, mode: 0o120777 },
+          { name: 'space/odd[1]*?', data: target, mode: 0o120777 },
+          { name: 'space/odd1x', data: 'kept' },
+        ]),
         '--json',
       ]);
       assert.equal(r.status, 0, r.stderr + r.stdout);
-      assert.deepEqual(payload.skippedSymlinks, ['space/link']);
+      assert.deepEqual(payload.skippedSymlinks, ['space/link', 'space/odd[1]*?']);
+      assert.equal(fs.readFileSync(path.join(spacePath('tiny'), 'odd1x'), 'utf8'), 'kept', 'glob characters in a symlink name do not hide other files');
       assert.ok(payload.warnings.some((w) => w.code === 'symlinks_skipped'));
       assert.equal(fs.existsSync(path.join(spacePath('tiny'), 'link')), false);
       assert.deepEqual(fs.readdirSync(target), []);
