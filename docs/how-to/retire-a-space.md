@@ -130,6 +130,7 @@ shasum -a 256 <archive.zip>
 
 `aflt --interactive`, press `S`, pick the space, `enter`. The live view calls the same `archiveSpace` and `retireSpace` as the commands above, in this order:
 
+0. A look for the `zip` and `unzip` programs the moment you press `S`, before the picker opens. If one is missing you get a notice with install hints (`sudo apt install zip unzip`, `brew install zip unzip`) and nothing happens. `aflt space archive` needs the same two programs, and `aflt doctor` reports them as `archive_tools`.
 1. A check with no zip. If it finds anything in the way, you get a plain notice and nothing is written.
 2. The zip (path and size shown).
 3. The check again, with that zip.

@@ -79,6 +79,8 @@ function quickValues(env, sets = {}) {
 }
 
 /** Answers the start flow would otherwise ask for: keeps the recipe's default folder and name. */
+// A git identity is set here; the real check reads the machine's git (see test/prechecks.test.js).
+const GIT_OK = () => ({ ok: true, missing: [], name: 'T', email: 't@t.t' });
 const QUICK_SETS = { engine: 'cursor', projectsDir: '~/aflt-projects', project: 'quick-cli' };
 
 function recordingUi() {
@@ -161,7 +163,7 @@ describe('wizard executor: headless run of a recipe', () => {
 
     // The flow sees the unfinished setup and says where it picks up.
     let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
-    st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true }));
+    st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true, gitIdentity: GIT_OK }));
     assert.equal(st.screen, 'summary');
     assert.ok(flow.summaryLines(st).some((l) => /Picks up from: Writing the plan from the brief/.test(l)), flow.summaryLines(st).join('\n'));
 
@@ -190,7 +192,7 @@ describe('wizard executor: headless run of a recipe', () => {
 
     const b = quickValues(env, { model: 'sonnet-4' });
     let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'sonnet-4' }, env });
-    st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true }));
+    st = flow.withFacts(flow.takeEffects(st).state, ex.gatherFacts(st, { env, engineInstalled: () => true, gitIdentity: GIT_OK }));
     assert.ok(flow.summaryLines(st).some((l) => /Runs again with your new settings: Saved your AI settings/.test(l)), flow.summaryLines(st).join('\n'));
 
     const before = sh.calls.length;
@@ -294,7 +296,7 @@ describe('wizard executor: facts for the summary', () => {
     const sh = fakeShell(env, values);
     await ex.executeRecipe({ recipe, values, env, runner: sh.runner, afJs: '/X/af.js', ui: recordingUi().ui });
     let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
-    const facts = ex.gatherFacts(st, { env, engineInstalled: () => true });
+    const facts = ex.gatherFacts(st, { env, engineInstalled: () => true, gitIdentity: GIT_OK });
     assert.equal(facts.projectDirExists, true);
     assert.equal(facts.existingLoop.name, 'quick-cli');
     assert.equal(facts.nextFreeName, 'quick-cli-2');
@@ -313,7 +315,7 @@ describe('wizard executor: facts for the summary', () => {
   it('an engine that is not installed is said plainly before anything runs', () => {
     const env = tmpEnv();
     let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, model: 'auto' }, env });
-    const facts = ex.gatherFacts(st, { env, engineInstalled: (e) => e !== 'cursor' });
+    const facts = ex.gatherFacts(st, { env, engineInstalled: (e) => e !== 'cursor', gitIdentity: GIT_OK });
     st = flow.withFacts(flow.takeEffects(st).state, facts);
     assert.equal(st.screen, 'engine-missing');
     const q = flow.currentQuestion(st);
@@ -359,7 +361,7 @@ describe('wizard executor: suggested project name', () => {
     const env = tmpEnv();
     fs.mkdirSync(path.join(env.HOME, '.agentfleet', 'spaces', 'taken-name'), { recursive: true });
     let st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { ...QUICK_SETS, project: 'taken-name', model: 'auto' }, env });
-    const facts = ex.gatherFacts(st, { env, engineInstalled: () => true });
+    const facts = ex.gatherFacts(st, { env, engineInstalled: () => true, gitIdentity: GIT_OK });
     assert.equal(facts.projectDirExists, false);
     assert.equal(facts.nameTaken, 'space');
     assert.equal(facts.nextFreeName, 'taken-name-2');

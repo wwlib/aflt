@@ -230,7 +230,7 @@ describe('start flow: questions', () => {
   it('every screen that waits for the user is a visible question (no hidden prompts)', () => {
     const env = tmpEnv();
     const base = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { model: 'auto' }, env, fromLive: true });
-    const screens = ['kind', 'task', 'recipe', 'model', 'engine', 'summary', 'change', 'exists', 'engine-missing'];
+    const screens = ['kind', 'task', 'recipe', 'model', 'engine', 'summary', 'change', 'exists', 'engine-missing', 'git-identity'];
     for (const screen of screens) {
       const st = flow.withModels({ ...base, screen, facts: { ...INSTALLED, nextFreeName: 'x-2' } }, 'cursor', { models: MODELS });
       const q = flow.currentQuestion(st);
@@ -576,7 +576,7 @@ function flowStrings(env) {
     const facts = { ...INSTALLED, nextFreeName: 'x-2', existingLoop: { name: 'x', statusText: 'running' }, progress: { unfinished: true, resumeLabel: 'Checking the plan', changed: ['Saved your AI settings'] } };
     const base = flow.withModels(flow.createStartFlow({ recipes, recipeId: entry.id, sets: { model: 'auto' }, env, fromLive: true }), 'cursor', { source: 'live', models: MODELS });
     const st = { ...base, facts };
-    for (const screen of ['kind', 'task', 'recipe', 'model', 'engine', 'summary', 'change', 'exists', 'engine-missing']) {
+    for (const screen of ['kind', 'task', 'recipe', 'model', 'engine', 'summary', 'change', 'exists', 'engine-missing', 'git-identity']) {
       addQ(flow.currentQuestion({ ...st, screen }));
       addQ(flow.currentQuestion({ ...st, screen, modelExpanded: true }));
     }

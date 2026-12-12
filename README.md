@@ -57,7 +57,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Registry** — atomic `sessions.json` plus runs/, results/, plans/, messages/, docs/ under the space folder.
 - **Engines** — Cursor CLI, GitHub Copilot CLI and OpenCode; precedence `--engine` → `AGENTFLEET_ENGINE` → `config.json` → `cursor`.
 - **Modes** — interactive (Herdr by default when `hc` is on PATH) or headless `aflt run` / `spawn`.
-- **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it asks first, and stops nothing for you).
+- **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it checks for `zip` and `unzip` first, asks before deleting, and stops nothing for you); the wizard checks your git `user.name` / `user.email` before its first commit and tells you how to set them.
 - **Herdr** — `hc` terminals, desktop app spaces/tabs, the bundled `af-sessions` panel, in-tab reboot recovery.
 - **Orchestration** — `aflt master`, `spawn [--detach]`, `children`, `wait`, `result [--require-fresh]`, `tail`, `send`, `stop`.
 - **Loop** — `aflt loop` multi-phase eval/fix runner with `run`, `script` and `plan-next` phases ([hello-aflt](examples/loops/hello-aflt/) example).
