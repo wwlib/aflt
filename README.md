@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.5" src="https://img.shields.io/badge/version-1.15.5-blue"/>
+  <img alt="version 1.15.6" src="https://img.shields.io/badge/version-1.15.6-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.5):** `aflt usage` merges a model's slug and display-name forms into one row — for example `claude-opus-5-5-high` and `Claude Opus 5.5 300K High` now count together, labelled with the display name, and `--json` model rows list the recorded names (#68) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.6):** in the live view, `S` opens a picker of every space and runs one guided flow that zips the space and deletes it — it shows a dry run first, keeps the zip if something changed meanwhile, and asks you to type the space name; it never stops a process, and anything in the way gets a sentence saying what to do (#87) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
