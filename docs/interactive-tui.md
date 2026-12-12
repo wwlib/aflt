@@ -111,6 +111,7 @@ On a loop (or one of its steps) the project is the loop's sessions: the loop its
 
 A space is a whole fleet home (every project in it), not one project. `S` lists every space with its loop and session counts; `enter` on one starts:
 
+0. **Tools.** The moment you press `S`, aflt checks that the `zip` and `unzip` programs are installed. If one is missing, a notice names it and shows how to install it (`sudo apt install zip unzip`, `sudo dnf install zip unzip`, `brew install zip unzip`), and the space picker does not open. `aflt doctor` shows the same check as `archive_tools`.
 1. **Check.** Nothing is written. If anything is in the way, a notice says what and what to do, and stops.
 2. **Zip.** The whole space (sessions, run logs, loops, memory folder, and the Cursor/Copilot chats) goes to one zip in `~/aflt-archives`. The path and size are shown.
 3. **Check again** against that zip. A problem that appeared meanwhile is shown the same way; the zip is kept.

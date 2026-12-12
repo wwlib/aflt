@@ -42,6 +42,7 @@ const notify = require('../lib/notify');
 const loopLib = require('../lib/loop');
 const runnerEnsure = require('../lib/loop-runner-ensure');
 const doctorLib = require('../lib/doctor');
+const prechecksLib = require('../lib/prechecks');
 const { warnIfUserSetHome, markInternalHome } = require('../lib/home-internal');
 const serviceLib = require('../lib/service');
 const spaceLib = require('../lib/space');
@@ -8908,6 +8909,10 @@ async function cmdDoctor(argv) {
   }
   // AGENTFLEET_HOME set in the user's shell: judged on the env before --space.
   checks.push(doctorLib.homeEnvCheck(ORIGINAL_PROCESS_ENV || process.env));
+  // Advisory: zip/unzip (zip and delete a space) and the git identity (the wizard's commits).
+  for (const row of [prechecksLib.archiveToolsCheck(process.env), prechecksLib.gitIdentityCheck({ cwd: process.cwd(), env: process.env })]) {
+    checks.push({ name: row.name, ok: row.ok, status: row.status, detail: row.detail });
+  }
   // copilot/hc optional for plain-only workflows — warn on old herdr-core but do not fail exit
   const legacyOk = checks
     .filter(
@@ -8928,6 +8933,8 @@ async function cmdDoctor(argv) {
           'agent_docs',
           'fleet_root_mixed',
           doctorLib.HOME_ENV_CHECK,
+          'archive_tools',
+          'git_identity',
         ].includes(c.name)
     )
     .every((c) => c.ok);

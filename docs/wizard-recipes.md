@@ -87,6 +87,8 @@ To start the loop, end the recipe with an `aflt` step running `aflt loop start .
 
 `git push` is refused unless the step sets `allowPush: true`; the summary's git line then says the recipe may push.
 
+**Git identity.** A recipe that makes commits (any step with `commits: true` or a `git commit` command) needs git's `user.name` and `user.email`. The start flow checks them once the summary is ready, from the project folder (its own config, the global config, or `GIT_AUTHOR_*` / `GIT_COMMITTER_*` / `EMAIL`), before any step runs. When one is missing it asks a question that shows the exact `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"` commands (leave out `--global` for one project) with *I set it, check again*, *Change a setting…* and *Cancel*. aflt never sets an identity itself. `aflt doctor` shows the same check as `git_identity`.
+
 ### Older recipes
 
 Recipes written for the step-list wizard still load and run:
