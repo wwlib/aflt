@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.9 (2026-12-12)
+
 - **Fixed: live view wording and number formatting (#97)** — a finished, failed or stopped loop's details now say `Started 09:08 · ran 1h 20m` and `Cost: …` instead of `… so far` and `Cost so far: …` ("so far" stays while the loop is not over). A `plan-next` step reads "planning next steps" only while it runs; before it starts it reads "not started" like any other pending step. The Limits line pluralizes runs ("1 run", "9 runs"; a limit of "1 agent run"). Token counts use one format everywhere, with an uppercase `M` for millions so they are not read as minutes: the live view now uses the `aflt usage` formatter (`lib/usage.js` `formatTokenCount`, so thousands under 100k keep one decimal, e.g. `12.5k`), and `aflt usage` and the dashboard Loops rows and Tokens line print `6.1M tok` instead of `6.1m tok`. The score after the last passed step is that step's own eval score (in the Dec 12 end-to-end run, the mock eval really scored 20 for m0 to m7; the later `eval` step scored 98.3 and `live-eval` 99.2), so it is now labeled: `Last: m0-init passed (eval score 20)`, and the step details say `Eval score: 20`. Tests: `test/tui-wording-97.test.js`.
 
 ## 1.15.8 (2026-12-12)
