@@ -2354,6 +2354,15 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     const viewHistoryBtn = document.getElementById('view-history');
     const viewGraphBtn = document.getElementById('view-graph');
     const viewLoopsBtn = document.getElementById('view-loops');
+    const viewUsageBtn = document.getElementById('view-usage');
+    const usageViewEl = document.getElementById('usage-view');
+    const usageBodyEl = document.getElementById('usage-body');
+    const usageUpdatedEl = document.getElementById('usage-updated');
+    const usageSpaceSel = document.getElementById('usage-space');
+    const usageProjectSel = document.getElementById('usage-project');
+    const usageSinceSel = document.getElementById('usage-since');
+    const usageBySel = document.getElementById('usage-by');
+    const usageRefreshBtn = document.getElementById('usage-refresh');
     const loopsListEl = document.getElementById('loops-list');
     const loopsDefinitionsEl = document.getElementById('loops-definitions');
     const loopsDetailEl = document.getElementById('loops-detail');
@@ -5486,18 +5495,25 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     let loopsLoading = false;
 
     function setView(name) {
-      currentView = name === 'graph' ? 'graph' : name === 'loops' ? 'loops' : 'history';
+      currentView =
+        name === 'graph' ? 'graph' : name === 'loops' ? 'loops' : name === 'usage' && !snapshotData ? 'usage' : 'history';
       const graph = currentView === 'graph';
       const loops = currentView === 'loops';
-      setShown(historyViewEl, !graph && !loops);
+      const usage = currentView === 'usage';
+      setShown(historyViewEl, !graph && !loops && !usage);
       setShown(graphViewEl, graph);
       setShown(loopsViewEl, loops);
+      setShown(usageViewEl, usage);
       toggleBtnClass(viewHistoryBtn, 'active', currentView === 'history');
       toggleBtnClass(viewGraphBtn, 'active', graph);
       toggleBtnClass(viewLoopsBtn, 'active', loops);
+      toggleBtnClass(viewUsageBtn, 'active', usage);
       if (viewHistoryBtn) viewHistoryBtn.setAttribute('aria-pressed', String(currentView === 'history'));
       if (viewGraphBtn) viewGraphBtn.setAttribute('aria-pressed', String(graph));
       if (viewLoopsBtn) viewLoopsBtn.setAttribute('aria-pressed', String(loops));
+      if (viewUsageBtn) viewUsageBtn.setAttribute('aria-pressed', String(usage));
+      if (usage) startUsagePolling();
+      else stopUsagePolling();
       if (typeof document.querySelector === 'function') {
         const shell = document.querySelector('.shell');
         if (shell && shell.setAttribute) shell.setAttribute('data-view', currentView);
@@ -5505,10 +5521,21 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       if (stage) {
         stage.setAttribute(
           'aria-label',
-          graph ? 'activity graph' : loops ? 'loops' : 'session history'
+          graph ? 'activity graph' : loops ? 'loops' : usage ? 'model usage' : 'session history'
         );
       }
       updateHerdrRemoteNote();
+      if (usage) {
+        // Usage reads every space, so it works with no named space too.
+        stopLoop();
+        dismissGraphTooltip();
+        setShown(statsEl, true);
+        if (typeof document.querySelector === 'function') {
+          setShown(document.querySelector('.sparks'), true);
+        }
+        refreshUsageView();
+        return;
+      }
       if (hasNoSpaces(state)) {
         // firstState calls setView after applyState; do not re-show side chrome.
         stopLoop();
@@ -5540,6 +5567,76 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           renderDetail();
         }
       }
+    }
+
+    /* ---------- usage view (#85): the data of aflt usage, server-rendered ---------- */
+
+    const USAGE_POLL_MS = 15000;
+    let usageTimer = 0;
+    let usageSeq = 0;
+    let usageChoicesKey = '';
+
+    function usageQuery() {
+      const params = new URLSearchParams();
+      params.set('html', '1');
+      if (usageSpaceSel && usageSpaceSel.value) params.set('usageSpace', usageSpaceSel.value);
+      if (usageProjectSel && usageProjectSel.value) params.set('project', usageProjectSel.value);
+      if (usageSinceSel && usageSinceSel.value) params.set('since', usageSinceSel.value);
+      if (usageBySel && usageBySel.value) params.set('by', usageBySel.value);
+      return params.toString();
+    }
+
+    function setUsageOptions(select, first, values) {
+      if (!select) return;
+      const keep = select.value;
+      const list = values.slice();
+      if (keep && list.indexOf(keep) < 0) list.push(keep);
+      select.innerHTML =
+        '<option value="">' + esc(first) + '</option>' +
+        list.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+      select.value = keep;
+    }
+
+    function fillUsageChoices(choices) {
+      if (!choices) return;
+      const key = JSON.stringify([choices.spaces, choices.projects]);
+      if (key === usageChoicesKey) return;
+      usageChoicesKey = key;
+      setUsageOptions(usageSpaceSel, 'All spaces', choices.spaces || []);
+      setUsageOptions(usageProjectSel, 'All projects', choices.projects || []);
+    }
+
+    async function refreshUsageView() {
+      if (!usageBodyEl || snapshotData) return;
+      const seq = ++usageSeq;
+      try {
+        const response = await fetch('/api/usage?' + usageQuery(), { cache: 'no-store' });
+        const data = await response.json().catch(function () { return {}; });
+        if (seq !== usageSeq) return;
+        if (!response.ok) {
+          usageBodyEl.innerHTML = '<div class="empty usage-error">' + esc(data.error || 'Could not load usage') + '</div>';
+          return;
+        }
+        fillUsageChoices(data.choices);
+        usageBodyEl.innerHTML = data.html || '';
+        if (usageUpdatedEl) usageUpdatedEl.textContent = 'updated ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        if (seq !== usageSeq) return;
+        usageBodyEl.innerHTML = '<div class="empty usage-error">Could not load usage: ' + esc(err && err.message ? err.message : err) + '</div>';
+      }
+    }
+
+    function startUsagePolling() {
+      if (usageTimer) return;
+      usageTimer = setInterval(function () {
+        if (currentView === 'usage') refreshUsageView();
+      }, USAGE_POLL_MS);
+    }
+
+    function stopUsagePolling() {
+      if (!usageTimer) return;
+      clearInterval(usageTimer);
+      usageTimer = 0;
     }
 
     function setLoopsFormStatus(msg, isError) {
@@ -6004,6 +6101,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     if (viewHistoryBtn) viewHistoryBtn.addEventListener('click', function () { setView('history'); });
     if (viewGraphBtn) viewGraphBtn.addEventListener('click', function () { setView('graph'); });
     if (viewLoopsBtn) viewLoopsBtn.addEventListener('click', function () { setView('loops'); });
+    if (viewUsageBtn) viewUsageBtn.addEventListener('click', function () { setView('usage'); });
+    [usageSpaceSel, usageProjectSel, usageSinceSel, usageBySel].forEach(function (sel) {
+      if (sel) sel.addEventListener('change', function () { refreshUsageView(); });
+    });
+    if (usageRefreshBtn) usageRefreshBtn.addEventListener('click', function () { refreshUsageView(); });
+    if (snapshotData && viewUsageBtn) setShown(viewUsageBtn, false);
 
     if (loopsNewBtn) {
       loopsNewBtn.addEventListener('click', function () {
@@ -6696,16 +6799,16 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           const raw = String(params.get('view') || '')
             .trim()
             .toLowerCase();
-          if (raw === 'graph' || raw === 'loops' || raw === 'history') return raw;
+          if (raw === 'graph' || raw === 'loops' || raw === 'history' || raw === 'usage') return raw;
         }
         const hash = String(window.location.hash || '')
           .replace(/^#/, '')
           .trim()
           .toLowerCase();
-        if (hash === 'graph' || hash === 'loops' || hash === 'history') return hash;
+        if (hash === 'graph' || hash === 'loops' || hash === 'history' || hash === 'usage') return hash;
         if (hash.indexOf('view=') === 0) {
           const v = hash.slice(5);
-          if (v === 'graph' || v === 'loops' || v === 'history') return v;
+          if (v === 'graph' || v === 'loops' || v === 'history' || v === 'usage') return v;
         }
       } catch (_) {
         /* ignore */
@@ -6722,6 +6825,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           ? data.defaultView
           : 'history');
       if (want === 'graph') setView('graph');
+      else if (want === 'usage') setView('usage');
       else if (want === 'loops') {
         setView('loops');
         const rows = (data.loops && data.loops.loops) || [];

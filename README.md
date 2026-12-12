@@ -65,7 +65,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
 - **Model usage** — `aflt usage`: which projects, bots and models ran across every space, with non-Cursor models run through Cursor flagged and subtotaled (Cursor Other Models).
-- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph and Loops views (a viewer).
+- **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph, Loops and Usage views (a viewer; Usage shows the data of `aflt usage` across every space).
 - **Memory** — opt-in `aflt memory` repo: per-project timelines and a root `DASHBOARD.md` in a local git tree; new spaces get their own, set up at `aflt space create`.
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.

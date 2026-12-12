@@ -30,6 +30,7 @@
           <button type="button" id="view-history" class="active" aria-pressed="true">History</button>
           <button type="button" id="view-graph" aria-pressed="false">Graph</button>
           <button type="button" id="view-loops" aria-pressed="false">Loops</button>
+          <button type="button" id="view-usage" aria-pressed="false">Usage</button>
         </div>
         <label class="sort-control" for="history-sort">Sort
           <select id="history-sort">
@@ -172,6 +173,36 @@
         <div class="hint loops-hint">
           Loops run in the background on their own; this page only shows them · Approve, Resume and Retry start the loop again if nothing is running it · definitions save under this space’s loops/definitions
         </div>
+      </div>
+      <div id="usage-view" class="usage-view" hidden>
+        <div class="usage-toolbar">
+          <label class="usage-filter" for="usage-space">Space
+            <select id="usage-space" aria-label="Usage space filter"><option value="">All spaces</option></select>
+          </label>
+          <label class="usage-filter" for="usage-project">Project
+            <select id="usage-project" aria-label="Usage project filter"><option value="">All projects</option></select>
+          </label>
+          <label class="usage-filter" for="usage-since">Since
+            <select id="usage-since" aria-label="Usage time window">
+              <option value="">All time</option>
+              <option value="24h">Last 24 hours</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+          </label>
+          <label class="usage-filter" for="usage-by">Group by
+            <select id="usage-by" aria-label="Usage grouping">
+              <option value="">Project, then model</option>
+              <option value="project">Project</option>
+              <option value="bot">Bot</option>
+              <option value="model">Model</option>
+            </select>
+          </label>
+          <button type="button" id="usage-refresh" class="loops-btn subtle">Refresh</button>
+          <span class="usage-updated" id="usage-updated" aria-live="polite"></span>
+        </div>
+        <p class="usage-scope">Read-only, the same data as <code>aflt usage</code>, across every space. The Space picker at the top does not filter this view.</p>
+        <div id="usage-body" class="usage-body" aria-live="polite"><div class="empty">Loading usage…</div></div>
       </div>
     </main>
     <aside class="panel" id="panel">
