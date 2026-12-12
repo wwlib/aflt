@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.7):** `AGENTFLEET_HOME` is internal only — aflt sets it for the processes it starts, and a user-set value gets a one-time warning and an `aflt doctor` warning — and there is no default space: `~/.agentfleet` is the fleet root, which `aflt usage` labels `(fleet root)` (#87, #88). Two `aflt doctor --json` checks were renamed (#88) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.7):** the home variable aflt sets for its own child processes is internal only, and a value set by the user gets a one-time warning and an `aflt doctor` warning; there is no default space: `~/.agentfleet` is the fleet root, which `aflt usage` labels `(fleet root)` (#87, #88). Two `aflt doctor --json` checks were renamed (#88) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
