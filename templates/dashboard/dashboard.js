@@ -1556,7 +1556,7 @@ function formatLoopUsage(usage) {
       const rounded = k >= 100 ? Math.round(k) : Math.round(k * 10) / 10;
       return String(rounded).replace(/\.0$/, '') + 'k';
     }
-    return String(Math.round((v / 1000000) * 10) / 10).replace(/\.0$/, '') + 'm';
+    return String(Math.round((v / 1000000) * 10) / 10).replace(/\.0$/, '') + 'M';
   }
   const parts = [];
   if (total != null) parts.push(approx + fmtTok(total) + ' tok');
@@ -1608,7 +1608,7 @@ function formatLoopRowUsage(usage) {
   if (Number.isFinite(total)) {
     bits.push(
       (usage.accuracy === 'estimated' ? '~' : '') +
-        (total >= 1e6 ? (Math.round(total / 1e5) / 10) + 'm' : total >= 1e3 ? Math.round(total / 1e3) + 'k' : String(total)) +
+        (total >= 1e6 ? (Math.round(total / 1e5) / 10) + 'M' : total >= 1e3 ? Math.round(total / 1e3) + 'k' : String(total)) +
         ' tok'
     );
   }
@@ -5168,7 +5168,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           const rounded = k >= 100 ? Math.round(k) : Math.round(k * 10) / 10;
           return String(rounded).replace(/\.0$/, '') + 'k';
         }
-        return String(Math.round((v / 1000000) * 10) / 10).replace(/\.0$/, '') + 'm';
+        return String(Math.round((v / 1000000) * 10) / 10).replace(/\.0$/, '') + 'M';
       }
       let bit = approx + fmtTok(total) + ' tok';
       if (summary.promptToResponse != null && Number(summary.promptToResponse) > 0) {
