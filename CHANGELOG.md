@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.14 (2026-12-13)
+
 - **Docs: sync with main (1.15.13)** — docs-only; no code change. Brings the user docs in line with #75 to #111: the live-view quick start (header "all projects", grouped loops, footer keys, the dashboard line and git-identity screen of the start flow, Usage tab, and `loop pause` / `stop` applying the project space from the cwd), `docs/interactive-tui.md` (the `R` key, the footer text and priorities, the extra start-flow screens), tutorials 01, 03, 09, 11 (archive, retire and restore), 12 and 13 (`aflt usage` exists; the claim that it does not is removed; zip, unzip and git-identity FAQs), 14 and the tutorial index, `docs/reference/` setup-doctor, named-spaces and loop-runner, `docs/screenshots.md` (`d` starts the dashboard; the Usage view), `docs/agent-primer.md` (`space current`), new dated sections in `docs/whats-new.md` and `docs/making-of-aflt.md` for 1.15.1 to 1.15.13, the README tests badge, and `AGENTS.md` (the *Unreleased* list is now a shipped list for 1.12.0 to 1.15.13, plus entries for #77 and #97 and `restore` in the space command list).
 
 ## 1.15.13 (2026-12-12)

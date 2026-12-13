@@ -1,6 +1,6 @@
 {
   "name": "aflt",
-  "version": "1.15.13",
+  "version": "1.15.14",
   "description": "Track, resume, and headlessly run Cursor, Copilot, and OpenCode CLI sessions",
   "bin": {
     "agentfleet": "bin/af.js",
