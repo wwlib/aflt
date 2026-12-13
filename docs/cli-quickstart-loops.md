@@ -2,6 +2,8 @@
 
 A hands-on walkthrough: install aflt, start the **Tile Quest RPG** recipe from `aflt --interactive`, watch the loop in the live view and the dashboard, review it with `aflt making-of`, and play the game. Screenshots are from a real Copilot Auto run on 6 December 2026 (America/New_York) that created `~/aflt-projects/retro-rpg-tui`.
 
+The text describes aflt 1.15.13. The screenshots predate some later changes (wording and a few extra keys in the live view, the engine and project folder questions, the dashboard's Usage button); where a screenshot and the text differ, the text is current.
+
 Aligned with [tutorial/01-install.md](tutorial/01-install.md), [SETUP.md](SETUP.md), [interactive-tui.md](interactive-tui.md) (canonical live-view and start-flow reference), and [tutorial/09-loops.md](tutorial/09-loops.md).
 
 The same loop commands still work from the CLI without the live view — see [hello-aflt from the CLI](#hello-aflt-from-the-cli) below. Self-improve loop (worktree + verify tiers): [self-improve-runbook.md](self-improve-runbook.md).
@@ -80,7 +82,7 @@ This opens the start flow immediately (loop from a recipe, or a one-off task) �
 
 Select **Tile Quest RPG example** (hint: *longer; story, art, 8 milestones*). The recipe id is `retro-rpg-example`. **Quick CLI example** (`quick-example`) is the shorter built-in loop.
 
-After the recipe, the wizard asks **Which agent should do the work?** (Cursor or Copilot; this recipe defaults to Copilot). That question is not in this screenshot set. Next it asks which model.
+After the recipe, the wizard asks **Which agent should do the work?** (Cursor or Copilot; this recipe defaults to Copilot). That question is not in this screenshot set. Next it asks which model, then the project folder (see section 7).
 
 ## 6. Pick a model
 
@@ -106,6 +108,8 @@ On a first run, with no existing `retro-rpg`, the wizard asks for the project fo
 
 The summary lists every other setting: folder (new), AI, approvals, tools, limits, git, and brief. This recipe's defaults are **Never stops to ask you**, agents run commands without asking each time, no limits, and *Makes local commits; never pushes*. **Start** begins the steps. **Change a setting…** returns to the summary after an edit. **Esc** goes back one question (from the first question it cancels).
 
+Because this recipe makes commits, the wizard also checks your git identity as soon as the summary is ready. If `user.name` or `user.email` is missing it shows the exact `git config --global user.name "Your Name"` / `git config --global user.email "you@example.com"` command for each missing value instead of the summary, with *I set it, check again*, *Change a setting…* and *Cancel*. Nothing is created or committed until it passes, and aflt never sets an identity for you.
+
 ## 9. Watch the setup steps
 
 ![Wizard progress: brief, project folder, AI settings, starting docs, then Writing the plan from the brief](images/quickstart-loops/06-wizard-progress.png)
@@ -116,7 +120,7 @@ One line per step, including **Writing the plan from the brief…** (an AI call;
 
 ![Live view for project retro-rpg-tui: the loop is running, m0-init working, steps m1–plan-next not started](images/quickstart-loops/07-live-view-running.png)
 
-The header shows the one project (`retro-rpg-tui`). The left list is the loop and its steps — here **m0-init** is running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next). The right pane shows status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row: `p` pause, `x` stop, `m` model, `l` log, `M` making-of, `n` new, `d` dashboard (opens it, starting it if needed), `?` help, `q` quit.
+The live view shows every project at once: the header reads *aflt · all projects* (with *N needs you* when something does), and the list is grouped by project (*Loops · retro-rpg-tui*; the screenshot, from an older build, shows one project and no group name). The left list is the loop and its steps — here **m0-init** is running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next; a step that has not started reads *not started*, including plan-next). The right pane shows status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row: `p` pause, `x` stop, `m` model, `L` limits, `l` log, `M` making-of, `A` archive, `D` delete, `n` new, `P` projects, `v` show archived, `d` dashboard (opens it, starting it if needed), `?` help, `q` quit, plus `S` (zip and delete a space) and `R` (restore a zipped space). A narrow terminal drops the least important ones first; `?` always lists every key.
 
 The loop keeps running in the background if you quit the live view. `?` is the full key reference. Details: [interactive-tui.md](interactive-tui.md).
 
@@ -130,7 +134,7 @@ The wizard already started the dashboard and showed its address. Open that addre
 aflt dashboard
 ```
 
-One dashboard shows every space. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken).
+One dashboard shows every space. Pick `retro-rpg-tui` in the **Space** dropdown, or open `http://127.0.0.1:8787/?space=retro-rpg-tui` (use the port the command prints if 8787 is taken). The header toggle has four views: History, Graph, Loops and **Usage** (the data of `aflt usage` across every space; the screenshots below were taken before it was added).
 
 ![Dashboard Graph view for space retro-rpg-tui: the project, loop master, loop-init session, and running m0-init](images/quickstart-loops/08-dashboard-graph-early.png)
 
@@ -142,7 +146,7 @@ Loops tab, still on m0-init (*Scaffold*). The phase tree lists the rest as pendi
 
 ![Dashboard Graph with the live view overlaid: m0-init completed, m1-art running](images/quickstart-loops/10-dashboard-graph-and-live-view.png)
 
-A little later: m0-init is completed (blue), **m1-art** is working. The live view (updated 13:20) shows step 2 of 11, *Last: m0-init passed (score 1)*, and cost so far (487k tokens · 1 run).
+A little later: m0-init is completed (blue), **m1-art** is working. The live view (updated 13:20) shows step 2 of 11, *Last: m0-init passed (score 1)* (current aflt labels it *eval score 1*), and cost so far (487k tokens · 1 run).
 
 ## 12. See exactly how it was built (making of)
 
@@ -172,7 +176,7 @@ Mid-run making-of (m3-npcs still running): 76 AI calls, 108 tool calls, 7.8 minu
 
 ![Dashboard Graph and live view after the loop finished: every phase node completed, live view shows finished in 37m 46s](images/quickstart-loops/12-dashboard-graph-finished.png)
 
-When the loop finishes, Graph shows one completed node per phase. The live view (updated 14:05) says *finished* — 37m 46s, 22.9M tokens, 11 runs, *Last: plan-next passed*. The footer then offers **`c`** to continue with new steps.
+When the loop finishes, Graph shows one completed node per phase. The live view (updated 14:05) says *finished* — 37m 46s, 22.9M tokens, 11 runs, *Last: plan-next passed* (current aflt words the finished loop's details as *Started … · ran 37m …* and *Cost: …* instead of *so far*). The footer then offers **`c`** to continue with new steps.
 
 ![Completed making-of for retro-rpg-tui: 389 AI calls, 600 tool calls, 37.5 minutes, 11 commits](images/quickstart-loops/13-making-of-complete.png)
 
@@ -293,9 +297,9 @@ aflt --space td-copilot loop start .agentfleet/loop.json --json   # starts a bac
 aflt --interactive                                               # watch it (optional; shows every project)
 ```
 
-The runner logs to `<home>/logs/loop-<name>.log`.
+The runner logs to `<space folder>/logs/loop-<name>.log`.
 
-Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` from the project dir (the project's `.agentfleet.json` selects the space). **`loop pause`** and **`loop stop`** need `--space` when the loop lives in a named space (e.g. `aflt --space td-copilot loop stop hello-aflt`).
+Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` / `loop pause` / `loop stop` from the project dir (the project's `.agentfleet.json` selects the space). From any other folder pass `--space` (e.g. `aflt --space td-copilot loop stop hello-aflt`).
 
 ### Non-default: copy M0 in with a script (`hello-aflt-seeded`)
 

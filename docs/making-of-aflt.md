@@ -1,6 +1,6 @@
 # Making of aflt
 
-This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main is release **1.15.0**: the merge of [PR #67](https://github.com/wwlib/aflt/pull/67) (`b19f051`, 2026-12-10 07:12 -0500), right after [PR #66](https://github.com/wwlib/aflt/pull/66) (`dedc39b`, 07:02:11 -0500).
+This is the history of the **aflt** project itself — how AgentFleet grew from a session registry into a fleet orchestrator with loops, spaces, and a terminal UI. It is not the loop review page (`aflt making-of` / dashboard **Making of**); that feature appears here only as a product beat. Sources: git history, merged PRs, CHANGELOG, and README. Current main is release **1.15.13**: the merge of [PR #111](https://github.com/wwlib/aflt/pull/111) (`99b6d2f`, 2026-12-12 23:43 -0500), right after [PR #110](https://github.com/wwlib/aflt/pull/110) (`261203e`, 23:35:46 -0500).
 
 | Date | Beat | Pointer |
 |------|------|---------|
@@ -18,6 +18,9 @@ This is the history of the **aflt** project itself — how AgentFleet grew from 
 | 2026-12-07 | Green CI, this page, quick start rebuilt around TUI screenshots, README trimmed to reference pages | PRs #39, #35, #40–#44 → v1.12.0 |
 | 2026-12-09 | Loop eval / needs-human / protected-path fixes, every phase in History, named eval gates; dashboard serves by default; live view archive/delete and freeze fix | PRs #53–#63, #49 → v1.13.0, v1.14.0 |
 | 2026-12-10 | Loops snapshot, cross-loop `waitFor`, `aflt loop reload` | PRs #64–#67 → v1.15.0 (`b19f051`) |
+| 2026-12-10 (evening) | Docs sync; live view keys after a start flow; space memory at create; `aflt usage` across spaces | PRs #69, #75–#86 → v1.15.1–1.15.5 (`eb04917`) |
+| 2026-12-12 | Zip and delete a space from the live view; `AGENTFLEET_HOME` internal, no default space; zip and git prechecks; wording; dashboard Usage view; `aflt space restore`; leftovers | PRs #87–#109 → v1.15.6–1.15.12 (`6f20b6c`) |
+| 2026-12-12 (night) | `R` restores a zipped space in the live view | PRs #110, #111 → v1.15.13 (`99b6d2f`) |
 
 ```mermaid
 timeline
@@ -34,6 +37,9 @@ timeline
     7 Dec 2026 : Green CI and v1.12.0 : Quick start rebuilt, README split into reference pages
     9 Dec 2026 : Loop eval fixes and named gates, v1.13.0 : Dashboard serves by default, live view archive, v1.14.0
     10 Dec 2026 : Loops snapshot, waitFor, loop reload : v1.15.0
+    10 Dec 2026 evening : Docs sync and live view key fix : aflt usage across spaces and v1.15.5
+    12 Dec 2026 : Zip and delete a space, AGENTFLEET_HOME internal : Dashboard Usage view and aflt space restore : v1.15.12
+    12 Dec 2026 night : R restores a space in the live view : v1.15.13
 ```
 
 ## Inception — 11 November 2026
@@ -126,5 +132,15 @@ The evening simplifies the dashboard and steadies the live view. [PR #49](https:
 ## Loops that wait and reload — 10 December 2026
 
 Three features land in half an hour, then a release. [PR #64](https://github.com/wwlib/aflt/pull/64) (06:40 ET) lets `aflt dashboard --snapshot` capture the Loops view (`--view loops`, `--loop <name>`), with loop details embedded so the saved file works offline (issue #52). [PR #65](https://github.com/wwlib/aflt/pull/65) adds phase `waitFor` dependencies on other loops, phases or files in the same space: an unmet dependency keeps the loop at step `wait` with no agent call, and failures, cycles or a timeout go to `needs_human` (issue #51). [PR #66](https://github.com/wwlib/aflt/pull/66) adds `aflt loop reload`, which applies an operator's edit to a protected loop config between steps of a running loop instead of failing the phase (the rest of issue #46). [PR #67](https://github.com/wwlib/aflt/pull/67) (07:12 ET, `b19f051`) releases **1.15.0**.
+
+## Usage across spaces — 10 December 2026, evening
+
+After the first docs sync ([PR #69](https://github.com/wwlib/aflt/pull/69), 16:27 ET, 1.14.0 plus the loop features of the morning), the day turns to what real use shows. [PR #75](https://github.com/wwlib/aflt/pull/75) (16:41 ET, issue #74) fixes a live view that came back from a start flow but ignored every key: a progress spinner's prompt had paused stdin, and the handoff now resumes it; it ships with a test that runs the real live view inside a pseudo-terminal. [PR #78](https://github.com/wwlib/aflt/pull/78) (17:56 ET, issue #73) makes `aflt space create` seed the space's own memory repo and lets `aflt memory init` accept a folder that holds only aflt-made files. [PR #80](https://github.com/wwlib/aflt/pull/80) (18:29 ET, issue #77) prunes resolved `needs-human` files by the timestamp in their name, not by file time. [PR #82](https://github.com/wwlib/aflt/pull/82) (19:35 ET, issue #68) adds **`aflt usage`**: runs, tokens and duration per project, bot or model across every space, flagging non-Cursor models run through Cursor and subtotaling them as **Cursor Other Models**, the quota Andrew was watching; [PR #84](https://github.com/wwlib/aflt/pull/84) (19:54 ET) merges a model's slug and display-name forms into one row. Each fix is released at once as a patch: **1.15.1** to **1.15.5** ([PRs #76](https://github.com/wwlib/aflt/pull/76), [#79](https://github.com/wwlib/aflt/pull/79), [#81](https://github.com/wwlib/aflt/pull/81), [#83](https://github.com/wwlib/aflt/pull/83), [#86](https://github.com/wwlib/aflt/pull/86), the last at 20:18 ET).
+
+## Zip, delete and restore a space — 12 December 2026
+
+An end-to-end test run on 12 December, and the zip made from it, drive the day. [PR #89](https://github.com/wwlib/aflt/pull/89) (05:22 ET, issue #87) gives the live view **`S`**: pick a space, a check with nothing written, a zip in `~/aflt-archives`, a second check against it, then type the space's name to delete it; the live view never stops a process for you. [PR #90](https://github.com/wwlib/aflt/pull/90) (05:52 ET, issues #87 and #88) makes `AGENTFLEET_HOME` internal plumbing (a value exported in your shell now gets a warning and a `doctor` row) and says plainly that `~/.agentfleet` is the **fleet root**, not a default space (`aflt usage` labels it `(fleet root)`). [PR #99](https://github.com/wwlib/aflt/pull/99) (12:35 ET) checks for `zip` and `unzip` before `S` opens its picker and checks git's `user.name` and `user.email` before a recipe that commits starts. [PR #102](https://github.com/wwlib/aflt/pull/102) (16:13 ET, issue #97) fixes wording and number formats in the live view (`Started 09:08 · ran 1h 20m`, `Cost:`, `eval score 20`, `6.1M tok`), and [PR #101](https://github.com/wwlib/aflt/pull/101) (16:27 ET, issue #85) adds the **Usage** view to the dashboard, read through the same code as the CLI. [PR #103](https://github.com/wwlib/aflt/pull/103) (16:42 ET, issue #96) adds **`aflt space restore <zip>`**, the way back from a zip: it checks the archive before writing, never merges, and moves an overwritten space to `restore-backups` instead of deleting it. [PR #105](https://github.com/wwlib/aflt/pull/105) (17:30 ET, issues #95 and #98) makes a delete also remove the wizard's saved progress and the Doc Bot queue entries of the space (and say what it keeps), labels script and short-circuited steps honestly in the archive manifest, and gives a space's own memory repo a first commit and one commit per loop transition. The patch releases are **1.15.6** to **1.15.12** ([PRs #91](https://github.com/wwlib/aflt/pull/91), [#92](https://github.com/wwlib/aflt/pull/92), [#100](https://github.com/wwlib/aflt/pull/100), [#104](https://github.com/wwlib/aflt/pull/104), [#107](https://github.com/wwlib/aflt/pull/107), [#108](https://github.com/wwlib/aflt/pull/108), [#109](https://github.com/wwlib/aflt/pull/109)); the last is at 17:38 ET.
+
+The day closes with the other half of `S`. [PR #110](https://github.com/wwlib/aflt/pull/110) (23:35 ET, issue #106) adds **`R`** to the live view: pick a zip or type a path, read in plain words what the restore will do, and press enter. [PR #111](https://github.com/wwlib/aflt/pull/111) (23:43 ET, `99b6d2f`) releases **1.15.13**.
 
 From a registry that kept Cursor chats alive after reboot, aflt became the place that names spaces, runs multi-phase loops with real evals, records what the engines did, and hands a human (or another agent) a single command surface for the fleet.

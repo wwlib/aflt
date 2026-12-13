@@ -30,6 +30,9 @@ aflt space list [--json]      # alias: aflt space ls
 aflt space create <name> [--json]
 aflt space current [--json]
 aflt space remove <name> [--force] [--json]
+aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
+aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]
+aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]
 aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
     [--project NAME | --cwd PATH | --loop NAME]
 aflt space rehome --undo MANIFEST [--dry-run] [--json]
@@ -99,6 +102,17 @@ removed space tutorial
 ```
 
 Only force-remove the **tutorial** (or other throwaway) space you created for this guide — not the fleet root itself.
+
+### Archive, retire and restore
+
+For a space you want to keep a copy of before deleting it, `space archive` zips it (sessions, runs, loops, memory folder and, by default, the engine chats; default folder `~/aflt-archives`), `space retire` is the checked, dry-run-first delete, and `space restore <zip>` brings a zipped space back (same name, or `--as NAME`; it never merges into or silently overwrites an existing space, and `--overwrite` moves the old folder to `~/.agentfleet/restore-backups` instead of deleting it). Try it on the throwaway space:
+
+```bash
+aflt space archive tutorial --json                    # prints the zip path
+aflt space restore ~/aflt-archives/<that zip> --dry-run   # checks the zip, writes nothing
+```
+
+The live view does the same with keys: `S` zips a space and deletes it (it checks for `zip` and `unzip` first and asks you to type the name), and `R` restores one (pick a zip or type a path, read what it will do, then confirm). Neither flow stops a running process for you. Full steps, the checks, what a delete also removes and keeps: [how to retire a space](../how-to/retire-a-space.md).
 
 ### Rehome (move fleet state, not project folders)
 

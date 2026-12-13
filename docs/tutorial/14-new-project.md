@@ -22,7 +22,11 @@ It asks three questions (which agent, which model, and which project folder;
 the folder is prefilled with a free name such as `quick-cli`, or `quick-cli-2`
 when that is taken), then shows every other setting with its
 default: folder, AI, approvals, tools, limits, git and brief. Pick **Start** or
-**Change a setting…**. The recipe then copies a tiny Node CLI brief and runs the same
+**Change a setting…**. Both built-in recipes make local commits, so the wizard
+checks git's `user.name` and `user.email` as soon as the summary is ready; if one
+is missing it shows the `git config` command to run and nothing is created until
+you set it (aflt never sets it for you; `aflt doctor` has the same check as
+`git_identity`). The recipe then copies a tiny Node CLI brief and runs the same
 path this chapter covers by hand, one progress line per step:
 
 ```

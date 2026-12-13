@@ -73,7 +73,7 @@ aflt doctor
 aflt doctor --json
 ```
 
-Checks Node, home, `hc`, engines, MCP hints, notify status (never prints the key), and DOC-AGENT freshness. Human lines look like:
+Checks Node, home, `hc`, engines, MCP hints, notify status (never prints the key), and DOC-AGENT freshness. Two advisory rows warn but never fail the command: `archive_tools` (are `zip` and `unzip` installed; the live view's `S` and `R` need them) and `git_identity` (are git's `user.name` and `user.email` set; the start flow's commits need them). Human lines look like:
 
 ```text
 ok  node: …

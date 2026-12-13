@@ -3,7 +3,7 @@
 **Goals**
 
 - Start `aflt dashboard` (one server views every space)
-- Know History vs Graph vs Loops, and the Gantt timeline
+- Know History vs Graph vs Loops vs Usage, and the Gantt timeline
 - Distinguish the live UI from `aflt memory dashboard`
 - Optionally install the macOS LaunchAgent via `aflt service`
 
