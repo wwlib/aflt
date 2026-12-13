@@ -225,7 +225,8 @@ describe('live view: zip and delete a space', () => {
       const { sections } = keymap.helpSections();
       const area = sections.find((x) => x.id === 'spaces');
       assert.equal(area.title, 'Spaces (a whole fleet home, not one project)');
-      assert.deepEqual(area.items.map((i) => [i.key, i.text]), [['S', 'zip a whole space and delete it (asks first; you type its name)']]);
+      assert.deepEqual(area.items.map((i) => i.key), ['R', 'S']);
+      assert.equal(area.items.find((i) => i.key === 'S').text, 'zip a whole space and delete it (asks first; you type its name)');
     });
 
     it('the spaces picker and the notice have their own keys', () => {

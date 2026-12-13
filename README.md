@@ -57,7 +57,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Registry** — atomic `sessions.json` plus runs/, results/, plans/, messages/, docs/ under the space folder.
 - **Engines** — Cursor CLI, GitHub Copilot CLI and OpenCode; precedence `--engine` → `AGENTFLEET_ENGINE` → `config.json` → `cursor`.
 - **Modes** — interactive (Herdr by default when `hc` is on PATH) or headless `aflt run` / `spawn`.
-- **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it checks for `zip` and `unzip` first, asks before deleting, and stops nothing for you); the wizard checks your git `user.name` / `user.email` before its first commit and tells you how to set them.
+- **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it checks for `zip` and `unzip` first, asks before deleting, and stops nothing for you); `R` brings a zipped space back (pick a zip from `~/aflt-archives` or type a path, read what it will do, then confirm); the wizard checks your git `user.name` / `user.email` before its first commit and tells you how to set them.
 - **Herdr** — `hc` terminals, desktop app spaces/tabs, the bundled `af-sessions` panel, in-tab reboot recovery.
 - **Orchestration** — `aflt master`, `spawn [--detach]`, `children`, `wait`, `result [--require-fresh]`, `tail`, `send`, `stop`.
 - **Loop** — `aflt loop` multi-phase eval/fix runner with `run`, `script` and `plan-next` phases ([hello-aflt](examples/loops/hello-aflt/) example).
@@ -70,7 +70,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Messaging** — opt-in `aflt msg` / `inbox` / `thread` and a stdio MCP server (`aflt mcp`) for Copilot and Cursor.
 - **Documentarian** — opt-in `aflt docs`, run once after a headless master or `aflt wait --docs`.
 - **Agent docs** — opt-in `agentDocs`: safe-boundary checkpoints, note ack, retry/backoff, batched Doc Bot notify.
-- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow (it names what it removes besides the space and what it keeps; your project folders stay), and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`).
+- **Spaces** — `--space NAME` isolated fleet homes; `aflt space list|create|archive|restore|retire|rehome|…`; the live view's `S` does archive + checked retire in one guided flow (it names what it removes besides the space and what it keeps; your project folders stay), and `aflt space restore <zip>` brings an archived space back (same name or `--as NEW-NAME`; never over an existing space unless you pass `--overwrite`). The live view's `R` does the same in one guided flow: it shows what it will do before writing anything, asks for a new name when the space already exists, and only replaces one if you choose that (the old folder is moved to `~/.agentfleet/restore-backups`, not deleted).
 - **Ops** — `aflt setup`, `import`, `doctor`, `notify test`, `service`, `purge` / `orphans`, `turns backfill`; `--json` / `--dry-run`.
 
 ## Screenshots
