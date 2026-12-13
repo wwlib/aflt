@@ -4,6 +4,29 @@
 
 Narrative highlights by date, newest first. These sections used to live at the top of the README. For the complete, versioned release notes (Keep a Changelog style) see [CHANGELOG.md](../CHANGELOG.md).
 
+## What's new (2026-12-12, night): 1.15.13
+
+- **`R` restores a zipped space in the live view** (1.15.13, [#110](https://github.com/wwlib/aflt/pull/110), issue #106) — the way back from `S`. It checks for `zip` and `unzip`, lists the zips in `~/aflt-archives` (newest first, with size) or takes a typed path, shows in plain words what it will do, and writes nothing until you press enter. If the space name exists you choose a new name (first), replace it (the old folder is moved to `~/.agentfleet/restore-backups`, not deleted) or cancel. `R` is offered even when no spaces are left. See [interactive-tui.md](interactive-tui.md) and [retire a space](how-to/retire-a-space.md).
+- Details: [CHANGELOG.md](../CHANGELOG.md) (1.15.13).
+
+## What's new (2026-12-12): 1.15.6 to 1.15.12
+
+- **`S` zips and deletes a space from the live view** (1.15.6, [#89](https://github.com/wwlib/aflt/pull/89), issue #87) — one guided flow: a check with nothing written, a zip in `~/aflt-archives`, a check against that zip, then you type the space's name. The live view never stops a process; anything in the way is a sentence saying what to do. Since 1.15.8 ([#99](https://github.com/wwlib/aflt/pull/99)) it first checks that `zip` and `unzip` are installed, and the wizard checks your git `user.name` / `user.email` before a recipe that commits starts (`aflt doctor` gets advisory `archive_tools` and `git_identity` rows).
+- **`AGENTFLEET_HOME` is internal; there is no default space** (1.15.7, [#90](https://github.com/wwlib/aflt/pull/90), issues #87 and #88) — it is plumbing aflt sets for the processes it starts, and user docs and help no longer teach it (an exported value gets a one-time warning and a `doctor` row). `~/.agentfleet` is the **fleet root**, not a space: `aflt usage` labels it `(fleet root)` and `aflt space rehome --from root` names it; `default` stays a deprecated alias.
+- **Live view wording** (1.15.9, [#102](https://github.com/wwlib/aflt/pull/102), issue #97) — a finished, failed or stopped loop reads `Started 09:08 · ran 1h 20m` and `Cost: …` (not "so far"); the score after a passed step is labeled `(eval score 20)`; token counts use one format with an uppercase `M` (`6.1M tok`) in the live view, `aflt usage` and the dashboard.
+- **Usage view in the dashboard** (1.15.10, [#101](https://github.com/wwlib/aflt/pull/101), issue #85) — a **Usage** button next to History, Graph and Loops shows the data of `aflt usage` across every space, read-only, through the same code as the CLI. See [model usage](reference/model-usage.md).
+- **`aflt space restore <zip>`** (1.15.11, [#103](https://github.com/wwlib/aflt/pull/103), issue #96) — brings back a space that `aflt space archive` or `S` zipped: it checks the zip and its manifest before writing, never merges, refuses an existing space unless `--overwrite` (the old folder is kept under `restore-backups/`), and `--as NAME` restores under another name. Engine chats come back only where the spot is free. See [named spaces](reference/named-spaces.md) and [retire a space](how-to/retire-a-space.md).
+- **Zip and delete leaves less behind** (1.15.12, [#105](https://github.com/wwlib/aflt/pull/105), issues #95 and #98) — deleting a space also removes the wizard's saved progress for its project folder and its Doc Bot queue entries, and says what it keeps (your project folder with its `.agentfleet.json`, Cursor's own project folder). Archive manifests label a script or short-circuited plan-next step instead of `engine chat missing`, and a space's memory repo now gets a first commit and one commit per loop transition.
+- Details: [CHANGELOG.md](../CHANGELOG.md) (1.15.6 to 1.15.12).
+
+## What's new (2026-12-10): 1.15.1 to 1.15.5
+
+- **Live view reads keys after a start flow** (1.15.1, [#75](https://github.com/wwlib/aflt/pull/75), issue #74) — after `n` (or `--view wizard`) the live view came back but ignored every key, most reliably after a progress spinner. The terminal handoff now resumes stdin when it lets go.
+- **Space memory is set up at `space create`** (1.15.2, [#78](https://github.com/wwlib/aflt/pull/78), issue #73) — `aflt space create` seeds `<space>/memory` as a local aflt memory repo (best effort), and `aflt memory init` accepts a folder that holds only aflt-made content without `--force`. `aflt memory status` and `aflt doctor` say `aflt --space <s> memory init <path>` when the folder is not initialised.
+- **Resolved needs-human files are pruned by name** (1.15.3, [#80](https://github.com/wwlib/aflt/pull/80), issue #77) — the 5 newest `needs-human.resolved-*.json` are chosen by the timestamp in the file name, not by mtime.
+- **`aflt usage`: model usage across every space** (1.15.4 and 1.15.5, [#82](https://github.com/wwlib/aflt/pull/82), [#84](https://github.com/wwlib/aflt/pull/84), issue #68) — runs, prompt and response tokens and duration per project, bot or model. Non-Cursor models run through Cursor are flagged `OTHER` and subtotaled as **Cursor Other Models**; unknown tokens are `unknown`, never 0. The slug and display-name forms of one model are merged into one row. See [model usage](reference/model-usage.md).
+- Details: [CHANGELOG.md](../CHANGELOG.md) (1.15.1 to 1.15.5).
+
 ## What's new (2026-12-10): 1.15.0
 
 - **`aflt loop reload` (#46)** — `aflt loop reload <name> [<file>] [--dry-run] [--json]` applies your edits to a loop's config, including `protected.paths`, while it runs, fails or waits: validated, merged like `loop continue`, with a before → after summary. A running loop applies it between steps; the approved file content is then not a protected-path violation. Refused from inside a loop's own agent (`AFLT_LOOP_AGENT`) or check (`AFLT_LOOP`); never starts a runner. See [loop runner](reference/loop-runner.md).

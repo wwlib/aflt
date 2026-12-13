@@ -9,7 +9,7 @@ The full screenshot gallery that used to be in the README, with its captions. Th
 Live view (`aflt --interactive`) and dashboard (`aflt dashboard`). Walkthrough: [docs/cli-quickstart-loops.md](cli-quickstart-loops.md).
 
 ![aflt live view — project retro-rpg-tui, loop running m0-init](images/quickstart-loops/07-live-view-running.png)
-*Live view after the Tile Quest RPG start flow creates `retro-rpg-tui`: the loop is running **m0-init** (step 1 of 11), Copilot · Auto. Press `n` to start something new; `d` opens a dashboard that is already serving; `M` opens the making-of page.*
+*Live view after the Tile Quest RPG start flow creates `retro-rpg-tui`: the loop is running **m0-init** (step 1 of 11), Copilot · Auto. Press `n` to start something new; `d` opens the dashboard (starting it if needed); `M` opens the making-of page.*
 
 ![aflt dashboard — star graph of retro-rpg-tui with the live view, every phase completed](images/quickstart-loops/12-dashboard-graph-finished.png)
 *Graph view (space `retro-rpg-tui`, a completed Copilot Auto loop on 6 December 2026): the project, its loop master and one node per phase session, colored by Working / Waiting / Idle / Completed / Failed. The live view on top shows the loop finished (37m 46s, 22.9M tokens, 11 runs).*
@@ -19,6 +19,9 @@ Live view (`aflt --interactive`) and dashboard (`aflt dashboard`). Walkthrough: 
 
 ![aflt dashboard — sessions overview](images/dashboard-sessions.png)
 *Sessions overview (space `retro-rpg`): collapsible project/session tree with per-session tokens, plus the stats and sparkline side panel. For a project's usage with Copilot AI credits and dollars see the Copilot Loops shot below.*
+
+![aflt dashboard — Usage view](images/dashboard-usage.png)
+*Usage view (fixture data across the fleet root and two spaces): runs, prompt / response / total tokens and duration by project with model rows, the `OTHER` / `own` / `?` / `copilot` / `opencode` markers and the **Cursor Other Models** subtotal. It is the data of `aflt usage`; the Space picker at the top does not filter it. See [model usage](reference/model-usage.md).*
 
 ### Herdr panel
 

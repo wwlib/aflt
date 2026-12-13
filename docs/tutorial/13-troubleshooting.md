@@ -102,7 +102,13 @@ The live activity UI is `aflt dashboard`. Regenerating memory-repo `DASHBOARD.md
 New spaces start with notify off. Do not set `AFLT_NOTIFY_URL` globally while using a tutorial space unless you intend webhooks there.
 
 **Where is token usage?**  
-Recorded on turns under `runs/<id>/turns.jsonl` and rolled up in `usage-summary.json` (History + memory show compact counts). There is no dedicated `usage` subcommand — see [12 — Token usage](12-token-usage.md).
+Recorded on turns under `runs/<id>/turns.jsonl` and rolled up in `usage-summary.json` (History + memory show compact counts). `aflt usage` sums them across every space by project, bot or model, and the dashboard's **Usage** tab shows the same report — see [12 — Token usage](12-token-usage.md).
+
+**`S` or `R` in the live view says `zip` or `unzip` is missing?**  
+Both keys need the two programs (`sudo apt install zip unzip`, `sudo dnf install zip unzip`, `brew install zip unzip`). Nothing is zipped, deleted or restored until they are found; `aflt doctor` shows the same check as `archive_tools`.
+
+**The wizard stops at a git `user.name` / `user.email` question?**  
+A recipe that makes commits needs both. Run the `git config --global …` command it shows, then choose *I set it, check again*. aflt never sets your git identity (`aflt doctor` row `git_identity`).
 
 ## Try it
 

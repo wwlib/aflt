@@ -21,7 +21,7 @@ to delegate and track work.
 aflt --version                 # installed version
 aflt doctor                    # read-only environment check
 aflt space ls                  # named spaces; pick one or create one
-aflt space current             # which space this shell resolves to
+aflt space current             # the space --space or .agentfleet.json selects for this command (none otherwise)
 aflt guide                     # guides shipped with this install
 ```
 

@@ -9,7 +9,7 @@
 - Know the per-call records loop phases keep (`calls.jsonl`) and the `aflt making-of` page
 - Stay honest about accuracy — no USD estimated from tokens
 
-Stay in the throwaway space: pass `--space tutorial`. There is **no** `usage` subcommand on the CLI — token counts are recorded automatically on runs and turns.
+Stay in the throwaway space: pass `--space tutorial`. Token counts are recorded automatically on runs and turns; nothing here asks you to record them. To see them summed by project, bot or model across every space, use [`aflt usage`](#across-every-space-aflt-usage) (read-only).
 
 ## What gets recorded
 
@@ -149,6 +149,18 @@ The dashboard, `aflt --interactive` and `aflt loop status [--json]` all get a lo
 History lists each headless loop phase once (a matching Cursor transcript twin is dropped). Prompt teasers strip Cursor `<timestamp>` / `<user_query>` wrappers, then the plan-mode / pkill preamble.
 
 ![Loops view for the Copilot Sonnet run: AI credits and dollars in the row and the Tokens line](../images/dashboard-loops-copilot.png)
+
+## Across every space: `aflt usage`
+
+`aflt usage` reads the same recorded turns for the fleet root, every named space and a home set from outside aflt, and prints runs, prompt / response / total tokens and duration per project (with model rows), bot or model. It is read-only. It flags non-Cursor models run through Cursor (`OTHER`) and subtotals them as **Cursor Other Models**, so you can see what uses up that quota; Copilot and OpenCode runs are listed apart. `--space` is a filter here, not a selection.
+
+```bash
+aflt usage                                  # every space, project rows with model rows under them
+aflt usage --by model --since 7d
+aflt usage --space tutorial --json
+```
+
+The dashboard's **Usage** tab shows the same report. The same honesty rules apply: `unknown` (JSON `null`) is never shown as 0, `~` marks estimates and `+` partial sums. Flags, classes and the `config.json` `usage` patterns: [model usage](../reference/model-usage.md).
 
 ## Memory rollup
 

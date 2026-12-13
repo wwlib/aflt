@@ -22,7 +22,7 @@ That isolates registry, config, memory, and LaunchAgent label under `~/.agentfle
 | 00 | [Overview](00-overview.md) | What aflt is / is not; sessions, engines, spaces, memory, dashboard, loops, eval |
 | 01 | [Install and setup](01-install.md) | npm install, PATH, `aflt doctor`, `aflt setup`, engines, completion |
 | 02 | [First session and run](02-first-run.md) | `new` / `run` / `resume` / `ls` / logs / timeouts / headless vs interactive |
-| 03 | [Dashboard](03-dashboard.md) | `aflt dashboard`, History/Graph/Loops, Gantt, snapshot, `aflt service` |
+| 03 | [Dashboard](03-dashboard.md) | `aflt dashboard`, History/Graph/Loops/Usage, Gantt, snapshot, `aflt service` |
 | 04 | [Herdr](04-herdr.md) | Panel, mod/layout paths, registry relationship; link to SETUP / RECIPE |
 | 05 | [Memory and docs](05-memory.md) | Memory repo, timeline, turns backfill, Doc Bot, documentarian / agentDocs |
 | 06 | [Notify](06-notify.md) | Webhooks, events, secrets, space default off |
@@ -30,8 +30,8 @@ That isolates registry, config, memory, and LaunchAgent label under `~/.agentfle
 | 08 | [Purge and orphans](08-purge.md) | `purge` / `archive` / `orphans`; dry-run first |
 | 09 | [Loops](09-loops.md) | validate / dry-run / status; examples; script phases; gates; plan-next; making-of |
 | 10 | [Eval](10-eval.md) | measure / score / report / gate / plateau; RUBRIC GUARD |
-| 11 | [Named spaces](11-spaces.md) | `--space`; create / list (ls) / current / remove; Herdr space picker |
-| 12 | [Token usage](12-token-usage.md) | Per-turn `usage`, `usage-summary.json`, Copilot credits, recorded calls, History, memory rollup |
+| 11 | [Named spaces](11-spaces.md) | `--space`; create / list (ls) / current / remove; archive / restore / retire (`S` and `R` in the live view); rehome; Herdr space picker |
+| 12 | [Token usage](12-token-usage.md) | Per-turn `usage`, `usage-summary.json`, Copilot credits, recorded calls, History, memory rollup; `aflt usage` across spaces |
 | 13 | [Troubleshooting](13-troubleshooting.md) | Timeouts, PATH, no pkill, prompts from files, FAQ |
 | 14 | [New looped project](14-new-project.md) | Optional `aflt wizard quick-example`; then `aflt init` / `--guidance` / `--existing` / `--isolated`, `aflt loop init`, live-eval + approval gate order, cost at the gate |
 
