@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.12" src="https://img.shields.io/badge/version-1.15.12-blue"/>
+  <img alt="version 1.15.13" src="https://img.shields.io/badge/version-1.15.13-blue"/>
   <img alt="1613 tests passing" src="https://img.shields.io/badge/tests-1613%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.12):** deleting a space with the live view's `S` or `aflt space retire` now also removes the wizard's saved progress and the space's waiting Doc Bot entries, and says what it keeps; archive manifests label phases that never ran an agent correctly, and a space's own memory repo gets an initial commit and per-step commits (#95, #98) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.13):** in the live view, `R` restores a space from a zip that `S` or `aflt space archive` made: pick a zip from `~/aflt-archives` or type a path, read what it will do, and press enter; it never writes over an existing space unless you confirm (#106) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 

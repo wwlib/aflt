@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 1.15.13 (2026-12-12)
+
 - **Added: restore a zipped space from the live view (#106)** — **R** in `aflt --interactive` (always offered, also when no spaces are left) brings a space back from the zip that **S**, or `aflt space archive`, made. Like **S**, it first checks that `zip` and `unzip` are installed. It lists the zips in `~/aflt-archives`, newest first with their size, or you type a path (`~/` works). Then it shows what it will do in plain words (the space name, the zip and which aflt made it, where the space will be, how many files, sessions and loops, which Cursor/Copilot chats come back and which stay, and any warning) and writes nothing until you press enter; esc cancels. If a space with that name exists, it asks: restore under a new name (the first choice; the name you type is checked, and the same name asks again), replace the existing one (stated outright: the current folder is moved to `~/.agentfleet/restore-backups`, not deleted, and the preview says so before anything happens), or cancel. The restore itself is `restoreSpace` from #96 with the same checks (it checks again, so a space that appeared after the preview is still never overwritten), and ends with a notice that shows the result summary. Help (`?`) and the footer list **R restore**. Tests: `test/interactive-live-space-restore.test.js`.
 
 ## 1.15.12 (2026-12-12)
