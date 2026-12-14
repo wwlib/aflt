@@ -244,7 +244,19 @@ describe('what zip & delete leaves behind (#95)', () => {
       await store.handleToken('enter');
       assert.equal(fs.existsSync(w.home), false);
       assert.match(store.state.flash || store.state.message || JSON.stringify(store.state), /Deleted space proj/);
-      assert.match(JSON.stringify(store.state), /Kept: your project folder/);
+      // #114: the whole list is in a notice the user closes, not cut off in the bottom bar.
+      assert.equal(store.state.overlay && store.state.overlay.type, 'notice');
+      assert.equal(store.state.overlay.title, 'Deleted proj');
+      assert.ok(store.state.overlay.lines.includes('Kept:'));
+      assert.ok(store.state.overlay.lines.some((l) => /^ {2}• your project folder .*projects\/proj/.test(l)));
+      assert.ok(store.state.overlay.lines.some((l) => /^ {2}• Cursor's own folder .*tmp-projects-proj/.test(l)));
+      // On a 100-column screen every word of it is shown, wrapped, with nothing cut off.
+      const v = store.view({ columns: 100, rows: 30 });
+      const shown = v.full.lines.map((l) => l.text).join(' ').replace(/\s+/g, ' ');
+      for (const l of store.state.overlay.lines.filter(Boolean)) assert.ok(shown.includes(l.trim().replace(/\s+/g, ' ')), l);
+      assert.ok(!v.full.lines.some((l) => l.text === '…'), 'nothing is cut');
+      assert.ok(v.flashLines.length <= 2, 'the bottom bar holds one short sentence');
+      assert.ok(!v.flashLines.join('').includes('…'));
     });
   });
 
