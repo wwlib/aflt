@@ -269,9 +269,28 @@ describe('live view: zip and delete a space', () => {
       assert.equal(o.purpose, 'retire-space');
       assert.ok(o.prompt.startsWith(`Zipped alpha to ${zip} (`), o.prompt);
       assert.match(o.prompt, /\(\d+(\.\d)? (B|KB|MB)\)\. Delete the space alpha now\?/);
-      assert.match(o.prompt, /This deletes its sessions, run logs, loops, memory folder and its Cursor\/Copilot chats; your project folders are kept\. The zip is the only copy\. Type alpha to delete, or esc to cancel\.$/);
+      // #123: the question has the structure of the notice shown after the delete.
+      const q = o.prompt.split('\n');
+      assert.equal(q[0].replace(/\(\d+(\.\d)? (B|KB|MB)\)\./, '(SIZE).'), `Zipped alpha to ${zip} (SIZE). Delete the space alpha now?`, o.prompt);
+      assert.deepEqual(q.slice(1), [
+        '',
+        'Will remove:',
+        '  • its sessions, run logs, loops, memory folder and its Cursor/Copilot chats',
+        '',
+        'Will keep:',
+        '  • your project folders',
+        '  • the zip, which is the only copy of the space afterwards',
+        '',
+        'Type alpha to delete, or esc to cancel.',
+      ]);
+      // It takes the whole screen, like that notice, so every line is shown.
+      const qv = store.view({ columns: 110, rows: 30 });
+      assert.equal(qv.full && qv.full.title, 'Delete a space for good');
+      const qshown = qv.full.lines.map((l) => l.text);
+      assert.ok(qshown.includes('Will remove:') && qshown.includes('Will keep:'), qshown.join('\n'));
+      assert.ok(qshown.some((l) => l.startsWith('> ')), 'the typed name is shown');
       assert.equal(o.hint, 'type alpha');
-      assert.equal(store.view({ columns: 110, rows: 30 }).detail.title, 'Delete a space for good');
+      assert.equal(store.view({ columns: 110, rows: 30 }).full.title, 'Delete a space for good');
       assert.ok(fs.existsSync(homeOf('alpha')), 'nothing deleted before the name is typed');
 
       await type(store, 'alpha');

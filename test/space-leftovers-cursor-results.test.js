@@ -124,7 +124,7 @@ describe("Cursor folders for folders inside a deleted space (#116)", () => {
       assert.equal(z.ok, true, z.error);
       const r = retireSpace('proj', retireOpts({ archive: z.zip }));
       assert.equal(r.ok, true, r.error);
-      assert.ok(r.leftovers.removes.some((l) => l.includes(w.results) && /empty folder/.test(l)), r.leftovers.removes.join('\n'));
+      assert.ok(r.leftovers.removes.some((l) => l.includes(w.results) && /held only Cursor's \.workspace-trusted trust marker/.test(l) && !/empty/.test(l)), r.leftovers.removes.join('\n'));
       assert.ok(r.leftovers.keeps.some((l) => l.includes(w.plans) && /other files in it/.test(l)), r.leftovers.keeps.join('\n'));
       assert.ok(!r.leftovers.removes.concat(r.leftovers.keeps).some((l) => l.includes(w.sibling) || l.includes(w.elsewhere)));
       assert.ok(fs.existsSync(w.results));
