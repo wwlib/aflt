@@ -235,9 +235,13 @@ describe('what zip & delete leaves behind (#95)', () => {
       await store.handleToken('enter');
 
       const prompt = store.state.overlay.prompt;
-      assert.match(prompt, /and also the wizard's saved progress for .*projects\/proj and 2 waiting Doc Bot entries/);
-      assert.match(prompt, /; your project folders are kept: your project folder .*projects\/proj and its \.agentfleet\.json \(it still names proj/);
-      assert.match(prompt, /Cursor's own folder .*tmp-projects-proj/);
+      const q = prompt.split('\n');
+      const section = (h) => q.slice(q.indexOf(h) + 1, q.indexOf('', q.indexOf(h)));
+      assert.ok(q.includes('Will remove:') && q.includes('Will keep:'), prompt);
+      assert.ok(section('Will remove:').some((l) => /^ {2}• the wizard's saved progress for .*projects\/proj$/.test(l)), prompt);
+      assert.ok(section('Will remove:').some((l) => /^ {2}• 2 waiting Doc Bot entries/.test(l)), prompt);
+      assert.ok(section('Will keep:').some((l) => /^ {2}• your project folder .*projects\/proj and its \.agentfleet\.json \(it still names proj/.test(l)), prompt);
+      assert.ok(section('Will keep:').some((l) => /Cursor's own folder .*tmp-projects-proj/.test(l)), prompt);
       assert.match(prompt, /Type proj to delete, or esc to cancel\.$/);
 
       for (const ch of 'proj') await store.handleToken(ch);
