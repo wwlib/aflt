@@ -17,15 +17,15 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.14" src="https://img.shields.io/badge/version-1.15.14-blue"/>
-  <img alt="2049 tests passing" src="https://img.shields.io/badge/tests-2049%20passing-success"/>
+  <img alt="version 1.15.15" src="https://img.shields.io/badge/version-1.15.15-blue"/>
+  <img alt="2067 tests passing" src="https://img.shields.io/badge/tests-2067%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
 </p>
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.14):** docs only: the user docs, tutorials and quick starts are synced with 1.15.13 (the live view's `R` restore key, the dashboard Usage view, `aflt space restore`, the zip/unzip and git identity checks, and more), and the tests badge now reads 2049 (#112) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.15):** fixes for the 1.15.13 live-view rough edges (#114 to #119). Behavior change: the wizard's project folder question now defaults to `~/aflt-projects/<name>` instead of a folder in the current working folder (#119). Also: the zip and delete result is fully readable, loop totals agree with `aflt usage`, retire removes Cursor's empty folder for the space, the restore preview counts chats per engine, and `SPEC.md` starts from the brief — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
