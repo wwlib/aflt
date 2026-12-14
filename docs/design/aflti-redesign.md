@@ -138,7 +138,7 @@ Runs in the normal terminal scrollback, not full screen, in this order:
    (it still works with `--set engine=opencode`).
 4. Model: the list for the chosen engine (section 6). Cursor's default is `auto`. Changing the
    engine resets the model to that engine's default.
-5. Project folder: a text input prefilled with `<cwd>/<unused name>`. The unused name is the
+5. Project folder: a text input prefilled with `<cwd>/<unused name>` (since #119: the recipe's projects folder, `~/aflt-projects/<unused name>`, wherever aflt was started). The unused name is the
    recipe's default, then `base-2`, `base-3`, and so on. A name is taken if the folder, a named
    space, or a loop of that name already exists. The last path segment is the project name; the
    space and loop follow it (`aflt init {project} --space {project}`). Names are normalized
@@ -233,7 +233,7 @@ Mockups are 80-ish columns. Model ids shown are examples of each engine's real f
 If the engine cannot be asked for its models, the label is "built-in list (couldn't ask
 Cursor for its models)", not "saved list".
 
-**4.4 Start: project folder** (prefilled with an unused name under the current folder)
+**4.4 Start: project folder** (prefilled with an unused name under `~/aflt-projects`; before #119, under the current folder)
 
 ```
 ◇  Which model?   Auto (default)      auto
