@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.15" src="https://img.shields.io/badge/version-1.15.15-blue"/>
+  <img alt="version 1.15.16" src="https://img.shields.io/badge/version-1.15.16-blue"/>
   <img alt="2067 tests passing" src="https://img.shields.io/badge/tests-2067%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.15):** fixes for the 1.15.13 live-view rough edges (#114 to #119). Behavior change: the wizard's project folder question now defaults to `~/aflt-projects/<name>` instead of a folder in the current working folder (#119). Also: the zip and delete result is fully readable, loop totals agree with `aflt usage`, retire removes Cursor's empty folder for the space, the restore preview counts chats per engine, and `SPEC.md` starts from the brief — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (1.15.16):** zip and delete fixes: the question before the delete now starts with a short lead sentence and lists what goes under `Will remove:` and what stays under `Will keep:`, one item per line, on the whole screen (#123), and the messages no longer call Cursor's `-results` folder `empty`, since it usually holds Cursor's hidden `.workspace-trusted` marker (#122) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
