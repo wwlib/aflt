@@ -326,10 +326,12 @@ describe('wizard executor: facts for the summary', () => {
 });
 
 describe('wizard executor: suggested project name', () => {
-  const parentOf = (env) => path.join(env.HOME, 'work');
+  // Names are looked up in the recipe's projects folder, wherever aflt was started (#119).
+  const parentOf = (env) => path.join(env.HOME, 'aflt-projects');
   const startAt = (env) => {
     fs.mkdirSync(parentOf(env), { recursive: true });
-    return flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: parentOf(env) });
+    fs.mkdirSync(path.join(env.HOME, 'work'), { recursive: true });
+    return flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: path.join(env.HOME, 'work') });
   };
 
   it('the first free name: base, base-2, base-3; a folder, a named space or a loop in it each make a name taken', () => {

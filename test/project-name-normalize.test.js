@@ -109,7 +109,10 @@ describe('wizard project name', () => {
     try {
       const st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: home });
       const q = flow.currentQuestion(st);
-      assert.equal(q.initialValue, path.join(home, 'quick-cli'));
+      // #119: the recipe's projects folder, not the working folder; it need not exist yet.
+      assert.equal(q.initialValue, path.join(home, 'aflt-projects', 'quick-cli'));
+      assert.equal(fs.existsSync(path.join(home, 'aflt-projects')), false);
+      assert.equal(q.validate(q.initialValue), undefined);
       assert.match(q.validate(path.join(home, 'nope', 'app')), /doesn't exist/);
       assert.match(q.validate(''), /folder path/);
       assert.match(q.validate(path.join(home, '...')), /letter or digit/);
@@ -127,12 +130,13 @@ describe('wizard project name', () => {
     const home = tmpDir('aflt-nn-');
     const env = { HOME: home, AGENTFLEET_HOME: path.join(home, '.af'), AGENTFLEET_TEST: '1' };
     try {
-      fs.mkdirSync(path.join(home, 'quick-cli'));
+      const projects = path.join(home, 'aflt-projects');
+      fs.mkdirSync(path.join(projects, 'quick-cli'), { recursive: true });
       const st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: home });
-      assert.equal(flow.currentQuestion(st).initialValue, path.join(home, 'quick-cli-2'));
-      fs.mkdirSync(path.join(home, 'quick-cli-2'));
+      assert.equal(flow.currentQuestion(st).initialValue, path.join(projects, 'quick-cli-2'));
+      fs.mkdirSync(path.join(projects, 'quick-cli-2'));
       const again = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: home });
-      assert.equal(flow.currentQuestion(again).initialValue, path.join(home, 'quick-cli-3'));
+      assert.equal(flow.currentQuestion(again).initialValue, path.join(projects, 'quick-cli-3'));
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
