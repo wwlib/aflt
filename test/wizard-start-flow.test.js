@@ -61,11 +61,11 @@ describe('start flow: questions', () => {
     assert.ok(labels.includes('All 6 Cursor models…'), labels.join(' | '));
     assert.ok(!labels.some((l) => /instead/.test(l)), 'the engine is its own question now');
     s.press('enter');
-    // 3. Project folder: a text question prefilled with <cwd>/<name>
+    // 3. Project folder: a text question prefilled with ~/aflt-projects/<name> (#119)
     assert.equal(s.state.screen, 'setting');
     assert.equal(s.question.kind, 'text');
     assert.equal(s.question.message, 'Project folder');
-    assert.equal(s.question.initialValue, path.join(env.HOME, 'quick-cli'));
+    assert.equal(s.question.initialValue, path.join(env.HOME, 'aflt-projects', 'quick-cli'));
     s.press('enter');
     assert.equal(s.state.screen, 'summary');
     const ids = flow.summaryRows(s.state).map((r) => r.id);
@@ -73,7 +73,23 @@ describe('start flow: questions', () => {
     s.press('enter');
     assert.equal(executed.model, 'auto');
     assert.equal(executed.project, 'quick-cli');
-    assert.equal(executed.projectDir, path.join(env.HOME, 'quick-cli'));
+    assert.equal(executed.projectDir, path.join(env.HOME, 'aflt-projects', 'quick-cli'));
+    fs.rmSync(env.HOME, { recursive: true, force: true });
+  });
+
+  it('the folder does not depend on where aflt was started, and matches the summary (#119)', () => {
+    const env = tmpEnv();
+    const elsewhere = path.join(env.HOME, 'workspace');
+    fs.mkdirSync(elsewhere, { recursive: true });
+    const st = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto' }, env, cwd: elsewhere });
+    const q = flow.currentQuestion(st);
+    assert.equal(q.initialValue, path.join(env.HOME, 'aflt-projects', 'quick-cli'));
+    assert.ok(!q.initialValue.startsWith(elsewhere));
+    const row = flow.summaryRows(st).find((r) => r.id === 'folder');
+    assert.equal(row.value, '~/aflt-projects/quick-cli (new)');
+    // A --set projectsDir still wins.
+    const set = flow.createStartFlow({ recipes: listRecipes({ env }), recipeId: 'quick-example', sets: { engine: 'cursor', model: 'auto', projectsDir: elsewhere }, env, cwd: env.HOME });
+    assert.equal(flow.summaryRows(set).find((r) => r.id === 'folder').value.startsWith('~/workspace/quick-cli'), true);
     fs.rmSync(env.HOME, { recursive: true, force: true });
   });
 
@@ -425,7 +441,7 @@ describe('start flow driver (clack injected)', () => {
     assert.equal(executed.values.model, 'gpt-5');
     assert.deepEqual(fc.prompts.map((p) => p.kind), ['select', 'select', 'autocomplete', 'text', 'select']);
     assert.deepEqual(fc.prompts.map((p) => p.message).slice(0, 2), ['Which recipe?', 'Which agent should do the work?']);
-    assert.equal(fc.prompts[3].raw.initialValue, path.join(env.HOME, 'quick-cli'));
+    assert.equal(fc.prompts[3].raw.initialValue, path.join(env.HOME, 'aflt-projects', 'quick-cli'));
     assert.ok(fc.shown.includes('Loop is running in the background'));
     assert.ok(fc.shown.some((t) => /Opening "quick-cli" in the live view/.test(t)));
     // The model prompt filters with what the user typed (clack calls options() with `this` = the prompt).

@@ -73,7 +73,8 @@ aflt init tile-dungeon --yes --engine cursor \
   --checks "npm test; node scripts/eval/eval.js --json" \
   --budget-credits 300 --budget-hours 4
 
-# Optional: seed eval requirements from a human brief (copied to docs/guidance/ and linked in SPEC.md)
+# Optional: seed eval requirements from a human brief (copied to docs/guidance/ and linked in SPEC.md;
+# without --goal, SPEC.md's "What we are building" is the brief's title and first paragraph)
 aflt init chat-agent --yes --guidance examples/guidance/chat-agent-eval.md
 # Other shipped briefs: examples/guidance/game-eval.md, examples/guidance/web-app-eval.md
 
