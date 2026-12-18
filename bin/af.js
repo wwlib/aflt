@@ -4498,7 +4498,7 @@ async function cmdRm(argv) {
     }
     const owned = keepFiles
       ? { files: [], dirs: [], skipped: [] }
-      : orchestrate.sessionOwnedPaths(s, { home });
+      : orchestrate.sessionOwnedPaths(s, { home, env: process.env });
     plan.push({ session: s, owned, running: run.running });
   }
 
@@ -10501,22 +10501,34 @@ async function cmdSpace(argv) {
     const name = args[1];
     if (!name) {
       fail(
-        'usage: aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--json]',
+        'usage: aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--dry-run] [--json]',
+        { json: asJson }
+      );
+    }
+    const projectFlag = flags.project;
+    const bareProject =
+      projectFlag === true ||
+      (projectFlag != null && projectFlag !== false && String(projectFlag).trim() === '');
+    if (bareProject) {
+      fail(
+        'usage: aflt space archive <name> --project NAME requires a project name (not another flag)',
         { json: asJson }
       );
     }
     const noEngine = Boolean(flags['no-engine'] || flags.noEngine);
     const includeEngine = Boolean(flags['include-engine'] || flags.includeEngine);
+    const dryRun = recoverBoolFlag(flags, 'dry-run', args);
     const out =
       flags.out != null && flags.out !== true
         ? String(flags.out)
         : null;
     const project =
-      flags.project != null && flags.project !== true ? String(flags.project) : null;
+      projectFlag != null && projectFlag !== true ? String(projectFlag).trim() : null;
     const archiveOpts = {
       out,
       noEngine,
       includeEngine: includeEngine || !noEngine,
+      dryRun,
       env: process.env,
       originalEnv: ORIGINAL_PROCESS_ENV || { ...process.env },
     };
@@ -10533,6 +10545,22 @@ async function cmdSpace(argv) {
     }
     if (asJson) {
       emitJson(result);
+      return;
+    }
+    if (result.dryRun) {
+      if (project) {
+        process.stdout.write(
+          `[dry-run] would rehome project ${result.project} from space ${result.space} to temp space ${result.tempSpace}\n`
+        );
+        if (result.archive && result.archive.wouldWriteZip) {
+          process.stdout.write(`[dry-run] would write zip ${result.archive.wouldWriteZip}\n`);
+        }
+        if (result.retire && result.retire.wouldRetireSpace) {
+          process.stdout.write(
+            `[dry-run] would retire temp space ${result.retire.wouldRetireSpace} after archiving\n`
+          );
+        }
+      }
       return;
     }
     if (project && result.tempSpace) {
