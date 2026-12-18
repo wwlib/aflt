@@ -3065,34 +3065,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
-    async function archiveSession(id, withChildren) {
-      setActionMessage(withChildren ? 'Archiving with sub-agents…' : 'Archiving…', false);
-      try {
-        const result = await postDashboardAction('/api/session/archive', {
-          id: id,
-          withChildren: !!withChildren,
-        });
-        setActionMessage(
-          'Archived ' + ((result.archived && result.archived[0] && result.archived[0].title) || id) + '.',
-          false
-        );
-      } catch (err) {
-        setActionMessage(String(err.message || err), true);
-      }
-    }
-
-    async function unarchiveSession(id, withChildren) {
-      setActionMessage('Unarchiving…', false);
-      try {
-        await postDashboardAction('/api/session/unarchive', {
-          id: id,
-          withChildren: !!withChildren,
-        });
-        setActionMessage('Unarchived ' + id + '.', false);
-      } catch (err) {
-        setActionMessage(String(err.message || err), true);
-      }
-    }
 
     async function deleteSession(id, title) {
       const label = title || id;
@@ -3146,31 +3118,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       }
     }
 
-    async function archiveIdleInProject(projectName) {
-      const ok = await confirmAction({
-        title: 'Archive idle/done sessions?',
-        body:
-          'Archive all idle and done sessions in project "' +
-          projectName +
-          '"? Running, waiting, and failed sessions stay visible. You can unarchive later.',
-        okLabel: 'Archive idle/done',
-      });
-      if (!ok) return;
-      setActionMessage('Archiving idle/done sessions…', false);
-      try {
-        const result = await postDashboardAction('/api/project/archive-idle', {
-          project: projectName,
-        });
-        const n = (result.archived || []).length;
-        setActionMessage(
-          n === 0 ? 'No idle/done sessions to archive.' : 'Archived ' + n + ' session' + (n === 1 ? '' : 's') + '.',
-          false
-        );
-      } catch (err) {
-        setActionMessage(String(err.message || err), true);
-      }
-    }
-
     function sessionMakingOfLinkHtml(session) {
       if (!session || !session.id) return '';
       if (session.loopName) {
@@ -3196,11 +3143,6 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
         return (
           '<div class="session-actions">' +
           making +
-          '<button type="button" data-action="unarchive" data-id="' +
-          esc(session.id) +
-          '"' +
-          disabled +
-          '>Unarchive</button>' +
           '<button type="button" class="danger" data-action="delete" data-id="' +
           esc(session.id) +
           '" data-title="' +
@@ -3217,22 +3159,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           '>Delete everything</button></div>'
         );
       }
-      const kids = (session.children || []).length;
       return (
         '<div class="session-actions">' +
         making +
-        '<button type="button" data-action="archive" data-id="' +
-        esc(session.id) +
-        '"' +
-        disabled +
-        '>Archive</button>' +
-        (kids
-          ? '<button type="button" data-action="archive-children" data-id="' +
-            esc(session.id) +
-            '"' +
-            disabled +
-            '>Archive with sub-agents</button>'
-          : '') +
         '<button type="button" class="danger" data-action="delete" data-id="' +
         esc(session.id) +
         '" data-title="' +
@@ -3251,17 +3180,7 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
     }
 
     function projectActionButtonsHtml(project) {
-      if (!project || snapshotData || !(project.sessionCount > 0 || project.archivedCount > 0)) return '';
-      const local = actionsAllowed();
-      const disabled = local ? '' : ' disabled title="Only on the Mini (127.0.0.1)"';
-      return (
-        '<div class="project-actions">' +
-        '<button type="button" data-action="archive-idle" data-project="' +
-        esc(project.name) +
-        '"' +
-        disabled +
-        '>Archive all idle/done sub-agents</button></div>'
-      );
+      return '';
     }
 
     function rowActionsHtml(enriched, isProject) {
@@ -3269,25 +3188,12 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const local = actionsAllowed();
       const disabled = local ? '' : ' disabled title="Only on the Mini (127.0.0.1)"';
       if (isProject) {
-        if (!(enriched.sessionCount > 0 || enriched.archivedCount > 0)) return '';
-        return (
-          '<span class="row-actions">' +
-          '<button type="button" data-action="archive-idle" data-project="' +
-          esc(enriched.name) +
-          '"' +
-          disabled +
-          '>Archive idle/done</button></span>'
-        );
+        return '';
       }
       if (enriched.archived) {
         return (
           '<span class="row-actions">' +
           sessionMakingOfLinkHtml(enriched) +
-          '<button type="button" data-action="unarchive" data-id="' +
-          esc(enriched.id) +
-          '"' +
-          disabled +
-          '>Unarchive</button>' +
           '<button type="button" class="danger" data-action="delete" data-id="' +
           esc(enriched.id) +
           '" data-title="' +
@@ -3304,22 +3210,9 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
           '>Purge</button></span>'
         );
       }
-      const kids = (enriched.children || []).length;
       return (
         '<span class="row-actions">' +
         sessionMakingOfLinkHtml(enriched) +
-        '<button type="button" data-action="archive" data-id="' +
-        esc(enriched.id) +
-        '"' +
-        disabled +
-        '>Archive</button>' +
-        (kids
-          ? '<button type="button" data-action="archive-children" data-id="' +
-            esc(enriched.id) +
-            '"' +
-            disabled +
-            '>Archive+</button>'
-          : '') +
         '<button type="button" class="danger" data-action="delete" data-id="' +
         esc(enriched.id) +
         '" data-title="' +
@@ -6690,12 +6583,8 @@ if (typeof module !== 'undefined' && module.exports && typeof document === 'unde
       const id = el.getAttribute('data-id');
       const project = el.getAttribute('data-project');
       const title = el.getAttribute('data-title');
-      if (action === 'archive' && id) await archiveSession(id, false);
-      else if (action === 'archive-children' && id) await archiveSession(id, true);
-      else if (action === 'unarchive' && id) await unarchiveSession(id, false);
-      else if (action === 'delete' && id) await deleteSession(id, title);
+      if (action === 'delete' && id) await deleteSession(id, title);
       else if (action === 'purge' && id) await purgeSession(id, title);
-      else if (action === 'archive-idle' && project) await archiveIdleInProject(project);
       else return false;
       return true;
     }

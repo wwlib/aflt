@@ -487,7 +487,7 @@ describe('dashboard space switcher', () => {
     assert.ok((selected.body.sessions || []).some((s) => s.title === 'other-space'));
   });
 
-  it('writes archive to viewed space without changing process.env', async () => {
+  it('session archive API is deprecated and does not mutate the viewed space registry', async () => {
     const dashboard = loadDashboard(serveHome, userHome);
     const envBefore = process.env.AGENTFLEET_HOME;
     serverHandle = dashboard.createDashboardServer({
@@ -512,13 +512,13 @@ describe('dashboard space switcher', () => {
       { id: 'sess-other-space-000001' },
       token
     );
-    assert.equal(res.status, 200);
-    assert.equal(res.body.ok, true);
-    assert.ok(!Object.keys(res.body.viewWrite).some((k) => /scheduler/i.test(k)), Object.keys(res.body.viewWrite).join(','));
+    assert.equal(res.status, 410);
+    assert.equal(res.body.deprecated.code, 'session_soft_archive_deprecated');
+    assert.match(res.body.error, /deprecated/i);
     assert.equal(process.env.AGENTFLEET_HOME, envBefore);
 
     const otherRegistry = JSON.parse(fs.readFileSync(path.join(otherHome, 'sessions.json'), 'utf8'));
-    assert.ok(otherRegistry.sessions[0].archived);
+    assert.ok(!otherRegistry.sessions[0].archived);
     const serveRegistry = JSON.parse(fs.readFileSync(path.join(serveHome, 'sessions.json'), 'utf8'));
     assert.ok(!serveRegistry.sessions[0].archived);
   });

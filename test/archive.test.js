@@ -102,6 +102,7 @@ esac
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const body = JSON.parse(r.stdout);
     assert.equal(body.ok, true);
+    assert.equal(body.deprecated.code, 'session_soft_archive_deprecated');
     assert.equal(body.archived.length, 1);
     const archived = loadRegistry().find(child.id);
     assert.equal(archived.archived, true);

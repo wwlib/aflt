@@ -442,8 +442,8 @@ describe('footer hints: P and d, priority, fit', () => {
       for (const k of previous) if (!now.has(k)) order.push(k);
       previous = now;
     }
-    assert.deepEqual(order.slice(0, 3), ['v', 'D', 'A'], 'show archived, delete and archive go first');
-    assert.deepEqual(order.slice(3, 7), ['M', 'L', '!', 'l']);
+    assert.deepEqual(order.slice(0, 3), ['v', 'D', 'M'], 'show archived, delete and making-of go first');
+    assert.deepEqual(order.slice(3, 6), ['L', '!', 'l']);
     assert.ok(order.indexOf('P') > order.indexOf('l'));
     assert.ok(order.indexOf('d') > order.indexOf('l'));
     assert.ok(order.indexOf('q') === -1 || order.indexOf('q') > order.indexOf('P'));
