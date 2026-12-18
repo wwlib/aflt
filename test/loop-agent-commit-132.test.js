@@ -242,7 +242,7 @@ describe('loop agent commit guard (#132)', () => {
   it('recordAgentCommitsAfterRun is a pure helper', () => {
     const loop = require('../lib/loop');
     const base = git(repo, ['rev-parse', 'HEAD']);
-    const ps = { runStartSha: base };
+    const ps = { phaseRunStartSha: base, runStartSha: base };
     assert.equal(loop.recordAgentCommitsAfterRun(ps, repo, process.env), null);
     fs.writeFileSync(path.join(repo, 'z.txt'), 'z\n');
     git(repo, ['add', 'z.txt']);
@@ -251,5 +251,88 @@ describe('loop agent commit guard (#132)', () => {
     const shas = loop.recordAgentCommitsAfterRun(ps, repo, process.env);
     assert.deepEqual(shas, [sha]);
     assert.deepEqual(ps.agentCommitted, [sha]);
+  });
+
+  it('onPassResultWhenNothingToCommit reports nothing-to-commit', () => {
+    const loop = require('../lib/loop');
+    const r = loop.onPassResultWhenNothingToCommit('commit', {});
+    assert.equal(r.ok, true);
+    assert.equal(r.skipped, true);
+    assert.equal(r.reason, 'nothing-to-commit');
+    assert.equal(r.action, 'commit');
+  });
+
+  it('keeps agent commits from first attempt after eval failure and fix retry', async () => {
+    const loop = require('../lib/loop');
+    const file = path.join(home, 'multi-attempt.json');
+    fs.writeFileSync(
+      file,
+      JSON.stringify(
+        loopDef({
+          phases: [
+            {
+              id: 'build',
+              engine: 'cursor',
+              prompt: 'make a change',
+              eval: { command: 'npm test', exitCode: 0 },
+              maxFixAttempts: 2,
+              onPass: 'commit',
+            },
+          ],
+        })
+      )
+    );
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    let agentSha = null;
+    let runN = 0;
+    let evalN = 0;
+    const r = await loop.runFromFile(file, {
+      ...runOpts(async () => {
+        runN += 1;
+        if (runN === 1) {
+          fs.writeFileSync(path.join(repo, 'app.js'), 'v1\n');
+          git(repo, ['add', '-A']);
+          git(repo, ['commit', '-q', '-m', 'agent on first attempt']);
+          agentSha = git(repo, ['rev-parse', 'HEAD']);
+        }
+        return {
+          code: 0,
+          timedOut: false,
+          stdout: 'ok',
+          stderr: '',
+          outPath: null,
+          runId: `r${runN}`,
+        };
+      }),
+      runEval: async () => {
+        evalN += 1;
+        if (evalN === 1) {
+          return {
+            code: 1,
+            timedOut: false,
+            stdout: 'fail first eval\n',
+            stderr: '',
+            cwd: repo,
+          };
+        }
+        return {
+          code: 0,
+          timedOut: false,
+          stdout: NODE_TEST_OUT,
+          stderr: '',
+          cwd: repo,
+        };
+      },
+    });
+    assert.equal(r.status, 'completed', r.error);
+    assert.equal(runN, 2);
+    assert.equal(evalN, 2);
+    const ps = loop.loadState('agent-commit-loop').phases.build;
+    assert.ok(agentSha);
+    assert.deepEqual(ps.agentCommitsUndone.shas, [agentSha]);
+    assert.equal(ps.onPass.ok, true);
+    assert.equal(ps.onPass.skipped, false);
+    assert.notEqual(git(repo, ['rev-parse', 'HEAD']), before);
+    assert.notEqual(git(repo, ['rev-parse', 'HEAD']), agentSha);
   });
 });
