@@ -443,6 +443,33 @@ describe('signals start a runner through the same helper', () => {
   });
 });
 
+describe('continueLoopDetached', () => {
+  it('starts one detached `aflt loop continue <name>` when there is new work', async () => {
+    const body = def({
+      phases: [{ id: 'm1', type: 'script', eval: { command: ['true'], exitCode: 0 } }],
+    });
+    const file = writeDef(body);
+    loop.startFromFile(file, { quiet: true });
+    updateState('ensure-loop', (s) => {
+      s.status = 'completed';
+      s.phases.m1.status = 'passed';
+    });
+    body.phases.push({ id: 'm2', type: 'script', eval: { command: ['true'], exitCode: 0 } });
+    writeDef(body, 'loop.json');
+    const spawn = fakeSpawn(5151);
+    const r = await runnerEnsure.continueLoopDetached('ensure-loop', { home, spawn });
+    assert.equal(r.ok, true);
+    assert.equal(r.started, true);
+    assert.equal(r.pid, 5151);
+    assert.deepEqual(r.pending, ['m2']);
+    const logPath = path.join(home, 'logs', 'loop-ensure-loop.log');
+    assert.equal(r.logPath, logPath);
+    assert.equal(spawn.calls.length, 1);
+    assert.deepEqual(spawn.calls[0].argv.slice(1), ['loop', 'continue', 'ensure-loop']);
+    assert.equal(spawn.calls[0].options.env.AFLT_LOOP_RUNNER_CHILD, '1');
+  });
+});
+
 describe('CLI wiring (no real runner is ever started)', () => {
   function af(args) {
     const env = { ...process.env, AGENTFLEET_HOME: home, HOME: home, AGENTFLEET_TEST_HERMETIC: '1' };
@@ -540,6 +567,28 @@ describe('CLI wiring (no real runner is ever started)', () => {
     assert.match(start, /No dashboard needed/);
     assert.doesNotMatch(start, /scheduler/);
     assert.match(help, /aflt loop resume <name> \[--detach\]/);
+    assert.match(help, /aflt loop continue <name\|file> \[--dry-run\] \[--detach\]/);
     assert.match(help, /aflt loop approve <name> \[--json\] \[--no-run\]/);
+  });
+
+  it('loop continue --detach goes through continueLoopDetached', () => {
+    const file = writeDef(def());
+    loop.startFromFile(file, { quiet: true });
+    updateState('ensure-loop', (s) => {
+      s.status = 'completed';
+    });
+    const detach = af(['loop', 'continue', 'ensure-loop', '--detach', '--json']);
+    assert.equal(detach.status, 1, detach.stdout + detach.stderr);
+    const j = JSON.parse(detach.stdout);
+    assert.equal(j.detach, true);
+    assert.equal(j.loopContinue, true);
+    assert.equal(j.ok, false);
+    assert.match(String(j.error || ''), /hermetic|nothing/i);
+  });
+
+  it('continue --detach refuses --dry-run', () => {
+    const out = af(['loop', 'continue', 'ensure-loop', '--detach', '--dry-run']);
+    assert.equal(out.status, 1);
+    assert.match(out.stderr + out.stdout, /cannot combine --detach with --dry-run/i);
   });
 });

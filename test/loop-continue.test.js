@@ -650,6 +650,16 @@ describe('aflt loop continue', () => {
     const startJson = JSON.parse(startRefuse.stdout);
     assert.equal(startJson.ok, false);
     assert.match(String(startJson.error || ''), /continue/);
+
+    const detachDry = af(['loop', 'continue', 'cli-cont', '--detach', '--dry-run']);
+    assert.equal(detachDry.status, 1);
+    assert.match(detachDry.stderr + detachDry.stdout, /cannot combine --detach with --dry-run/i);
+
+    const detach = af(['loop', 'continue', 'cli-cont', '--detach', '--json']);
+    const detachJson = JSON.parse(detach.stdout);
+    assert.equal(detachJson.detach, true);
+    assert.equal(detachJson.loopContinue, true);
+    assert.equal(detachJson.name, 'cli-cont');
   });
 
   it('merge keeps planned phases not in the file; updates non-passed file phases', () => {

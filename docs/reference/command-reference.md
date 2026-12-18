@@ -52,7 +52,7 @@
 | `aflt herdr-app install` / `status` | Install/report af-sessions panel + layout |
 | `aflt doctor` | Read-only environment checks (includes notify status; never prints the key) |
 | `aflt notify test` | Send a sample notify webhook event |
-| `aflt loop` | Multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh\|--force\|--allow-existing]` / `continue` / `start` / `pause` / `status` / `stop` / `resume [--detach]` / `approve` / `budget` / `retry` / `model` / `reload`) |
+| `aflt loop` | Multi-phase eval/fix runner (`validate` / `run [--dry-run\|--fresh\|--force\|--allow-existing]` / `continue [--detach]` / `start` / `pause` / `status` / `stop` / `resume [--detach]` / `approve` / `budget` / `retry` / `model` / `reload`) |
 | `aflt loop init` | Draft and validate project-local loop/prompts from SPEC/AGENTS and human guidance |
 | `aflt loop reload` | Apply your edits to a loop's config (validated; between steps when the loop runs; never starts a runner) |
 | `aflt models` | Model ids an engine offers (`--engine`, `--refresh`) |

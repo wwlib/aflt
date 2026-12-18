@@ -659,7 +659,7 @@ Usage:
                             Improve rounds added by plan-next do not inherit the
                             planner's model: they use plan-next improveModel,
                             else definition improveModel, else the chain above.
-  aflt loop continue <name|file> [--dry-run] [--json]
+  aflt loop continue <name|file> [--dry-run] [--detach] [--json]
                             [--force] [--allow-existing]
                             Continue a completed loop: reload the definition
                             file (or stored definitionPath), keep passed phases,
@@ -668,6 +668,8 @@ Usage:
                             continuation; maxPhases counts total phases.
                             Nothing-to-do (no pending phases and unchanged
                             goal/acceptance) exits non-zero without mutating.
+                            --detach starts a background runner and returns
+                            (same path as the live view and dashboard).
   aflt loop start <file> [--json] [--fresh] [--no-run]
                             Register the loop and start it in the background:
                             a detached \`aflt loop resume\` logging to
@@ -942,7 +944,7 @@ Environment:
 `;
 
 const LOOP_USAGE =
-  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | reload <name> [<file>] [--dry-run] [--json] | retry <name> [--phase id] [--no-run] [--json]';
+  'usage: aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--out FILE] [--dry-run] [--force] [--var k=v]... [--no-check] [--json] | validate <file> | run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree] | continue <name|file> [--dry-run] [--detach] [--json] [--force] [--allow-existing] | start <file> [--fresh] [--no-run] | pause <name> | status [name] | stop <name> | resume <name> [--detach] | approve <name> [--no-run] | budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited] [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] | model <name> [<id>] [--engine E] [--phase ID] [--no-check] | reload <name> [<file>] [--dry-run] [--json] | retry <name> [--phase id] [--no-run] [--json]';
 
 const LOOP_RELOAD_USAGE = 'usage: aflt loop reload <name> [<file>] [--dry-run] [--json]';
 
@@ -1060,7 +1062,7 @@ function earlyHelpUsage(argv) {
       if (sub === 'run')
         return 'usage: aflt loop run <file> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]';
       if (sub === 'continue')
-        return 'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]';
+        return 'usage: aflt loop continue <name|file> [--dry-run] [--detach] [--json] [--force] [--allow-existing]';
       if (sub === 'start') return 'usage: aflt loop start <file> [--json] [--fresh] [--no-run]';
       if (sub === 'pause') return 'usage: aflt loop pause <name> [--json]';
       if (sub === 'status') return 'usage: aflt loop status [name] [--json]';
@@ -9026,6 +9028,19 @@ function loopRunnerOpts() {
   return { home: fleetDir(), space: currentSpaceName() || null };
 }
 
+/** One line for `aflt loop continue --detach` (includes pid + log path when started). */
+function loopContinueDetachLine(name, runner, lead) {
+  const prefix = lead ? `${lead} ` : '';
+  const watch = 'Watch it: aflt --interactive';
+  if (!runner.ok) return null;
+  if (runner.started) {
+    const pid = runner.pid != null ? runner.pid : '?';
+    const log = runner.logPath || '-';
+    return `${prefix}Loop ${name} is continuing in the background (pid ${pid}). Log: ${log}. ${watch}`;
+  }
+  return `${prefix}Loop ${name} is already running. ${watch}`;
+}
+
 /** One line describing what ensureLoopRunner did (resume --detach, retry, ...). */
 function loopRunnerLine(name, runner, lead) {
   const flag = loopCliSpaceFlag();
@@ -9277,9 +9292,54 @@ async function cmdLoop(argv) {
     return;
   }
 
+  if (sub === 'continue' && flags.detach) {
+    const target = args[1];
+    if (!target) {
+      fail(
+        'usage: aflt loop continue <name|file> [--dry-run] [--detach] [--json] [--force] [--allow-existing]'
+      );
+    }
+    if (flags['dry-run']) {
+      fail('cannot combine --detach with --dry-run', { json: asJson });
+    }
+    const resolved = loopLib.resolveContinueTarget(target, { env: process.env });
+    if (!resolved.ok) {
+      fail(resolved.error || 'invalid continue target', { json: asJson });
+    }
+    const emitName = resolved.name;
+    let runner;
+    try {
+      runner = await runnerEnsure.continueLoopDetached(target, {
+        ...loopRunnerOpts(),
+        force: Boolean(flags.force),
+      });
+    } catch (err) {
+      fail(err.message, { json: asJson });
+    }
+    if (asJson) {
+      emitJson({
+        ok: Boolean(runner.ok),
+        loopContinue: true,
+        detach: true,
+        name: emitName,
+        runner,
+        pending: runner.pending || null,
+        error: runner.error || null,
+      });
+    } else if (!runner.ok) {
+      process.stderr.write(`loop continue failed: ${runner.error || 'unknown error'}\n`);
+    } else {
+      const line = loopContinueDetachLine(emitName, runner);
+      if (line) process.stdout.write(`${line}\n`);
+    }
+    process.exitCode = runner.ok ? 0 : 1;
+    return;
+  }
+
   if (
     (sub === 'run' || sub === 'resume' || sub === 'continue') &&
     !flags['dry-run'] &&
+    !flags.detach &&
     process.env.AFLT_LOOP_RUNNER_CHILD !== '1'
   ) {
     await runDetachedLoopRunner(argv || []);
@@ -9453,7 +9513,7 @@ async function cmdLoop(argv) {
     const target = args[1];
     if (!target) {
       fail(
-        'usage: aflt loop continue <name|file> [--dry-run] [--json] [--force] [--allow-existing]'
+        'usage: aflt loop continue <name|file> [--dry-run] [--detach] [--json] [--force] [--allow-existing]'
       );
     }
     const dryRun = Boolean(flags['dry-run']);
