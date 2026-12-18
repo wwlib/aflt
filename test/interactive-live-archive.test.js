@@ -183,7 +183,7 @@ describe('live view: archive and delete a project', () => {
     });
 
     it('an archived loop root hides the loop row; show archived lists it marked archived', () => {
-      assert.ok(buildRows(snap(false)).some((r) => r.key === 'loop:alpha/demo'));
+      assert.ok(buildRows(snap(false), { selectedKey: 'loop:alpha/demo' }).some((r) => r.key === 'loop:alpha/demo'));
       const hidden = buildRows(snap(true));
       assert.ok(!hidden.some((r) => r.type === 'loop' || r.type === 'session'));
       const shown = buildRows(snap(true), { showArchived: true });
@@ -195,7 +195,7 @@ describe('live view: archive and delete a project', () => {
     it('a loop that never had a root session is never hidden', () => {
       const s = snap(true);
       s.loops.loops[0].loopRootSessionId = null;
-      assert.ok(buildRows(s).some((r) => r.key === 'loop:alpha/demo'));
+      assert.ok(buildRows(s, { selectedKey: 'loop:alpha/demo' }).some((r) => r.key === 'loop:alpha/demo'));
     });
 
     it('show archived marks the row in the list and the header', async () => {
@@ -232,6 +232,7 @@ describe('live view: archive and delete a project', () => {
       for (const s of registry.loadFromHome(homeB).sessions) assert.ok(!s.archived, `beta ${s.id} untouched`);
 
       refresh(store);
+      store.state.selectedKey = 'loop:beta/demo';
       const keys = store.rows().map((r) => r.key);
       assert.ok(!keys.includes('loop:alpha/demo'), 'loop row hidden');
       assert.ok(!keys.includes(`session:alpha/${a.ids.init}`), 'loop-init session hidden');
@@ -317,6 +318,7 @@ describe('live view: archive and delete a project', () => {
       for (const id of Object.values(b.ids)) assert.ok(fs.existsSync(path.join(homeB, 'runs', id)));
 
       refresh(store);
+      store.state.selectedKey = 'loop:beta/demo';
       const keys = store.rows().map((r) => r.key);
       assert.ok(!keys.includes('loop:alpha/demo'));
       assert.ok(keys.includes('loop:beta/demo'));
