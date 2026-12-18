@@ -209,14 +209,8 @@ describe('named spaces', () => {
     assert.equal(curLab.status, 0, curLab.stderr);
     assert.equal(curLab.stdout.trim(), 'lab');
 
-    // Non-empty without --force refuses
-    const refuse = af(['space', 'remove', 'lab'], { AGENTFLEET_HOME: null });
-    assert.notEqual(refuse.status, 0);
-    assert.match(refuse.stderr, /not empty|--force/i);
-    assert.ok(fs.existsSync(j.path));
-
-    const removed = af(['space', 'remove', 'lab', '--force', '--json'], { AGENTFLEET_HOME: null });
-    assert.equal(removed.status, 0, removed.stderr);
+    const removed = af(['space', 'remove', 'lab', '--json'], { AGENTFLEET_HOME: null });
+    assert.equal(removed.status, 0, removed.stderr + removed.stdout);
     assert.equal(fs.existsSync(j.path), false);
   });
 
@@ -397,6 +391,48 @@ describe('named spaces', () => {
     assert.ok(!(payload.spaces || []).some((s) => s.name === 'notafile'));
   });
 
+  it('space remove succeeds without --force for a freshly created unused space', () => {
+    const spacesRoot = path.join(home, '.agentfleet', 'spaces');
+    const created = spaceLib.createSpace('fresh-unused', { spacesRoot });
+    assert.ok(fs.existsSync(created.path));
+    assert.ok(fs.existsSync(path.join(created.path, 'config.json')));
+    const removed = spaceLib.removeSpace('fresh-unused', { spacesRoot });
+    assert.equal(removed.ok, true);
+    assert.equal(removed.forced, false);
+    assert.equal(fs.existsSync(created.path), false);
+  });
+
+  it('space remove refuses without --force when the space has sessions or loops', () => {
+    const spacesRoot = path.join(home, '.agentfleet', 'spaces');
+    const created = spaceLib.createSpace('has-data', { spacesRoot });
+    const registry = require('../lib/registry');
+    registry.saveToHome(created.path, {
+      sessions: [{ id: 'abc123', title: 'one-off', status: 'active' }],
+    });
+    assert.throws(
+      () => spaceLib.removeSpace('has-data', { spacesRoot }),
+      (err) =>
+        err &&
+        err.code === 'SPACE_NOT_EMPTY' &&
+        /1 session/.test(err.message) &&
+        /space retire has-data/.test(err.message)
+    );
+    fs.rmSync(created.path, { recursive: true, force: true });
+    spaceLib.createSpace('has-loop', { spacesRoot });
+    const loopHome = path.join(spacesRoot, 'has-loop');
+    const loopDir = path.join(loopHome, 'loops', 'demo');
+    fs.mkdirSync(loopDir, { recursive: true });
+    fs.writeFileSync(path.join(loopDir, 'state.json'), '{}\n');
+    assert.throws(
+      () => spaceLib.removeSpace('has-loop', { spacesRoot }),
+      (err) =>
+        err &&
+        err.code === 'SPACE_NOT_EMPTY' &&
+        /loops\//.test(err.message) &&
+        /--force/.test(err.message)
+    );
+  });
+
   it('space remove --force unlinks a spaces/<name> symlink without deleting the target tree', () => {
     const spacesRoot = path.join(home, '.agentfleet', 'spaces');
     fs.mkdirSync(spacesRoot, { recursive: true, mode: 0o700 });
@@ -409,7 +445,7 @@ describe('named spaces', () => {
 
     assert.throws(
       () => spaceLib.removeSpace('symlab', { spacesRoot }),
-      (err) => err && err.code === 'SPACE_NOT_EMPTY'
+      (err) => err && err.code === 'SPACE_SYMLINK'
     );
 
     const removed = spaceLib.removeSpace('symlab', { spacesRoot, force: true });
