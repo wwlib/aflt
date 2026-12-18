@@ -110,7 +110,7 @@ describe('live view across spaces', () => {
     const detail = detailFor(b, {}, {});
     assert.ok(!detail.lines.some((l) => /stopped unexpectedly/.test(l.text)), 'not reported as a dead runner');
     assert.equal(a.status.kind, 'not-running', 'space A has its own (dead) lock');
-    assert.ok(rows.some((r) => r.type === 'header' && r.label === 'Loops · beta'));
+    assert.ok(rows.some((r) => r.type === 'space' && r.name === 'beta'));
   });
 
   it('a leftover AFLT_SPACE does not narrow the live view', () => {

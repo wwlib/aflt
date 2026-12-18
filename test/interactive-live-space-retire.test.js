@@ -194,9 +194,20 @@ describe('live view: zip and delete a space', () => {
     for (const ch of text) await store.handleToken(ch);
   }
 
+  /** Leave a space header row so `S` opens the fleet space picker, not zip-this-space. */
+  async function pickSpacePicker(store) {
+    const chat = store.rows().find((r) => r.type === 'session');
+    if (chat) store.state.selectedKey = chat.key;
+    else {
+      const loop = store.rows().find((r) => r.type === 'loop');
+      if (loop) store.state.selectedKey = loop.key;
+    }
+    await press(store, 'S');
+  }
+
   /** S, move to `name`, enter: runs the checks and the zip up to the next question. */
   async function startOn(store, name) {
-    await press(store, 'S');
+    await pickSpacePicker(store);
     assert.equal(store.state.overlay.type, 'spaces');
     const i = store.state.overlay.items.findIndex((it) => it.name === name);
     assert.ok(i >= 0, `${name} is listed`);
@@ -224,7 +235,7 @@ describe('live view: zip and delete a space', () => {
 
       const { sections } = keymap.helpSections();
       const area = sections.find((x) => x.id === 'spaces');
-      assert.equal(area.title, 'Spaces (a whole fleet home, not one project)');
+      assert.equal(area.title, 'Whole homes (zip, delete, restore)');
       assert.deepEqual(area.items.map((i) => i.key), ['R', 'S']);
       assert.equal(area.items.find((i) => i.key === 'S').text, 'zip a whole space and delete it (asks first; you type its name)');
     });
@@ -253,7 +264,7 @@ describe('live view: zip and delete a space', () => {
       const beta = makeSpace('beta');
       const store = makeStore();
 
-      await press(store, 'S');
+      await pickSpacePicker(store);
       const picker = store.view({ columns: 110, rows: 30 });
       assert.equal(picker.detail.title, 'Zip and delete a space');
       const text = picker.detail.lines.map((l) => l.text).join(' ');
