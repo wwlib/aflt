@@ -41,8 +41,8 @@
 | `aflt cwd` / `aflt set-cwd` | Show or change session folder |
 | `aflt cursor` / `aflt copilot` / `aflt opencode` / `aflt engine` | Default engine get/set (`cursor` \| `copilot` \| `opencode`) |
 | `aflt rename` / `aflt done` / `aflt note` | Metadata |
-| `aflt archive` / `aflt unarchive` | Soft-hide / restore sessions (logs untouched) |
-| `aflt rm` | Remove session(s) by exact id/title or TTY fuzzy pick (+ results/plans; keeps runs/) |
+| `aflt archive` / `aflt unarchive` | **Deprecated** — registry soft-hide only; prefer `aflt space archive` (restorable zip) and `space rehome --archived` to migrate |
+| `aflt rm` | Remove session(s) by exact id/title or TTY fuzzy pick (+ results/plans under the space home; keeps `runs/<id>/`) |
 | `aflt purge` / `rm --purge` | Full delete (registry + runs/ + engine chat); dry-run unless `--apply` |
 | `aflt orphans` | Scan orphans; selective `--purge --ids … [--apply]` |
 | `aflt export` | Write registry JSON |
@@ -57,7 +57,7 @@
 | `aflt loop reload` | Apply your edits to a loop's config (validated; between steps when the loop runs; never starts a runner) |
 | `aflt models` | Model ids an engine offers (`--engine`, `--refresh`) |
 | `aflt service` | macOS LaunchAgent for the dashboard (`install` / `uninstall` / `status`) |
-| `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`; `restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run]` brings an archived space back) |
+| `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`; `archive <name> [--project P] [--dry-run]` — `--dry-run` only with `--project`; `restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run]` brings a zipped space back) |
 | `aflt eval measure` | Hermetic self-measurement → `eval/results/<timestamp>.json` |
 | `aflt eval score` | Deterministic 0–100 score vs `eval/RUBRIC.md`; appends `eval/history.jsonl`; optional `--write-baseline` |
 | `aflt eval report` | Latest score + trend from history (`--json`) |

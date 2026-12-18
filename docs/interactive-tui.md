@@ -54,11 +54,11 @@ Each loop and session row belongs to its project: its status, whether its runner
  ↑↓ move  enter fold  p pause  x stop  m model  n new  P projects  d dashboard  ? help  q quit
 ```
 
-(The footer above is the 100-column frame from `test/fixtures/aflti-live-frame.txt`; a wider terminal also shows `L limits`, `l log`, `M making-of`, `A archive`, `D delete`, `v` and the space keys `R` and `S`.)
+(The footer above is the 100-column frame from `test/fixtures/aflti-live-frame.txt`; a wider terminal also shows `L limits`, `l log`, `M making-of`, `D delete`, `v` (legacy soft-archived rows) and the space keys `R` and `S`.)
 
 - **List (left).** Grouped by **space** (named fleet home): one header row per space (`▾` expanded, `▸` collapsed) shows the space name, a project folder when known, and a short rollup (*2 need you · 1 running · 2 chats*). Spaces that need you sort first and start expanded; quiet or all-finished spaces start collapsed. Under each space: its loops (each foldable with `enter` into steps; finished loops start folded), then other chats labelled *chat ·* status. Loop rows show *loop ·* plus status (*running*, *waiting for you (approval)*, *waiting on loop-a/publish2* for `waitFor`, *not running*, *finished*, …). Only step rows and chats get the `●` running dot when the agent is working. A legend line under the header explains fold marks and points to `?`. The list pane grows with status text up to about half the screen; a very narrow terminal cuts rows with `…`.
 - **Details (right).** Every row shows **Home** (space) and **Folder** at the top when known; **Project** appears only when it differs from the space name (for example a shared `general` space). For a loop: status, start time and time so far (once the loop is finished, failed or stopped it reads `Started 09:08 · ran 1h 20m` and `Cost: …` instead of `… so far` and `Cost so far: …`), the AI and model, limits and what the loop's own steps used (when `aflt loop init` wrote the plan, the line reads `steps used …`, a `Plan writing: 149k tokens · 2 runs (aflt loop init; not counted in limits)` line follows, and the cost line gives the sum, `509k tokens · 6 runs in all, with plan writing`, which is what `aflt usage` counts), cost so far, then anything that needs you in plain words with the keys that fix it, the current step (while an AI step runs, the line under *Now:* says how long ago the engine last printed and how many calls it made so far: `last output 2 min ago · 14 calls so far`, `no output yet · started 3 min ago`, or after 10 quiet minutes `no output for 12 min` in yellow; a quiet step is still running and is not called stopped), the last passed step (with its eval score when that step's checks printed one: `Last: m0-init passed (eval score 20)`), notes (repeats folded as `(x2)`) and recent history. For a step or session: the prompt, the last reply, usage, and the log tail. Long text (a failure reason, a note, what a step must achieve) wraps to the pane's width and is shown in full; if the pane is too short for all of it, the last line reads `…` (open the log with `l`). A message under the list (what a key just did) wraps to the terminal width, at most three lines, ending with `…` only when it still does not fit.
-- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, archive `A`, delete `D` and `v` first, then limits `L`, jump `!`, log `l`, then `R`, `S`, `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` always (it starts the dashboard when none is serving), `R restore` always, `S spaces` when there is a space.
+- **Footer.** Only the keys that work on the selected row. Keys that are not shown do nothing. Each hint has a priority: when the terminal is narrow, the lowest go first (making-of `M`, delete `D` and `v` first, then limits `L`, jump `!`, log `l`, then `R`, `S`, `P` and `d`, the row's own actions, `n`), and `?` and `q` always stay. Every key still appears in `?` help. `P projects` shows when there is more than one project, `d dashboard` always (it starts the dashboard when none is serving), `R restore` always, `S spaces` when there is a space.
 - **Header.** *all projects* or the one project shown, how many rows need you, and when the status was last read. If status cannot be read the header says *Can't read status right now (l for details)*.
 
 Alerts are not a separate tab: a row that needs you (waiting for you, failed, not running, or a session that just started waiting) gets a `!` badge and counts towards *N needs you*. `!` jumps to the next one. Selecting a row acknowledges it.
@@ -88,24 +88,23 @@ Alerts are not a separate tab: a row that needs you (waiting for you, failed, no
 | `d` | anywhere | Open the dashboard for this project (`?space=`), starting it in the background when it is not running; if it cannot start, the status line shows `aflt dashboard` |
 | `n` | anywhere | Start a loop from a recipe or a one-off task |
 | `P` | anywhere | Show one project or all of them (when you have more than one) |
-| `A` | loop, step, session | Archive: hide it from the list; nothing is deleted (asks first) |
 | `D` | loop, step, session | Delete for good (type the name to confirm) |
 | `S` | anywhere (when there is a space, except on a space header) | Zip a whole space and delete it (asks first; you type its name) |
 | `R` | anywhere (also with no spaces) | Restore a zipped space: pick a zip or type a path, read what it will do, then confirm |
-| `v` | anywhere | Show or hide archived projects |
-| `u` | archived row (with `v` on) | Unarchive: bring it back to the list (asks first) |
+| `v` | anywhere | Show or hide rows still flagged **legacy soft-archived** in the registry (`aflt archive`, deprecated) |
 | `?` | anywhere | Key reference and settings (scrolls with `↑↓`, `PgUp`, `PgDn`) |
 | `q` / `Ctrl-C` | anywhere | Quit |
 
 Every loop action calls the loop library and then makes sure something is running the loop (the same background runner `aflt loop start` uses). Nothing needs a dashboard. The dashboard does not restart a loop whose runner crashed, and nothing else does either: the loop shows as not running, and `f` starts its runner again.
 
-### Archive and delete a project
+### Delete a project
 
 On a loop (or one of its steps) the project is the loop's sessions: the loop itself, every step and worker under it, and the `loop-init-<name>` session that wrote the loop file. On a chat under a space header (not under a loop) it is that session and the sessions under it.
 
-- **Archive** (`A`) hides the project from the list. Nothing is deleted. Press `v` to show archived projects, then `u` on one to bring it back (or run `aflt unarchive <session> --with-children`).
-- **Delete** (`D`) asks you to type the name, then does what `aflt purge --with-children` does: it deletes aflt's record of the sessions, their run logs, results and plans, and their Cursor/Copilot agent chats. For a loop it also deletes the loop's saved state (`loops/<name>/` in that project's space), so `aflt loop status` no longer lists it. Your project folder is kept. Delete can't be undone.
-- Both refuse while the loop is running or waiting: stop it with `x` first.
+- **Delete** (`D`) asks you to type the name, then does what `aflt purge --with-children` does: it deletes aflt's record of the sessions, their run logs, results and plans, and their Cursor/Copilot agent chats. For a loop it also deletes the loop's saved state (`loops/<name>/` in that project's space), so `aflt loop status` no longer lists it. Your project folder is kept. Delete can't be undone. To keep a restorable copy instead of deleting in place, use `aflt space archive` (`--project NAME` moves one project to a zip) or zip the whole space with `S` / `aflt space archive <space>`.
+- Refuses while the loop is running or waiting: stop it with `x` first.
+
+Per-session **soft archive** (`aflt archive` / `aflt unarchive`, and the old live-view `A` / `u` keys) is deprecated. `v` only reveals rows that still have the legacy `archived` flag so you can delete them or migrate with `aflt space rehome --archived --to …` before `aflt space archive`.
 
 ### Zip and delete a space (`S`)
 
