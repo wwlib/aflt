@@ -1966,3 +1966,11 @@ a.loops-btn { display: inline-block; text-decoration: none; }
 .usage-sub-val { color: var(--cp-text-muted); }
 .usage-note { margin: 0.3rem 0 0; color: var(--cp-text-muted); font-size: 0.74rem; }
 .usage-warnings { margin: 0.6rem 0 0; padding-left: 1.1rem; color: var(--state-waiting); font-size: 0.78rem; }
+
+.holdout-dev-chart { margin: 0.5rem 0 1rem; }
+.holdout-chart-svg { width: 100%; max-width: 360px; height: auto; }
+.holdout-line.dev { stroke: var(--state-completed); }
+.holdout-line.holdout { stroke: var(--state-waiting); }
+.holdout-legend { font-size: 0.74rem; color: var(--cp-text-muted); margin-top: 0.25rem; }
+.holdout-leg.dev::before { content: ''; display: inline-block; width: 1rem; height: 0; border-top: 2px solid var(--state-completed); vertical-align: middle; margin-right: 0.25rem; }
+.holdout-leg.holdout::before { content: ''; display: inline-block; width: 1rem; border-top: 2px dashed var(--state-waiting); vertical-align: middle; margin-right: 0.25rem; }

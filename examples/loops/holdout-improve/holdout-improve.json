@@ -1,0 +1,42 @@
+{
+  "name": "holdout-improve",
+  "project": "holdout-improve-demo",
+  "cwd": ".",
+  "plannedPhaseGate": "none",
+  "allow": { "commit": false, "merge": false, "push": false },
+  "budget": { "maxRuns": 12, "maxHours": 6, "maxPhases": 8 },
+  "protected": {
+    "paths": ["eval/*.mjs", "eval/fixtures/**", "scripts/eval/**", "holdout/**"],
+    "fromPhase": "m0-eval"
+  },
+  "holdout": {
+    "scorer": "aflt holdout score holdout --predictions {predictions}",
+    "readDeny": ["holdout/sealed/**", "holdout/.aflt-holdout.json"],
+    "predictions": "eval/holdout-predictions.json",
+    "report": "every-round",
+    "select": false,
+    "judge": { "engine": "cursor", "model": "auto" }
+  },
+  "goal": "Improve dev eval score on fixtures without overfitting; holdout is report-only.",
+  "phases": [
+    {
+      "id": "wait-seal",
+      "type": "script",
+      "title": "Wait for sealed holdout",
+      "waitFor": [{ "path": "holdout/.sealed-ready", "changedSince": "loopStart" }],
+      "eval": { "command": ["test", "-f", "holdout/.sealed-ready"], "exitCode": 0 }
+    },
+    {
+      "id": "m0-eval",
+      "session": "holdout-improve-dev",
+      "title": "Dev eval",
+      "prompt": "Run the dev eval and write eval/holdout-predictions.json (same ids as holdout/public/index.json). Never read holdout/sealed/.",
+      "eval": {
+        "command": ["node", "scripts/dev-eval.js"],
+        "minOverall": 1,
+        "exitCode": 0
+      },
+      "maxFixAttempts": 2
+    }
+  ]
+}

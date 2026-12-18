@@ -2120,6 +2120,11 @@ function renderLoopDetailHtml(detail) {
   const usageNote = formatLoopUsageNote(detail.usage);
   if (usageNote) html += '<p class="loops-row-meta loops-usage-note">' + escapeHtml(usageNote) + '</p>';
 
+  if (detail.holdout && Array.isArray(detail.holdout.series) && detail.holdout.series.length) {
+    html += '<div class="label">Dev vs holdout (report-only)</div>';
+    html += renderHoldoutDevChart(detail.holdout.series);
+  }
+
   html += '<div class="label">Step pipeline</div>';
   html += renderLoopStepPipeline(detail.steps);
   html += '<div class="label">Phase tree</div>';
@@ -2140,6 +2145,63 @@ function renderLoopDetailHtml(detail) {
       '<p class="loops-form-status error">' + escapeHtml(detail.lastError) + '</p>';
   }
   return html;
+}
+
+/** SVG line chart: dev eval score vs holdout overall per round (holdout never gates). */
+function renderHoldoutDevChart(series) {
+  const pts = series || [];
+  const w = 320;
+  const h = 120;
+  const pad = 28;
+  const vals = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].devOverall != null) vals.push(Number(pts[i].devOverall));
+    if (pts[i].holdoutOverall != null) vals.push(Number(pts[i].holdoutOverall));
+  }
+  const yMax = vals.length ? Math.max(100, Math.max.apply(null, vals)) : 100;
+  const yMin = 0;
+  const n = Math.max(pts.length, 1);
+  const xStep = n > 1 ? (w - pad * 2) / (n - 1) : 0;
+  function xy(i, v) {
+    const y = pad + (h - pad * 2) * (1 - (v - yMin) / (yMax - yMin || 1));
+  const x = pad + i * xStep;
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }
+  function pathFor(key) {
+    let d = '';
+    let started = false;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i][key] == null) continue;
+      const p = xy(i, Number(pts[i][key]));
+      d += (started ? 'L' : 'M') + p;
+      started = true;
+    }
+    return d;
+  }
+  const devPath = pathFor('devOverall');
+  const hoPath = pathFor('holdoutOverall');
+  return (
+    '<div class="holdout-dev-chart" title="Choose on dev; holdout is report-only">' +
+    '<svg viewBox="0 0 ' +
+    w +
+    ' ' +
+    h +
+    '" class="holdout-chart-svg" role="img" aria-label="dev versus holdout scores">' +
+    '<line class="spark-grid" x1="' +
+    pad +
+    '" y1="' +
+    (h - pad) +
+    '" x2="' +
+    (w - pad) +
+    '" y2="' +
+    (h - pad) +
+    '" />' +
+    (devPath ? '<path class="holdout-line dev" d="' + devPath + '" fill="none" stroke-width="2" />' : '') +
+    (hoPath ? '<path class="holdout-line holdout" d="' + hoPath + '" fill="none" stroke-width="2" stroke-dasharray="4 3" />' : '') +
+    '</svg>' +
+    '<div class="holdout-legend"><span class="holdout-leg dev">dev</span> <span class="holdout-leg holdout">holdout</span></div>' +
+    '</div>'
+  );
 }
 
 /** Fields of a loop summary/detail that make a rendered detail pane stale. */

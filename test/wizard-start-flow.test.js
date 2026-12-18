@@ -45,6 +45,7 @@ describe('start flow: questions', () => {
     const s = sim(env, {}, { execute: (values) => ((executed = values), null) });
     assert.equal(s.state.screen, 'recipe');
     assert.deepEqual(s.rows.map((r) => r.value).slice(0, 2), ['quick-example', 'retro-rpg-example']);
+    assert.ok(s.rows.some((r) => r.value === 'holdout-improve-example'));
     assert.ok(s.rows.some((r) => r.disabled && /Your recipes/.test(r.label)));
     s.press('enter');
     // 1. Engine
@@ -354,13 +355,13 @@ describe('model picker loose match (ported from the polish worktree)', () => {
 });
 
 describe('start flow: keypress budget', () => {
-  it('recipe, engine, change the model, folder, start: 6 keys, one Enter per extra question (fails above 7)', () => {
+  it('recipe on CLI, engine, change the model, folder, start: 5 keys (fails above 7)', () => {
     const r = countKeypresses({ recipe: 'quick-example' });
     assert.equal(r.reachedRun, true);
     assert.equal(r.model, 'model-a');
     assert.ok(r.count <= 7, `${r.count} keys: ${r.keys.join(', ')}`);
-    assert.equal(r.count, 6);
-    assert.deepEqual(r.keys, ['enter (recipe)', 'enter (engine)', 'down', 'enter (model)', 'enter (folder)', 'enter (start)']);
+    assert.equal(r.count, 5);
+    assert.deepEqual(r.keys, ['enter (engine)', 'down', 'enter (model)', 'enter (folder)', 'enter (start)']);
     for (const id of listRecipes({ env: tmpEnv() }).filter((x) => x.valid).map((x) => x.id)) {
       const each = countKeypresses({ recipe: id });
       assert.equal(each.reachedRun, true, id);

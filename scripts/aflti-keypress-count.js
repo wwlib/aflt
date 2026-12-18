@@ -7,9 +7,9 @@
  * running. Drives the pure flow (lib/interactive/wizard/start-flow.js) with
  * the same key semantics as the clack prompts; nothing runs and no engine is
  * asked (the model list is a fixed fake). The flow asks the engine, the model
- * and the project folder (one Enter each when the default is fine). Target: 6
- * keys for quick-example (5 when the recipe is given on the command line); the
- * test fails above 7.
+ * and the project folder (one Enter each when the default is fine). Target: 5
+ * keys for quick-example when the recipe is given on the command line (one more
+ * down+enter when you pick it from the list); the test fails above 7.
  *
  * Usage:
  *   node scripts/aflti-keypress-count.js
@@ -45,7 +45,7 @@ function countKeypresses(opts = {}) {
     const recipeId = opts.recipe || 'quick-example';
     const recipes = listRecipes({ env });
     let executed = null;
-    const sim = flow.createSimulator(flow.createStartFlow({ recipes, env, cwd: home }), {
+    const sim = flow.createSimulator(flow.createStartFlow({ recipes, env, cwd: home, recipeId }), {
       models: () => ({ source: 'live', models: FAKE_MODELS }),
       checkModel: () => ({ ok: true }),
       facts: () => ({ engineInstalled: { cursor: true, copilot: true, opencode: true } }),
@@ -58,14 +58,16 @@ function countKeypresses(opts = {}) {
     const guard = (n) => {
       if (steps.length > 40) throw new Error(`no way through after ${n} keys`);
     };
-    // Recipe question: move to the recipe, choose it.
-    while (sim.state.screen === 'recipe' && sim.rows[sim.cursor] && sim.rows[sim.cursor].value !== recipeId) {
-      sim.press('down');
-      steps.push('down');
-      guard(steps.length);
+    if (sim.state.screen === 'recipe') {
+      // Full flow: move to the recipe, choose it (not used when recipeId is set on the CLI).
+      while (sim.rows[sim.cursor] && sim.rows[sim.cursor].value !== recipeId) {
+        sim.press('down');
+        steps.push('down');
+        guard(steps.length);
+      }
+      sim.press('enter');
+      steps.push('enter (recipe)');
     }
-    sim.press('enter');
-    steps.push('enter (recipe)');
     // Engine (keep the default), model (first one that isn't the default), folder
     // (keep the suggested one), then Start.
     while (sim.state.screen !== 'summary' && steps.length < 40) {

@@ -1,0 +1,65 @@
+{
+  "name": "holdout-improve-example",
+  "title": "Improvement loop with sealed holdout",
+  "hint": "builder loop seals holdout; improving loop reports dev vs holdout",
+  "description": "Two loops in one project: holdout-builder creates and seals cases; holdout-improve scores on dev and reports holdout every round without gating.",
+  "variables": [
+    { "name": "projectsDir", "label": "Projects folder", "type": "path", "default": "~/aflt-projects" },
+    { "name": "project", "label": "Project name", "type": "string", "default": "holdout-improve-demo" },
+    { "name": "engine", "label": "AI", "type": "engine", "default": "cursor" },
+    { "name": "model", "label": "Model", "type": "model", "default": "auto", "ask": true },
+    { "name": "plannedPhaseGate", "label": "Approvals", "type": "choice", "default": "none", "choices": ["none", "approve"] },
+    { "name": "allowAll", "label": "Tools", "type": "bool", "default": true }
+  ],
+  "loopInitVars": ["plannedPhaseGate"],
+  "derived": [{ "name": "projectDir", "template": "{projectsDir}/{project}" }],
+  "steps": [
+    {
+      "id": "init-project",
+      "title": "Create project",
+      "kind": "aflt",
+      "cwd": "{projectsDir}",
+      "commands": ["aflt init {project} --space {project} --engine {engine} --yes"]
+    },
+    {
+      "id": "copy-example",
+      "title": "Copy holdout example",
+      "kind": "command",
+      "progress": { "running": "Copying example loops", "done": "Example copied" },
+      "cwd": "{projectDir}",
+      "commands": [
+        "cp -R \"$AFLT_PACKAGE_ROOT/examples/loops/holdout-improve/\"* ."
+      ]
+    },
+    {
+      "id": "register-builder",
+      "title": "Register builder loop",
+      "kind": "aflt",
+      "cwd": "{projectDir}",
+      "commands": ["aflt loop validate holdout-builder.json"]
+    },
+    {
+      "id": "register-improve",
+      "title": "Register improving loop",
+      "kind": "aflt",
+      "cwd": "{projectDir}",
+      "commands": ["aflt loop validate holdout-improve.json"]
+    },
+    {
+      "id": "start-builder",
+      "title": "Start builder loop",
+      "kind": "aflt",
+      "progress": { "running": "Starting holdout-builder", "done": "Builder running" },
+      "cwd": "{projectDir}",
+      "commands": ["aflt loop start holdout-builder.json"]
+    },
+    {
+      "id": "start-improve",
+      "title": "Start improving loop",
+      "kind": "aflt",
+      "progress": { "running": "Starting holdout-improve", "done": "Improving loop running" },
+      "cwd": "{projectDir}",
+      "commands": ["aflt loop start holdout-improve.json"]
+    }
+  ]
+}
