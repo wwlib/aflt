@@ -1,24 +1,24 @@
  aflt · all projects                                                 3 needs you · updated 14:12:31
+ ▶ = has steps, Enter to unfold · ? = all keys and status words
 ┌─────────────────────────────────────────────────────┐┌───────────────────────────────────────────┐
-│ Loops · quick-cli                                   ││ quick-cli                                 │
-│ ▾ quick-cli       loop · running                    ││ Running · step 2 of 4 · m1-count          │
-│     m0-init        finished                         ││ Started 14:00 · 12m 0s so far             │
-│   ● m1-count       running                          ││ Project: quick-cli                        │
-│     eval           not started                      ││ AI: Cursor · claude-opus-5-5-high         │
-│     plan-next      not started                      ││ Limits: none · 41k tokens · 6 runs        │
-│ ▾ quick-cli-2   ! loop · waiting for you (approval) ││ Cost so far: 41k tokens                   │
-│     m1-count       finished                         ││                                           │
-│     m2-json        waiting for you                  ││ Now: m1-count, working (try 1)            │
-│ ▾ stale-loop    ! loop · not running                ││ Last: m0-init passed                      │
-│     m0             not started                      ││                                           │
-│ ▸ old-loop        loop · finished                   ││ Notes (1)                                 │
-│ Other sessions · quick-cli                          ││   · m0-init used Auto; claude-opus-5.5    │
-│   ! fix-tests      waiting for you                  ││ isn't available  (x2)                     │
-│     doc-bot        idle                             ││                                           │
-│                                                     ││ Recent                                    │
-│                                                     ││   14:12 m1-count started                  │
-│                                                     ││   14:11 m0-init passed                    │
-│                                                     ││   14:00 m0-init started                   │
+│ ▾ quick-cli      !  /home/user/aflt-projects/quick… ││ quick-cli                                 │
+│     ▾ quick-cli       loop · running                ││ Home: quick-cli                           │
+│         m0-init        finished                     ││ Folder: /home/user/aflt-projects/quick-cl │
+│       ● m1-count       running                      ││ i                                         │
+│         eval           not started                  ││ Running · step 2 of 4 · m1-count          │
+│         plan-next      not started                  ││ Started 14:00 · 12m 0s so far             │
+│     ▾ quick-cli-2   ! loop · waiting for you (appr… ││ AI: Cursor · claude-opus-5-5-high         │
+│         m1-count       finished                     ││ Limits: none · 41k tokens · 6 runs        │
+│         m2-json        waiting for you              ││ Cost so far: 41k tokens                   │
+│     ▾ stale-loop    ! loop · not running            ││                                           │
+│         m0             not started                  ││ Now: m1-count, working (try 1)            │
+│     ▸ old-loop        loop · finished               ││ Last: m0-init passed                      │
+│     ! fix-tests      chat · waiting for you         ││                                           │
+│       doc-bot        chat · idle                    ││ Notes (1)                                 │
+│ ▸ retro             empty                           ││   · m0-init used Auto; claude-opus-5.5    │
+│                                                     ││ isn't available  (x2)                     │
+│                                                     ││                                           │
+│                                                     ││ …                                         │
 └─────────────────────────────────────────────────────┘└───────────────────────────────────────────┘
 
  ↑↓ move  enter fold  p pause  x stop  m model  n new  P projects  d dashboard  ? help  q quit

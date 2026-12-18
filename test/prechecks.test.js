@@ -89,7 +89,13 @@ describe('S (zip and delete): the zip check comes first', () => {
       spaceAdmin,
       services: { requestRefresh: () => {} },
     });
-    store.setSnapshot({ spaces: [{ name: 'alpha', loops: 0, sessions: 1 }], projects: ['alpha'], loops: [], sessions: [] });
+    store.setSnapshot({
+      spaces: [{ name: 'alpha', loops: 0, sessions: 1 }],
+      projects: ['alpha'],
+      loops: { ok: true, loops: [] },
+      sessions: [{ id: 's1', title: 's1', space: 'alpha', home: '/h', status: 'active', cwd: '/h' }],
+    });
+    store.state.selectedKey = 'session:alpha/s1';
     return store;
   }
 
