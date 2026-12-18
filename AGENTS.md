@@ -579,7 +579,7 @@ aflt holdout score <dir> --predictions <file> [--judge-engine E] [--judge-model 
 aflt holdout status <dir> [--json]
 ```
 
-Loop definitions may set `holdout: { scorer, readDeny, report: "every-round", select: false, judge?, predictions? }`. The scorer may live outside `cwd` (snapshotted at loop start). `readDeny` fails a phase when agent tool calls read denied paths (from `calls.jsonl`). Holdout scores are recorded in `state.holdoutHistory` and never gate phases. See `docs/how-to/holdout-evaluation.md` and `examples/loops/holdout-improve/`.
+Loop definitions may set `holdout: { scorer, readDeny, report: "every-round", select: false, judge?, predictions? }`. The scorer may live outside `cwd` (snapshotted at loop start). **`readDeny`** is enforced **post-hoc** after the agent step: scan `runs/<id>/calls.jsonl` for read tools and shell commands that touched a denied path (relative patterns resolve against loop `cwd`); violations fail the phase and never change holdout scoring. `readDeny` works without a `holdout` block. Holdout scores live in `state.holdoutHistory` and never gate phases. `aflt holdout init` refuses `--key` inside the project git repo; default keys under `~/.aflt-holdout-keys/` use directory mode `0700`. See `docs/how-to/holdout-evaluation.md` and `examples/loops/holdout-improve/`.
 
 ### Eval measure + score + improve (milestones E1–E3)
 

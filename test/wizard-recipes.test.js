@@ -89,11 +89,11 @@ describe('built-in recipes use the new fields', () => {
 });
 
 describe('built-in recipe list', () => {
-  it('lists holdout-improve-example before quick-example and retro-rpg-example', () => {
+  it('lists quick-example first (default row), then retro-rpg, then holdout-improve-example', () => {
     const ids = listRecipes({ env: tmpEnv() })
       .filter((r) => r.valid && r.recipe && r.recipe._meta && r.recipe._meta.source === 'builtin')
       .map((r) => r.id);
-    assert.deepEqual(ids.slice(0, 3), ['holdout-improve-example', 'quick-example', 'retro-rpg-example']);
+    assert.deepEqual(ids.slice(0, 3), ['quick-example', 'retro-rpg-example', 'holdout-improve-example']);
   });
 });
 

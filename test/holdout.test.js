@@ -41,4 +41,28 @@ describe('aflt holdout library', () => {
     assert.equal(st.controls, 1);
     assert.ok(st.lastScore);
   });
+
+  it('rejects --key inside the git repository', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-git-'));
+    fs.mkdirSync(path.join(root, '.git'));
+    const holdDir = path.join(root, 'holdout');
+    const badKey = path.join(root, 'sealed.key');
+    const r = holdout.initHoldout(holdDir, { keyPath: badKey });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /must not be inside the git repository/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('creates the key parent directory with mode 0700', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-mode-'));
+    const keyParent = path.join(root, 'private', 'keys');
+    const keyPath = path.join(keyParent, 'holdout.key');
+    const r = holdout.initHoldout(path.join(root, 'holdout'), { keyPath });
+    assert.equal(r.ok, true);
+    const st = fs.statSync(keyParent);
+    assert.equal(st.mode & 0o777, 0o700);
+    const keySt = fs.statSync(keyPath);
+    assert.equal(keySt.mode & 0o777, 0o600);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 });

@@ -32,7 +32,7 @@
       "title": "Dev eval",
       "prompt": "Run the dev eval and write eval/holdout-predictions.json (same ids as holdout/public/index.json). Never read holdout/sealed/.",
       "eval": {
-        "command": ["node", "examples/loops/holdout-improve/scripts/dev-eval.js"],
+        "command": ["node", "scripts/dev-eval.js"],
         "minOverall": 1,
         "exitCode": 0
       },

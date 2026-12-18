@@ -42,8 +42,12 @@ describe('start flow: questions', () => {
   it('recipe, then engine, then model, then project folder, then the summary; Start runs with the current answers', () => {
     const env = tmpEnv();
     let executed = null;
-    const s = sim(env, { recipeId: 'quick-example' }, { execute: (values) => ((executed = values), null) });
-    assert.equal(s.state.screen, 'engine', 'named recipe skips the recipe question');
+    const s = sim(env, {}, { execute: (values) => ((executed = values), null) });
+    assert.equal(s.state.screen, 'recipe');
+    assert.deepEqual(s.rows.map((r) => r.value).slice(0, 2), ['quick-example', 'retro-rpg-example']);
+    assert.ok(s.rows.some((r) => r.value === 'holdout-improve-example'));
+    assert.ok(s.rows.some((r) => r.disabled && /Your recipes/.test(r.label)));
+    s.press('enter');
     // 1. Engine
     assert.equal(s.state.screen, 'engine');
     assert.equal(s.question.message, 'Which agent should do the work?');

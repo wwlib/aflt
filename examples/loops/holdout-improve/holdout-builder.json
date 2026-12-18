@@ -21,7 +21,7 @@
       "session": "holdout-builder-draft",
       "title": "Draft public cases",
       "prompt": "Under holdout/public/index.json add 2 novel cases and 1 control (control: true). Do not write answers into public/. Write plaintext answers only to holdout/sealed/answers.json keyed by id. Do not read holdout/sealed/answers.enc.",
-      "eval": { "command": ["node", "examples/loops/holdout-improve/scripts/check-index.js"], "exitCode": 0 },
+      "eval": { "command": ["node", "scripts/check-index.js"], "exitCode": 0 },
       "maxFixAttempts": 2,
       "onPass": "commit"
     },

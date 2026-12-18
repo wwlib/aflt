@@ -17,6 +17,21 @@ describe('readDeny', () => {
     }
   });
 
+  it('matches relative patterns against resolved absolute paths (holdout/sealed/**)', () => {
+    const cwd = path.join(os.tmpdir(), `aflt-rd-rel-${process.pid}`);
+    fs.mkdirSync(path.join(cwd, 'holdout', 'sealed'), { recursive: true });
+  const target = path.join(cwd, 'holdout', 'sealed', 'answers.enc');
+    const hit = readDeny.pathMatchesDeny(target.split(path.sep).join('/'), ['holdout/sealed/**'], { cwd });
+    assert.equal(hit, 'holdout/sealed/**');
+    assert.equal(
+      readDeny.pathMatchesDeny(path.join(cwd, 'holdout', 'public', 'index.json').split(path.sep).join('/'), [
+        'holdout/sealed/**',
+      ], { cwd }),
+      null
+    );
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+
   it('finds read tool paths in calls.jsonl', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-'));
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-cwd-'));
@@ -32,8 +47,30 @@ describe('readDeny', () => {
         toolCalls: [{ name: 'read', args: { path: secretFile } }],
       }) + '\n'
     );
-    const hits = readDeny.findReadDenials(sid, [`${path.join(cwd, 'holdout')}/**`], { home, cwd });
+    const hits = readDeny.findReadDenials(sid, ['holdout/**'], { home, cwd });
     assert.equal(hits.length, 1);
     assert.match(hits[0].path, /answers\.enc/);
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it('finds shell tool commands that read denied paths', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-sh-'));
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-sh-cwd-'));
+    const sid = 'sess-shell-deny';
+    fs.mkdirSync(path.join(home, 'runs', sid), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'runs', sid, 'calls.jsonl'),
+      JSON.stringify({
+        v: 1,
+        toolCalls: [{ name: 'shell', args: { command: 'cat holdout/sealed/answers.enc' } }],
+      }) + '\n'
+    );
+    const hits = readDeny.findReadDenials(sid, ['holdout/sealed/**'], { home, cwd });
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].path, /sealed/);
+    assert.equal(hits[0].tool, 'shell');
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true });
   });
 });
