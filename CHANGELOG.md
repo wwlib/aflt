@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Deprecated: per-session soft archive (#129)** — `aflt archive` / `aflt unarchive` and dashboard/live-view per-session Archive actions are deprecated in favor of restorable `aflt space archive` zips (rehome → archive → retire, or `aflt purge`). Legacy `archived` registry rows still show with `--archived` / live view **v**. Added `aflt space rehome --archived --to <target>` and `aflt space archive <space> --project NAME`. Purge from a named space may delete legacy fleet-root handoff files when paths match exactly. Tests: `test/session-archive-deprecation-129.test.js`, updates to archive/dashboard/live tests.
 - **Added: autonomous OSS repo setup** — `GOVERNANCE.md`, `ROADMAP.md`, `CONTRIBUTING.md`, GitHub issue templates, Renovate (`renovate.json`), Changesets (`.changeset/`), and GitHub Actions release workflows (Changesets on `main`, npm publish via trusted publishing / OIDC on version bump or `v*` tag). No CLI behavior change.
 - **Added: `aflt loop continue --detach` (#134)** — continue a completed loop in the background via `continueLoopDetached` (same as the live view's `c` and the dashboard), printing the runner pid and log path and returning at once. Usage, `aflt help`, and [loop runner](docs/reference/loop-runner.md) updated. Tests: `test/loop-continue.test.js`, `test/loop-runner-ensure.test.js`.
 

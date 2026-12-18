@@ -2004,49 +2004,20 @@ describe('aflt dashboard', () => {
         403
       );
 
-      const busyDenied = await httpRequest(port, withSpace('/api/session/archive'), {
-        method: 'POST',
-        headers,
-        body: { id: busy.id },
-      });
-      assert.equal(busyDenied.status, 409, busyDenied.body);
-
-      const archived = await httpRequest(port, withSpace('/api/session/archive'), {
+      const deprecatedArchive = await httpRequest(port, withSpace('/api/session/archive'), {
         method: 'POST',
         headers,
         body: { id: child.id },
       });
-      assert.equal(archived.status, 200, archived.body);
-      const archivedBody = JSON.parse(archived.body);
-      assert.equal(archivedBody.ok, true);
-      assert.equal(archivedBody.archived[0].id, child.id);
-      assert.ok(archivedBody.state.sessions.find((s) => s.id === child.id).archived);
+      assert.equal(deprecatedArchive.status, 410, deprecatedArchive.body);
+      assert.match(deprecatedArchive.body, /deprecated/i);
 
-      const hist = await httpGet(port, withSpace('/api/history?session=' + encodeURIComponent(child.id)));
-      assert.equal(hist.status, 404);
-
-      const histOk = await httpGet(
-        port,
-        withSpace('/api/history?session=' + encodeURIComponent(child.id) + '&includeArchived=1')
-      );
-      assert.equal(histOk.status, 200);
-
-      const un = await httpRequest(port, withSpace('/api/session/unarchive'), {
-        method: 'POST',
-        headers,
-        body: { id: child.id },
-      });
-      assert.equal(un.status, 200, un.body);
-
-      const idle = await httpRequest(port, withSpace('/api/project/archive-idle'), {
+      const deprecatedIdle = await httpRequest(port, withSpace('/api/project/archive-idle'), {
         method: 'POST',
         headers,
         body: { project: 'archui' },
       });
-      assert.equal(idle.status, 200, idle.body);
-      const idleBody = JSON.parse(idle.body);
-      assert.ok(idleBody.archived.some((s) => s.id === child.id || s.id === parent.id));
-      assert.ok(!idleBody.archived.some((s) => s.id === busy.id));
+      assert.equal(deprecatedIdle.status, 410, deprecatedIdle.body);
 
       const fleetHomeEnv = process.env.HOME;
       const fleetAfEnv = process.env.AGENTFLEET_HOME;
@@ -2058,6 +2029,20 @@ describe('aflt dashboard', () => {
         clearDashboardModules();
         return out;
       };
+
+      withSpaceRegistry((reg) => {
+        reg.update(child.id, { archived: true, archivedAt: '2026-11-19T12:00:00.000Z' });
+        return true;
+      });
+
+      const hist = await httpGet(port, withSpace('/api/history?session=' + encodeURIComponent(child.id)));
+      assert.equal(hist.status, 404);
+
+      const histOk = await httpGet(
+        port,
+        withSpace('/api/history?session=' + encodeURIComponent(child.id) + '&includeArchived=1')
+      );
+      assert.equal(histOk.status, 200);
       assert.ok(withSpaceRegistry((reg) => reg.findExact(child.id).archived));
       const del = await httpRequest(port, withSpace('/api/session/delete'), {
         method: 'POST',
@@ -2280,7 +2265,7 @@ describe('aflt dashboard', () => {
 
     assert.match(element('history-tree').innerHTML, /data-id="project:domarch"/);
     assert.doesNotMatch(element('history-tree').innerHTML, /data-id="arch-dom-666666"/);
-    // Expand project to reveal session rows + Archive button.
+    // Expand project to reveal session rows.
     element('history-tree').handlers.click({
       target: {
         closest: (sel) => {
@@ -2295,7 +2280,7 @@ describe('aflt dashboard', () => {
       preventDefault() {},
     });
     assert.match(element('history-tree').innerHTML, /data-id="live-dom-555555"/);
-    assert.match(element('history-tree').innerHTML, /data-action="archive"/);
+    assert.doesNotMatch(element('history-tree').innerHTML, /data-action="archive"/);
     assert.match(element('history-tree').innerHTML, /href="\/making-of\/session\/live-dom-555555"/);
     assert.match(element('history-tree').innerHTML, /session-making-of/);
     assert.doesNotMatch(element('history-tree').innerHTML, /data-id="arch-dom-666666"/);
@@ -2323,26 +2308,6 @@ describe('aflt dashboard', () => {
     assert.match(element('history-tree').innerHTML, /data-id="arch-dom-666666"/);
     assert.match(element('history-tree').innerHTML, /data-archived="1"/);
 
-    const archiveBtn = {
-      getAttribute(name) {
-        if (name === 'data-action') return 'archive';
-        if (name === 'data-id') return live.id;
-        return null;
-      },
-      attributes: { 'data-action': 'archive', 'data-id': live.id },
-      closest(sel) {
-        return sel === '[data-action]' ? this : null;
-      },
-    };
-    await element('history-tree').handlers.click({
-      target: archiveBtn,
-      preventDefault() {},
-      stopPropagation() {},
-    });
-    await new Promise((r) => setImmediate(r));
-    assert.ok(fetchCalls.some((c) => c.url === '/api/session/archive'));
-    const archiveCall = fetchCalls.find((c) => c.url === '/api/session/archive');
-    assert.equal(archiveCall.opts.headers['X-Aflt-Action-Token'], 'tok');
   });
 
   it('isDormantProject matches the 24h active window and never hides running/waiting/failed', () => {

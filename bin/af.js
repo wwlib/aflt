@@ -36,6 +36,7 @@ const agentDocs = require('../lib/agent-docs');
 const setup = require('../lib/setup');
 const resolveSession = require('../lib/resolve-session');
 const archiveLib = require('../lib/archive');
+const sessionSoftArchive = require('../lib/session-soft-archive');
 const purgeLib = require('../lib/purge');
 const turns = require('../lib/turns');
 const notify = require('../lib/notify');
@@ -520,14 +521,13 @@ Usage:
                             not moved — resume (and optionally adopt) after.
   aflt done <title|id>
   aflt archive <title|id> [--with-children] [--force] [--dry-run] [--json]
-                            Set archived + archivedAt on the session (status
-                            unchanged). Reversible via unarchive. Run logs and
-                            history are untouched. --with-children also archives
-                            descendants. Refuses running/waiting (live runPid or
-                            Herdr working/blocked) unless --force.
+                            DEPRECATED (registry flag only; not a restorable zip).
+                            Prefer space rehome → space archive → space retire
+                            or aflt purge. Still sets archived + archivedAt;
+                            use aflt ls --archived to view legacy rows.
   aflt unarchive <title|id> [--with-children] [--dry-run] [--json]
-                            Clear archived / archivedAt. --with-children also
-                            unarchives archived descendants.
+                            DEPRECATED. Clears archived / archivedAt on legacy
+                            rows. Prefer moving sessions with space rehome.
   aflt rm <title|id> [<title|id>...] [--keep-files] [--force] [--dry-run]
                             Remove session(s) and af-owned files under
                             the space folder (results/, plans/). Never deletes
@@ -770,10 +770,12 @@ Usage:
                             Does not check for sessions, a live dashboard, or
                             the LaunchAgent; deletes the whole dir including
                             the space's memory git repo (<space>/memory).
-  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
+  aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--json]
                             Zip a named space (read-only w.r.t. space/engine
-                            data). Engine chats included by default; excludes
-                            mcp-oauth-config/session-token-keys; redacts
+                            data), or with --project rehome matching sessions
+                            into a temp space, zip, retire the temp space, and
+                            print the zip path. Engine chats included by default;
+                            excludes mcp-oauth-config/session-token-keys; redacts
                             config.json notify.key. Default out: ~/aflt-archives.
                             See docs/how-to/retire-a-space.md.
   aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]
@@ -797,11 +799,14 @@ Usage:
                             sessions then remove --force. Never stops processes
                             itself.
   aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME
-                            [--dry-run] [--json] [--project NAME | --cwd PATH | --loop NAME]
+                            [--archived] [--dry-run] [--json]
+                            [--project NAME | --cwd PATH | --loop NAME]
                             Copy matching sessions, runs/, loops/, and message
                             logs into another space (creates the destination
-                            space when missing). Copy → verify → delete source
-                            artifacts; writes a manifest for --undo MANIFEST.
+                            space when missing). --archived moves every session
+                            row with archived=true (migration helper). Copy →
+                            verify → delete source artifacts; manifest for
+                            --undo MANIFEST.
                             Skips missing/test temp cwds; refuses destination
                             session id collisions. Does not move project dirs.
   aflt space rehome --undo MANIFEST [--dry-run] [--json]
@@ -954,10 +959,10 @@ const SPACE_USAGE =
   '  aflt space create <name> [--json]\n' +
   '  aflt space current [--json]\n' +
   '  aflt space remove <name> [--force] [--json]\n' +
-  '  aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]\n' +
+  '  aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--json]\n' +
   '  aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]\n' +
   '  aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]\n' +
-  '  aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+  '  aflt space rehome --from root|--from NAME (--group project|cwd|loop | --archived) --to NAME [--dry-run] [--json]\n' +
   '      [--project NAME | --cwd PATH | --loop NAME]\n' +
   '  aflt space rehome --undo MANIFEST [--dry-run] [--json]';
 
@@ -4306,6 +4311,7 @@ async function cmdArchive(argv) {
   if (!args[0]) {
     fail('usage: aflt archive <title|id> [--with-children] [--force] [--dry-run] [--json]');
   }
+  if (!asJson && !dryRun) sessionSoftArchive.printSoftArchiveDeprecation();
   const session = await requireSessionExact(args[0], {
     command: 'archive',
     verb: 'Archive',
@@ -4337,6 +4343,7 @@ async function cmdArchive(argv) {
     emitJson({
       ok: true,
       dryRun: Boolean(dryRun),
+      deprecated: sessionSoftArchive.softArchiveDeprecationWarning(),
       archived: result.sessions.map((s) => ({
         id: s.id,
         title: s.title,
@@ -4348,6 +4355,7 @@ async function cmdArchive(argv) {
     return;
   }
   if (dryRun) {
+    sessionSoftArchive.printSoftArchiveDeprecation();
     for (const s of result.sessions) {
       process.stdout.write(`[dry-run] would archive ${s.title} (${s.id})\n`);
     }
@@ -4373,6 +4381,7 @@ async function cmdUnarchive(argv) {
   if (!args[0]) {
     fail('usage: aflt unarchive <title|id> [--with-children] [--dry-run] [--json]');
   }
+  if (!asJson && !dryRun) sessionSoftArchive.printSoftArchiveDeprecation();
   const session = await requireSessionExact(args[0], {
     command: 'unarchive',
     verb: 'Unarchive',
@@ -4386,6 +4395,7 @@ async function cmdUnarchive(argv) {
     emitJson({
       ok: true,
       dryRun: Boolean(dryRun),
+      deprecated: sessionSoftArchive.softArchiveDeprecationWarning(),
       unarchived: result.sessions.map((s) => ({
         id: s.id,
         title: s.title,
@@ -4397,6 +4407,7 @@ async function cmdUnarchive(argv) {
     return;
   }
   if (dryRun) {
+    sessionSoftArchive.printSoftArchiveDeprecation();
     for (const s of result.sessions) {
       process.stdout.write(`[dry-run] would unarchive ${s.title} (${s.id})\n`);
     }
@@ -10408,11 +10419,12 @@ async function cmdSpace(argv) {
     }
 
     const fromArg = flags.from != null && flags.from !== true ? String(flags.from) : 'root';
+    const archivedOnly = Boolean(flags.archived);
     const group = flags.group != null && flags.group !== true ? String(flags.group) : '';
     const toName = flags.to != null && flags.to !== true ? String(flags.to) : '';
-    if (!group || !toName) {
+    if (!toName || (!archivedOnly && !group)) {
       fail(
-        'usage: aflt space rehome --from root --group project|cwd|loop --to NAME [--dry-run] [--json]\n' +
+        'usage: aflt space rehome --from root|--from NAME (--group project|cwd|loop | --archived) --to NAME [--dry-run] [--json]\n' +
           '       (with --project NAME | --cwd PATH | --loop NAME as required by --group)',
         { json: asJson }
       );
@@ -10420,7 +10432,8 @@ async function cmdSpace(argv) {
 
     const opts = {
       from: fromArg,
-      group,
+      group: archivedOnly ? 'archived' : group,
+      archived: archivedOnly,
       to: toName,
       dryRun,
       project: flags.project != null && flags.project !== true ? flags.project : null,
@@ -10488,7 +10501,7 @@ async function cmdSpace(argv) {
     const name = args[1];
     if (!name) {
       fail(
-        'usage: aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]',
+        'usage: aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--json]',
         { json: asJson }
       );
     }
@@ -10498,12 +10511,18 @@ async function cmdSpace(argv) {
       flags.out != null && flags.out !== true
         ? String(flags.out)
         : null;
-    const result = spaceRetire.archiveSpace(name, {
+    const project =
+      flags.project != null && flags.project !== true ? String(flags.project) : null;
+    const archiveOpts = {
       out,
       noEngine,
       includeEngine: includeEngine || !noEngine,
       env: process.env,
-    });
+      originalEnv: ORIGINAL_PROCESS_ENV || { ...process.env },
+    };
+    const result = project
+      ? spaceRetire.archiveProjectInSpace(name, project, archiveOpts)
+      : spaceRetire.archiveSpace(name, archiveOpts);
     if (!result.ok) {
       if (asJson) {
         emitJson(result);
@@ -10515,6 +10534,11 @@ async function cmdSpace(argv) {
     if (asJson) {
       emitJson(result);
       return;
+    }
+    if (project && result.tempSpace) {
+      process.stdout.write(
+        `archived project ${result.project} from space ${result.space} (temp space ${result.tempSpace} retired)\n`
+      );
     }
     process.stdout.write(`${result.zip}\n`);
     process.stdout.write(`sha256 ${result.sha256}\n`);
