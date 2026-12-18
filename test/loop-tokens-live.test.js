@@ -180,7 +180,7 @@ describe('one source of truth for loop tokens', () => {
     const { buildRows } = require('../lib/interactive/live/rows');
     const { detailFor, shortNumber } = require('../lib/interactive/live/detail');
     const snap = collectAllSpaces({ spacesRoot: path.join(fleetRoot, 'spaces'), herdrFetch: NO_HERDR, isAlive: () => false });
-    const liveRow = buildRows(snap).find((r) => r.key === `loop:${SPACE}/${LOOP}`);
+    const liveRow = buildRows(snap, { selectedKey: `loop:${SPACE}/${LOOP}` }).find((r) => r.key === `loop:${SPACE}/${LOOP}`);
     assert.ok(liveRow, 'loop row in the live view');
     assert.equal(liveRow.loop.usage.totalTokens, expectedTotal);
     const pane = detailFor(liveRow, {}, {});
