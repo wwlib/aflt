@@ -146,7 +146,8 @@ describe('issue #129 space archive --project and purge safety', () => {
     assert.equal(result.ok, false);
     assert.match(result.error, /zip failed/i);
     assert.ok(result.recovery);
-    assert.match(result.recovery, /temp space/i);
+    assert.match(result.recovery, /rollback succeeded/i);
+    assert.doesNotMatch(result.recovery, /rollback failed/i);
     assert.equal(result.rollback.ok, true, JSON.stringify(result.rollback));
     const left = registry.loadFromHome(spaceHome).sessions.map((s) => s.id).sort();
     assert.deepEqual(left, ['sess-a', 'sess-b']);
@@ -165,9 +166,21 @@ describe('issue #129 space archive --project and purge safety', () => {
     assert.equal(result.ok, false);
     assert.equal(result.zip, zipPath);
     assert.ok(result.recovery);
+    assert.match(result.recovery, /rollback succeeded/i);
+    assert.doesNotMatch(result.recovery, /rollback failed/i);
     assert.equal(result.rollback.ok, true, JSON.stringify(result.rollback));
     const left = registry.loadFromHome(spaceHome).sessions.map((s) => s.id).sort();
     assert.deepEqual(left, ['sess-a', 'sess-b']);
+  });
+
+  it('rejects space archive --dry-run without --project', () => {
+    seedProjectSessions();
+    const cli = spawnSync(process.execPath, [afJs, '--space', spaceName, 'space', 'archive', spaceName, '--dry-run'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home },
+    });
+    assert.notEqual(cli.status, 0, cli.stdout + cli.stderr);
+    assert.match(cli.stderr + cli.stdout, /--dry-run.*--project|only supported with --project/i);
   });
 
   it('does not treat symlinked results paths outside the fleet home as owned', () => {
@@ -184,6 +197,48 @@ describe('issue #129 space archive --project and purge safety', () => {
     assert.ok(!owned.files.includes(outsideFile));
     assert.ok(owned.skipped.some((s) => s.reason.includes('outside')));
     fs.rmSync(escapeDir, { recursive: true, force: true });
+  });
+
+  it('does not purge legacy fleet-root handoffs when results/ is a symlink outside the fleet root', () => {
+    const purge = require('../lib/purge');
+    const legacyRoot = defaultFleetDir();
+    const escapeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-fleet-results-link-'));
+    const resultsPath = path.join(legacyRoot, 'results');
+    fs.rmSync(resultsPath, { recursive: true, force: true });
+    fs.symlinkSync(escapeDir, resultsPath);
+    const id = 'sym-leg-root';
+    const handoff = path.join(legacyRoot, 'results', `${id}.md`);
+    fs.writeFileSync(handoff, 'outside\n', 'utf8');
+    const outsideReal = fs.realpathSync(handoff);
+    registry.saveToHome(spaceHome, {
+      version: 1,
+      sessions: [
+        {
+          id,
+          title: id,
+          chatId: 'eeeeeeee-5555-4555-8555-555555555555',
+          cwd: home,
+          status: 'done',
+          result: handoff,
+        },
+      ],
+    });
+    const session = registry.loadFromHome(spaceHome).sessions[0];
+    const owned = orchestrate.sessionOwnedPaths(session, { home: spaceHome });
+    assert.equal(owned.files.length, 0);
+    const purged = purge.purgeSession(session, {
+      home: spaceHome,
+      apply: true,
+      yes: true,
+      noEngine: true,
+      force: true,
+      sessions: registry.loadFromHome(spaceHome).sessions,
+    });
+    assert.equal(purged.ok, true, JSON.stringify(purged));
+    assert.ok(fs.existsSync(outsideReal), 'handoff outside fleet root must not be deleted');
+    fs.rmSync(escapeDir, { recursive: true, force: true });
+    fs.rmSync(resultsPath, { force: true });
+    fs.mkdirSync(resultsPath, { recursive: true, mode: 0o700 });
   });
 
   it('skips legacy ~/.agentfleet handoffs when AGENTFLEET_HOME points elsewhere', () => {

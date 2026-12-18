@@ -10524,6 +10524,12 @@ async function cmdSpace(argv) {
         : null;
     const project =
       projectFlag != null && projectFlag !== true ? String(projectFlag).trim() : null;
+    if (dryRun && !project) {
+      fail(
+        'aflt space archive <name> --dry-run is only supported with --project NAME (full space archive always writes a zip)',
+        { json: asJson }
+      );
+    }
     const archiveOpts = {
       out,
       noEngine,
