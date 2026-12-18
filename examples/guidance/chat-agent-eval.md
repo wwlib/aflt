@@ -51,10 +51,12 @@ Aim for a live baseline well below 90:
 - More facts than naive "inject everything" prompts handle well.
 
 ## Loop requirements (for `aflt loop init`)
-- `protected.fromPhase` = the eval milestone id; paths
-  `eval/fixtures/**` and `scripts/eval/**`.
-- Script phase `live-eval` **immediately after** the eval milestone; approval
-  gate on the phase **right after** `live-eval`. Phase fields:
+- **eval-first:** `eval-spec` after m0 writes `eval/fixtures/**` from this brief
+  only; `protected.pathFromPhase` locks fixtures after `eval-spec` and
+  `scripts/eval/**` after the harness `eval` phase. Gate the first feature
+  milestone after eval-spec. Optional different `model` on `eval-spec`.
+- Script phase `live-eval` **immediately after** the harness `eval` milestone.
+  Phase fields:
   `node scripts/eval/eval.js --json --live --write` with
   `eval.minOverall` / `eval.minTiers` / `eval.noRegress`, `eval.infraRetries: 1`,
   generous `timeoutSec`, and `"onPass": "commit"` (history line committed before

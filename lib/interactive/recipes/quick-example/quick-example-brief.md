@@ -66,13 +66,16 @@ CLI yourself.
 
 Loop requirements for the draft:
 
-- Exactly **one build phase per milestone** (`m0`, `m1`) — two build
-  phases total — then eval (and live-eval if required), then `plan-next`.
+- **Phase order:** `m0` → `eval-spec` → `m1` → `eval` harness (and live-eval
+  if required) → `plan-next`.
+- Exactly **one build phase per milestone** (`m0`, `m1`) — two build phases
+  total. eval-spec, eval, live-eval, and plan-next are not build phases.
 - Give every phase a short human `title` distinct from the id (for example
   `"Scaffold"` / `"Line word char counts"`), so status and the dashboard
   can show `m0 · Scaffold`.
-- Real, failable checks on every phase (`npm test` and/or
-  `node scripts/eval/eval.js --json` or equivalent). Never noop checks.
+- Real, failable checks on every phase (`npm test` on build steps; use
+  `eval.coverage` on eval-spec; `node scripts/eval/eval.js --json` only after the
+  eval harness phase creates it). Never noop checks.
 - Commit locally after each passed build phase (`onPass` commit when
   allowed). **Never push.**
 - Use the **wizard-chosen engine** on the loop definition (do not hardcode
@@ -80,7 +83,10 @@ Loop requirements for the draft:
 - `"plannedPhaseGate": "none"` so unattended / “Do not disturb” runs do not
   wait for plan-next approval.
 - Protected paths must include `.agentfleet/**`, `eval/fixtures/**`, and
-  `scripts/eval/**`.
+  `scripts/eval/**`, with `pathFromPhase` locking fixtures after eval-spec and
+  `scripts/eval/**` after eval (see loop guide §9).
+- Gate the first feature milestone after eval-spec when the loop uses an eval
+  contract.
 - Default budgets are **unlimited** (no limits): omit `budget.maxPhases`,
   `budget.maxRuns`, `budget.maxHours`, and `budget.maxTokens`. Only set a
   numeric cap when the setup variables give an explicit positive number.
