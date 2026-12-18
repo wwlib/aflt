@@ -568,6 +568,17 @@ aflt log <title|id> [--path]
 
 Timeout on a headless run exits **124**.
 
+### Holdout (sealed evaluation)
+
+```bash
+aflt holdout init <dir> [--key PATH] [--json]
+aflt holdout seal <dir> [--keep-staging] [--json]
+aflt holdout score <dir> --predictions <file> [--judge-engine E] [--judge-model M] [--json]
+aflt holdout status <dir> [--json]
+```
+
+Loop definitions may set `holdout: { scorer, readDeny, report: "every-round", select: false, judge?, predictions? }`. The scorer may live outside `cwd` (snapshotted at loop start). `readDeny` fails a phase when agent tool calls read denied paths (from `calls.jsonl`). Holdout scores are recorded in `state.holdoutHistory` and never gate phases. See `docs/how-to/holdout-evaluation.md` and `examples/loops/holdout-improve/`.
+
 ### Eval measure + score + improve (milestones E1–E3)
 
 Hermetic self-measurement, deterministic scoring, and an opt-in self-improve loop. Never mutates the real registry or calls live engines from measure/score/gate/plateau.

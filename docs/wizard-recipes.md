@@ -9,7 +9,7 @@ Recipes drive `aflt wizard [recipe]`: on a terminal it asks a few questions (the
 | Built-in | `lib/interactive/recipes/<id>/recipe.json` (shipped with the package) |
 | User | `<space folder>/recipes/` and `~/.agentfleet/recipes/` |
 
-Built-in recipes today: **`quick-example`** (short try-the-wizard loop: two build steps for a tiny Node CLI) and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not stop the wizard).
+Built-in recipes today: **`holdout-improve-example`** (two-loop sealed holdout demo), **`quick-example`** (short try-the-wizard loop: two build steps for a tiny Node CLI), and **`retro-rpg-example`** (longer tile-RPG loop). A user recipe with the **same `name`** replaces the built-in entry in listings (invalid JSON is shown as `INVALID` and does not stop the wizard).
 
 Both built-in recipes run the same ten steps: copy the brief, create the project (`aflt init`), save the AI settings to the space config, commit the starting docs, write the plan (`aflt loop init`), apply approvals and limits to `.agentfleet/loop.json`, check the plan, commit the loop, `aflt loop validate`, and `aflt loop start` (the loop then keeps running in the background; no dashboard is needed).
 

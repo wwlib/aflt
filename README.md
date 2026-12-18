@@ -63,6 +63,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Loop** — `aflt loop` multi-phase eval/fix runner with `run`, `script` and `plan-next` phases ([hello-aflt](examples/loops/hello-aflt/) example).
 - **Making of** — `aflt making-of <loop>`: every AI call, commit, diff and artifact of a loop run, with recorded cost.
 - **Eval** — `aflt eval measure` / `score` / `report` / `gate` / `plateau` and a self-improve loop example.
+- **Holdout** — `aflt holdout init` / `seal` / `score` / `status` and a `holdout` block in `loop.json` for report-only sealed evaluation ([how-to](docs/how-to/holdout-evaluation.md)).
 - **Projects** — optional `session.project`, `aflt ls --project`, `aflt timeline`, `aflt projects`.
 - **Model usage** — `aflt usage`: which projects, bots and models ran across every space, with non-Cursor models run through Cursor flagged and subtotaled (Cursor Other Models).
 - **Live dashboard** — `aflt dashboard` / `--snapshot`: history-first activity UI, Graph, Loops and Usage views (a viewer; Usage shows the data of `aflt usage` across every space).

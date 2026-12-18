@@ -1,0 +1,48 @@
+{
+  "name": "holdout-builder",
+  "project": "holdout-improve-demo",
+  "cwd": ".",
+  "plannedPhaseGate": "none",
+  "allow": { "commit": true, "merge": false, "push": false },
+  "budget": { "maxRuns": 8, "maxHours": 4, "maxPhases": 6 },
+  "goal": "Create and seal a small holdout set (novel cases + controls) under holdout/.",
+  "phases": [
+    {
+      "id": "init-holdout",
+      "type": "script",
+      "title": "Init holdout layout",
+      "eval": {
+        "command": ["aflt", "holdout", "init", "holdout"],
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "draft-cases",
+      "session": "holdout-builder-draft",
+      "title": "Draft public cases",
+      "prompt": "Under holdout/public/index.json add 2 novel cases and 1 control (control: true). Do not write answers into public/. Write plaintext answers only to holdout/sealed/answers.json keyed by id. Do not read holdout/sealed/answers.enc.",
+      "eval": { "command": ["node", "examples/loops/holdout-improve/scripts/check-index.js"], "exitCode": 0 },
+      "maxFixAttempts": 2,
+      "onPass": "commit"
+    },
+    {
+      "id": "seal",
+      "type": "script",
+      "title": "Seal answers",
+      "eval": {
+        "command": ["aflt", "holdout", "seal", "holdout"],
+        "exitCode": 0
+      },
+      "onPass": "commit"
+    },
+    {
+      "id": "publish-marker",
+      "type": "script",
+      "title": "Signal improving loop",
+      "eval": {
+        "command": ["node", "-e", "require('fs').writeFileSync('holdout/.sealed-ready','')"],
+        "exitCode": 0
+      }
+    }
+  ]
+}

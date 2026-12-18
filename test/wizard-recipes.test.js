@@ -15,6 +15,7 @@ const flow = require('../lib/interactive/wizard/start-flow');
 const ex = require('../lib/interactive/wizard/executor');
 
 const BUILTIN = ['quick-example', 'retro-rpg-example'];
+const BUILTIN_MULTI_LOOP = ['holdout-improve-example'];
 const BUDGETS = ['maxTokens', 'maxPhases', 'maxHours', 'maxRuns'];
 
 function tmpEnv() {
@@ -85,6 +86,28 @@ describe('built-in recipes use the new fields', () => {
       assert.deepEqual(hits, []);
     });
   }
+});
+
+describe('built-in recipe list', () => {
+  it('lists holdout-improve-example before quick-example and retro-rpg-example', () => {
+    const ids = listRecipes({ env: tmpEnv() })
+      .filter((r) => r.valid && r.recipe && r.recipe._meta && r.recipe._meta.source === 'builtin')
+      .map((r) => r.id);
+    assert.deepEqual(ids.slice(0, 3), ['holdout-improve-example', 'quick-example', 'retro-rpg-example']);
+  });
+});
+
+describe('holdout-improve-example recipe', () => {
+  const id = BUILTIN_MULTI_LOOP[0];
+  it('is valid and starts two loops (builder then improve)', () => {
+    const entry = getRecipe(id);
+    assert.ok(entry.valid, (entry.errors || []).join('; '));
+    const { recipe } = entry;
+    assert.ok(recipe.steps.some((s) => /holdout-builder\.json/.test((s.commands || []).join(' '))));
+    assert.ok(recipe.steps.some((s) => /holdout-improve\.json/.test((s.commands || []).join(' '))));
+    assert.ok(flow.hasLoopStart(recipe));
+    assert.equal(recipe.steps.some((s) => s.kind === 'ensure-dashboard'), false);
+  });
 });
 
 describe('advanced settings', () => {

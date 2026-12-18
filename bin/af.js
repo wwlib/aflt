@@ -806,6 +806,15 @@ Usage:
                             session id collisions. Does not move project dirs.
   aflt space rehome --undo MANIFEST [--dry-run] [--json]
                             Restore a prior rehome from its manifest + backup.
+  aflt holdout init <dir> [--key PATH] [--json]
+                            Sealed holdout layout (public/ + sealed/), key outside
+                            the repo (~/.aflt-holdout-keys/, mode 0600).
+  aflt holdout seal <dir> [--keep-staging] [--json]
+                            Encrypt answers; publish score-only index.
+  aflt holdout score <dir> --predictions <file> [--judge-engine E] [--judge-model M] [--json]
+                            Score-only JSON on stdout (never answers).
+  aflt holdout status <dir> [--json]
+                            Cases, controls, seal date, last score.
   aflt eval measure [--json] [--out DIR]
                             Hermetic self-measurement: suite summary (pass/fail/
                             skip, per-file duration, flake rerun), best-effort
@@ -980,6 +989,13 @@ const DASHBOARD_USAGE =
 const SERVICE_USAGE =
   'usage: aflt service install|uninstall|status [--port N] [--host H] [--print] [--json]';
 
+const HOLDOUT_USAGE =
+  'usage: aflt holdout init|seal|score|status <dir> [--json] …\n' +
+  '  aflt holdout init <dir> [--key PATH] [--json]\n' +
+  '  aflt holdout seal <dir> [--keep-staging] [--json]\n' +
+  '  aflt holdout score <dir> --predictions <file> [--judge-engine E] [--judge-model M] [--json]\n' +
+  '  aflt holdout status <dir> [--json]\n';
+
 const EVAL_USAGE =
   'usage: aflt eval measure|score|report|gate|plateau|tile-dungeon [--json] …\n' +
   '  aflt eval measure [--json] [--out DIR]\n' +
@@ -1087,6 +1103,8 @@ function earlyHelpUsage(argv) {
       return USAGE_TEXT;
     case 'eval':
       return EVAL_USAGE;
+    case 'holdout':
+      return HOLDOUT_USAGE;
     case 'notify':
       return 'usage: aflt notify test [--json]';
     case 'wizard':
@@ -1429,6 +1447,9 @@ async function main() {
       break;
     case 'eval':
       await cmdEval(rest);
+      break;
+    case 'holdout':
+      cmdHoldout(rest);
       break;
     default:
       fail(`unknown command: ${cmd}\n\n${USAGE}`);
@@ -2642,6 +2663,14 @@ async function cmdMakingOf(argv) {
       process.once('SIGTERM', stop);
     });
     return;
+  }
+
+  const holdoutLeak = makingOf.holdoutBuilderLeakWarning(loopName);
+  if (holdoutLeak && !flags.force) {
+    process.stderr.write(`aflt making-of: ${holdoutLeak}\nPass --force to write the page anyway.\n`);
+    fail('refusing making-of for holdout-builder loop without --force', { json: asJson });
+  } else if (holdoutLeak && flags.force) {
+    process.stderr.write(`aflt making-of: ${holdoutLeak}\n`);
   }
 
   let data;
@@ -10743,6 +10772,72 @@ function cmdService(argv) {
   if (!result.ok || result.supported === false) {
     process.exitCode = 1;
   }
+}
+
+function cmdHoldout(argv) {
+  const holdout = require('../lib/holdout');
+  const { args, flags } = parseArgs(argv || []);
+  const sub = args[0];
+  const asJson = Boolean(flags.json);
+  if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
+    fail(HOLDOUT_USAGE);
+  }
+  const dir = args[1];
+  if (!dir && sub !== 'help') {
+    fail(HOLDOUT_USAGE);
+  }
+  if (sub === 'init') {
+    const r = holdout.initHoldout(dir, {
+      keyPath: flags.key != null && flags.key !== true ? String(flags.key) : null,
+    });
+    if (asJson) emitJson({ ok: true, ...r });
+    else {
+      process.stdout.write(`holdout init: ${r.dir}\n  key: ${r.keyPath.replace(require('os').homedir(), '~')}\n`);
+    }
+    return;
+  }
+  if (sub === 'seal') {
+    const r = holdout.sealHoldout(dir, { keepStaging: Boolean(flags['keep-staging']) });
+    if (!r.ok) fail(r.error, { json: asJson });
+    if (asJson) emitJson(r);
+    else process.stdout.write(`holdout sealed: ${r.caseCount} cases (${r.controls} controls) at ${r.sealedAt}\n`);
+    return;
+  }
+  if (sub === 'score') {
+    const pred = flags.predictions != null && flags.predictions !== true ? String(flags.predictions) : null;
+    if (!pred) fail('aflt holdout score: --predictions <file> is required', { json: asJson });
+    const r = holdout.scoreHoldout(dir, {
+      predictions: pred,
+      judgeEngine: flags['judge-engine'] != null && flags['judge-engine'] !== true ? String(flags['judge-engine']) : null,
+      judgeModel: flags['judge-model'] != null && flags['judge-model'] !== true ? String(flags['judge-model']) : null,
+      judgeDryRun: process.env.AGENTFLEET_TEST_HERMETIC === '1',
+    });
+    if (!r.ok) fail(r.error, { json: asJson });
+    const out = {
+      overall: r.overall,
+      correct: r.correct,
+      total: r.total,
+      judged: r.judged,
+      judgeParseFailures: r.judgeParseFailures,
+      controls: r.controls,
+    };
+    if (asJson) emitJson({ ok: true, ...out });
+    else process.stdout.write(`${JSON.stringify(out)}\n`);
+    return;
+  }
+  if (sub === 'status') {
+    const r = holdout.statusHoldout(dir);
+    if (asJson) emitJson(r);
+    else {
+      process.stdout.write(
+        `holdout: ${r.caseCount} cases (${r.controls} controls)\n` +
+          `  sealed: ${r.sealedAt || 'not yet'}\n` +
+          `  last score: ${r.lastScore ? r.lastScore.overall + ' at ' + r.lastScore.at : 'none'}\n`
+      );
+    }
+    return;
+  }
+  fail(HOLDOUT_USAGE);
 }
 
 async function cmdEval(argv) {
