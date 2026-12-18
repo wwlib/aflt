@@ -226,7 +226,8 @@ loop phase ids `m0-init` … `m7-story` (see *The loop that builds it*).
 
 ### Eval and improve (not a build milestone)
 
-After the eight build phases: a headless bot and scorer that play seeded runs
+After build milestones **m0-init** through **m7-story** (with **eval-spec**
+after m0, then m1–m7, then the **eval** harness): a headless bot and scorer that play seeded runs
 without a UI, talk to the quest giver, shop, descend, fight, and try to
 finish the quest, writing a score history. Then at most three improvement
 rounds, stopping on plateau, regression after a revert, a high enough
@@ -293,7 +294,7 @@ The loop it writes must:
 - **Required** protected paths (not optional examples): loop-level
   `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval", "pathFromPhase": { "eval/fixtures/**": "eval-spec", "scripts/eval/**": "eval", ".agentfleet/**": "eval-spec" } }`
   so later agents cannot quietly edit the plan, fixtures, or checks.
-- Put **`gate": "approve"`** on the first feature milestone after eval-spec.
+- Put **`"gate": "approve"`** on the first feature milestone after eval-spec.
 - eval-spec may set a **different `model`** than feature builds when you want
   another model family to author fixtures.
 - Tell every agent prompt: do not switch to plan mode; never use `pkill`,

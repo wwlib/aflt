@@ -45,7 +45,7 @@ function evalFirstDraft(overrides = {}) {
         force: true,
         onPass: 'commit',
         eval: {
-          command: 'node scripts/eval/check-fixture-coverage.js',
+          command: 'npm test',
           coverage: { tiers: ['facts', 'updates'], minCasesPerTier: 3, minUpdateChains: 2 },
         },
       },
@@ -55,7 +55,7 @@ function evalFirstDraft(overrides = {}) {
         gate: 'approve',
         force: true,
         onPass: 'commit',
-        eval: { command: 'npm test && node scripts/eval/eval.js --json' },
+        eval: { command: 'npm test' },
       },
       {
         id: 'eval',
