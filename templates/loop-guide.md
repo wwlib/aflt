@@ -75,7 +75,7 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
   is a coherent slice that leaves the tests green. Prefer fewer, larger
   milestones: every phase re-reads context and costs tokens. When a brief lists
   numbered milestones, write **one build phase per milestone** (do not merge
-  them); eval / plan-next are separate and are not build phases.
+  them); eval-spec, eval, live-eval, and plan-next are separate and are not build phases.
 - Put each milestone's prompt in its own file under the prompts folder you
   are told about, and point the phase at it with `promptFile` (path relative
   to the loop JSON). A prompt says what to build, which tests to add, what the
@@ -91,6 +91,8 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
   given. Build milestones inherit it, so leave their `model` unset.
 - Set `"model"` on the `plan-next` phase to the **strong planning model** you
   are given. Only judgment phases (planning, reviewing) get the strong model.
+- **eval-spec** (§9) may set its own per-phase `"model"` when fixture writing
+  should use a different model family than feature builds.
 - Set top-level `"improveModel"` to the cheap build model, so the improve
   rounds that plan-next creates do not run on the expensive planner model.
 - Group phases by model (all builds, then planning). Every switch between
@@ -135,10 +137,46 @@ Loop-level **`acceptance`** (alias `acceptanceCriteria`) plus optional **`accept
   `"gate": "approve"` on the plan-next planner itself and on other phases —
   `plannedPhaseGate` alone does not clear a gate on the planner phase.
 
-## 9. Eval contract (project eval milestone)
+## 9. Eval contract (eval-first default)
 
-Many projects (see human guidance) use a dedicated **eval milestone** after the
-real backend exists:
+### Eval-first (recommended)
+
+Split eval so fixtures are written **before** feature code:
+
+1. **`eval-spec`** — right after `m0`, **before** the first feature milestone.
+   Write **`eval/fixtures/**`** from `SPEC.md` and human guidance only (no feature
+   implementation). Optional per-phase **`model`**. Put **`eval.coverage`** here.
+2. **Feature milestones** (`m1`, …) — each check may run mock eval when a harness
+   exists; mock scores should rise as features land.
+3. **`eval`** — after features: build **`scripts/eval/**`** to run **locked**
+   fixtures. **Do not edit fixtures** in this phase or in fix attempts later.
+4. **`live-eval`** — script immediately after **`eval`**.
+
+Lock paths with **`protected.pathFromPhase`**:
+
+```json
+"protected": {
+  "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"],
+  "fromPhase": "eval",
+  "pathFromPhase": {
+    "eval/fixtures/**": "eval-spec",
+    "scripts/eval/**": "eval",
+    ".agentfleet/**": "eval-spec"
+  }
+}
+```
+
+**Spec vs fixtures vs code** — when the locked fixture disagrees with the built
+backend because the spec was ambiguous, **do not “fix” by editing fixtures**
+after eval-spec. Fail with a clear message and use **`gate: "approve"`** or
+operator **`needs_human`** so a human picks spec change, a deliberate eval-spec
+re-run, or code changes.
+
+### Legacy combined eval milestone
+
+Many older projects use one **eval milestone** after the real backend exists
+that builds fixtures and harness together (single `protected.fromPhase` on that
+phase id). `aflt loop init` still accepts that layout.
 
 - Build `eval/fixtures/transcript.json`, `scripts/eval/eval.js`, and tests with
   mock mode (fast, deterministic) and optional `--live` against the real model
@@ -167,8 +205,8 @@ real backend exists:
   aflt parses stdout first (the last complete object with `overall`, `tiers` or
   `score`, any nesting depth), then stderr. When no score JSON is found the
   phase fails with `eval output contained no parseable score JSON (…)`.
-- **Fixture tier coverage (eval milestone)** — before `protected.fromPhase` locks
-  paths, the eval milestone must seed **every tier** named in human guidance
+- **Fixture tier coverage** — on **eval-spec** (eval-first) or the combined
+  **eval milestone** (legacy): before protected paths lock fixtures, seed **every tier** named in human guidance
   (use the tier names your scorer defines — for example memory `facts`,
   `updates`, multihop, and so on). Each tier needs at least **3 probes** in
   the fixture file by default (`eval.coverage.minCasesPerTier`). When the
@@ -194,9 +232,9 @@ real backend exists:
   addition to) the built-in probe counter. If any tier is below the minimum, the
   eval phase **fails with fix attempts** so fixtures are complete before
   protected paths take effect.
-- **Mock gate** — every feature milestone after the eval milestone runs
-  `node scripts/eval/eval.js --json` (mock) in its check.
-- **Freeze eval assets** — after the eval milestone, set loop-level
+- **Mock gate** — every feature milestone after fixtures exist runs mock
+  `node scripts/eval/eval.js --json` when the harness is available.
+- **Freeze eval assets** — eval-first: `pathFromPhase` as above. Legacy: one
   `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
   so only that milestone (and earlier phases) could write those paths; later
   phases and improve rounds must not edit them. Protect scorer code and
@@ -216,15 +254,15 @@ real backend exists:
   fail). `forbid` checks should be negation-aware or judge-confirmed (a reply
   that warns about a stale value, e.g. “no shrimp paste”, is not a forbid hit).
 
-## 10. Approval gate after the eval milestone
+## 10. Approval gate
 
-- When the loop has a **live-eval** script phase, it must run **immediately after**
-  the eval milestone and **before** the approval gate so the human sees a live
-  baseline score at the gate.
-- Put `"gate": "approve"` on the phase **right after live-eval** when present
-  (otherwise right after the eval milestone, or after `m0` when there is no
-  separate eval milestone), so a human reviews the fixture, mock score, and live
-  baseline before feature work continues.
+**Eval-first:** put `"gate": "approve"` on the **first feature milestone** after
+eval-spec so a human reviews fixtures before feature work.
+
+**Legacy:** when a **live-eval** script runs before features, it must sit
+**immediately after** the combined eval milestone and **before** the approval
+gate. Put `"gate": "approve"` on the phase **right after live-eval** (otherwise
+right after the eval milestone, or after `m0` when there is no eval contract).
 - Protected-path baselines are recorded **after** approval, so edits to
   `loop.json` during the gate wait are allowed.
 
@@ -252,28 +290,40 @@ real backend exists:
   "acceptance": "<how we know it works, from SPEC.md>",
   "plannedPhaseGate": "none",
   "workdir": { "mode": "project" },
-  "protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval" },
+  "protected": {
+    "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"],
+    "fromPhase": "eval",
+    "pathFromPhase": {
+      "eval/fixtures/**": "eval-spec",
+      "scripts/eval/**": "eval",
+      ".agentfleet/**": "eval-spec"
+    }
+  },
   "allow": { "commit": true, "merge": false, "push": false },
   "budget": { "maxRuns": 30, "maxHours": 4, "maxPhases": 12 },
   "phases": [
     { "id": "m0", "title": "Scaffold", "promptFile": "prompts/m0.md", "force": true, "maxFixAttempts": 3,
-      "acceptance": "Test harness + eval script exist; npm test and eval --json both pass; onPass commit succeeds.",
+      "acceptance": "Test harness exists; npm test passes; onPass commit succeeds.",
       "onPass": "commit", "timeoutSec": 1800,
-      "eval": { "command": "npm test && node scripts/eval.js --json", "timeoutSec": 600 } },
-    { "id": "eval", "title": "Eval milestone", "promptFile": "prompts/eval.md", "force": true, "onPass": "commit",
-      "acceptance": "Eval milestone + fixture coverage pass; onPass commit succeeds.",
-      "eval": { "command": "npm test && node scripts/eval/eval.js --json",
+      "eval": { "command": "npm test", "timeoutSec": 600 } },
+    { "id": "eval-spec", "title": "Eval fixtures from spec", "promptFile": "prompts/eval-spec.md",
+      "model": "<optional fixture model>", "force": true, "onPass": "commit",
+      "acceptance": "Fixtures encode SPEC tiers; eval.coverage passes; no feature code.",
+      "eval": { "command": "npm test",
         "coverage": { "tiers": ["<tier-a>", "<tier-b>", "updates"],
           "minCasesPerTier": 3, "minUpdateChains": 2 } } },
+    { "id": "m1", "title": "Feature milestone", "promptFile": "prompts/m1.md", "gate": "approve", "force": true,
+      "acceptance": "First feature milestone; gate approved; onPass commit succeeds.",
+      "maxFixAttempts": 3, "onPass": "commit",
+      "eval": { "command": "npm test" } },
+    { "id": "eval", "title": "Eval harness", "promptFile": "prompts/eval.md", "force": true, "onPass": "commit",
+      "acceptance": "Harness runs locked fixtures; do not edit eval/fixtures; onPass commit succeeds.",
+      "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
     { "id": "live-eval", "title": "Live eval", "type": "script",
       "acceptance": "Live eval writes a history line with overall and does not regress; onPass commit succeeds.",
       "onPass": "commit",
       "eval": { "command": "node scripts/eval/eval.js --json --live --write",
         "minOverall": 0, "noRegress": true, "infraRetries": 1, "timeoutSec": 1800 } },
-    { "id": "m1", "title": "Feature milestone", "promptFile": "prompts/m1.md", "gate": "approve", "force": true,
-      "acceptance": "Feature milestone green under npm test + eval; gate approved; onPass commit succeeds.",
-      "maxFixAttempts": 3, "onPass": "commit",
-      "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
     { "id": "plan-next", "title": "Plan next", "type": "plan-next", "model": "<strong planning model>",
       "acceptance": "Planner writes done:true or the next improve phase(s) with project-local checks.",
       "targetOverall": 95, "promptFile": "prompts/plan-next.md", "maxFixAttempts": 2,
