@@ -325,5 +325,82 @@ describe('what zip & delete leaves behind (#95)', () => {
       assert.equal(fs.readFileSync(f, 'utf8'), '{not json');
     });
 
+    it('removes wizard progress when the project folder is gone but space is recorded (#127)', () => {
+      fs.mkdirSync(fleetRoot, { recursive: true });
+      const gone = path.join(tmp, 'projects', 'deleted-proj');
+      const env = { ...process.env };
+      const json = progressFilePath('retro-rpg-example', gone, env);
+      const otherGone = path.join(tmp, 'projects', 'other-space');
+      const otherJson = progressFilePath('retro-rpg-example', otherGone, env);
+      fs.mkdirSync(path.dirname(json), { recursive: true });
+      fs.writeFileSync(
+        json,
+        JSON.stringify({ recipeId: 'retro-rpg-example', projectDir: gone, space: 'proj', steps: {} })
+      );
+      fs.writeFileSync(json.replace(/\.json$/, '.log'), 'no space flag here\n');
+      fs.writeFileSync(
+        otherJson,
+        JSON.stringify({ recipeId: 'retro-rpg-example', projectDir: otherGone, space: 'other', steps: {} })
+      );
+      fs.writeFileSync(otherJson.replace(/\.json$/, '.log'), 'other\n');
+
+      const plan = leftovers.planLeftovers('proj', { sessions: [], fleetRoot, transcriptDirs: [] });
+      assert.equal(plan.wizardProgress.length, 1);
+      assert.deepEqual(plan.wizardProgress[0].files.sort(), [json, json.replace(/\.json$/, '.log')].sort());
+      assert.equal(plan.projects.length, 0);
+
+      leftovers.applyLeftovers(plan, []);
+      assert.equal(fs.existsSync(json), false);
+      assert.ok(fs.existsSync(otherJson), 'another space\'s progress stays');
+    });
+
+    it('legacy wizard progress: .log --space fallback when folder is gone (#127)', () => {
+      fs.mkdirSync(fleetRoot, { recursive: true });
+      const gone = path.join(tmp, 'projects', 'legacy-proj');
+      const env = { ...process.env };
+      const json = progressFilePath('quick-example', gone, env);
+      const kept = path.join(tmp, 'projects', 'legacy-other');
+      const keptJson = progressFilePath('quick-example', kept, env);
+      fs.mkdirSync(path.dirname(json), { recursive: true });
+      fs.writeFileSync(
+        json,
+        JSON.stringify({ recipeId: 'quick-example', projectDir: gone, steps: {} })
+      );
+      fs.writeFileSync(
+        json.replace(/\.json$/, '.log'),
+        '$ node "/bin/af.js" --space proj aflt init demo\n'
+      );
+      fs.writeFileSync(keptJson, JSON.stringify({ recipeId: 'quick-example', projectDir: kept, steps: {} }));
+      fs.writeFileSync(
+        keptJson.replace(/\.json$/, '.log'),
+        '$ node "/bin/af.js" --space other aflt init demo\n'
+      );
+
+      const plan = leftovers.planLeftovers('proj', { sessions: [], fleetRoot, transcriptDirs: [] });
+      assert.equal(plan.wizardProgress.length, 1);
+      assert.equal(plan.wizardProgress[0].files[0], json);
+
+      leftovers.applyLeftovers(plan, []);
+      assert.equal(fs.existsSync(json), false);
+      assert.ok(fs.existsSync(keptJson));
+    });
+
+    it('ambiguous legacy .log does not attach wizard progress to a space (#127)', () => {
+      fs.mkdirSync(fleetRoot, { recursive: true });
+      const gone = path.join(tmp, 'projects', 'ambig');
+      const env = { ...process.env };
+      const json = progressFilePath('quick-example', gone, env);
+      fs.mkdirSync(path.dirname(json), { recursive: true });
+      fs.writeFileSync(json, JSON.stringify({ recipeId: 'quick-example', projectDir: gone, steps: {} }));
+      fs.writeFileSync(
+        json.replace(/\.json$/, '.log'),
+        '$ node "/bin/af.js" --space proj aflt init a\n$ node "/bin/af.js" --space other aflt init b\n'
+      );
+
+      const plan = leftovers.planLeftovers('proj', { sessions: [], fleetRoot, transcriptDirs: [] });
+      assert.equal(plan.wizardProgress.length, 0);
+      assert.ok(fs.existsSync(json));
+    });
+
   });
 });
