@@ -1,0 +1,96 @@
+name: Bug report
+description: Something does not work as documented or regressed
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **aflt** is triaged by project bots per [GOVERNANCE.md](https://github.com/wwlib/aflt/blob/main/GOVERNANCE.md).
+        Include enough detail to reproduce; incomplete reports may be labeled `needs-info`.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What went wrong?
+      description: One or two sentences on the problem.
+      placeholder: e.g. `aflt space restore` refuses a valid zip with ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands, flags, and minimal context (use a throwaway `--space` when possible).
+      placeholder: |
+        1. aflt space create repro-test
+        2. aflt --space repro-test run "x" --prompt "..." ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: stderr/stdout snippets, exit code
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: aflt version
+      description: Output of `aflt --version`
+      placeholder: "aflt 1.15.16"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine (if applicable)
+      options:
+        - None / CLI only
+        - Cursor
+        - Copilot
+        - OpenCode
+        - Multiple
+    validations:
+      required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "v22.x"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Screenshots, loop name, space name, relevant config (redact secrets)
+    validations:
+      required: false

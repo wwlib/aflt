@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Added: autonomous OSS repo setup** — `GOVERNANCE.md`, `ROADMAP.md`, `CONTRIBUTING.md`, GitHub issue templates, Renovate (`renovate.json`), Changesets (`.changeset/`), and GitHub Actions release workflows (Changesets on `main`, npm publish via trusted publishing / OIDC on version bump or `v*` tag). No CLI behavior change.
 - **Added: `aflt loop continue --detach` (#134)** — continue a completed loop in the background via `continueLoopDetached` (same as the live view's `c` and the dashboard), printing the runner pid and log path and returning at once. Usage, `aflt help`, and [loop runner](docs/reference/loop-runner.md) updated. Tests: `test/loop-continue.test.js`, `test/loop-runner-ensure.test.js`.
 
 ## 1.15.16 (2026-12-14)

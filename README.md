@@ -160,6 +160,10 @@ npm test
 
 The hermetic suite uses the Node test runner; the opt-in live `create-chat` smoke test requires a real `cursor-agent`. Coverage includes registry, engines, Herdr backends and the aflt sessions panel space picker, orchestration, messaging, MCP, docs and tutorial commands, project/timeline, project memory, live dashboard (local-time stamps, Stop state, loop credits), loops (active-time budget, script phases, verify tiers, commit gate, escalation, failover, hello-aflt and hello-aflt-seeded), making-of, usage, named spaces, eval, dry-run purity, interactive rm/stop pickers, and hermetic throwaway-home fixtures.
 
+## Contributing
+
+aflt is an open-source, **bot-run** project under [GOVERNANCE.md](GOVERNANCE.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for issues, PRs, and `npm test`. Priorities: [ROADMAP.md](ROADMAP.md).
+
 ## Versioning and releases
 
 aflt uses [Semantic Versioning](https://semver.org/): patch for fixes, minor for backward-compatible features, major for breaking changes. Changes collect under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) and are cut into tagged releases (`vX.Y.Z`) on demand; see [RELEASING.md](RELEASING.md). Check what a machine runs with `aflt --version` or `aflt doctor`.
