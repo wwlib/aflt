@@ -65,6 +65,29 @@ describe('aflt holdout library', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('rejects a dangling symlink --key whose target is inside the repository', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-dangle-'));
+    fs.mkdirSync(path.join(root, '.git'));
+    const inside = path.join(root, 'keys', 'would-be.key');
+    const linkDir = path.join(os.tmpdir(), `aflt-ho-dangle-link-${process.pid}`);
+    fs.mkdirSync(linkDir, { recursive: true });
+    const dangling = path.join(linkDir, 'key.link');
+    fs.symlinkSync(inside, dangling);
+    assert.equal(fs.existsSync(dangling), false);
+    const r = holdout.initHoldout(path.join(root, 'holdout'), { keyPath: dangling });
+    assert.equal(r.ok, false);
+    assert.equal(fs.existsSync(inside), false);
+    const cli = spawnSync(
+      process.execPath,
+      [AF_JS, 'holdout', 'init', path.join(root, 'holdout'), '--key', dangling, '--json'],
+      { encoding: 'utf8', env: { ...process.env, AGENTFLEET_TEST_HERMETIC: '1' } }
+    );
+    assert.notEqual(cli.status, 0);
+    assert.equal(fs.existsSync(inside), false);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(linkDir, { recursive: true, force: true });
+  });
+
   it('rejects --key when a symlink resolves inside the repository', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-sym-'));
     fs.mkdirSync(path.join(root, '.git'));
