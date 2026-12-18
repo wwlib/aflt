@@ -328,7 +328,7 @@ Rules:
 - **`--force` is an explicit tool/write grant**, not “skip the prompt.” Cursor: `--force` auto-approves tools/shell. Copilot: `--force` maps to `--allow-all-tools`. Interactive Cursor `new`/`resume` does **not** change Cursor `--force` behavior. Omit `--force` for text-only / read-only prompts.
 - **`--allow-all` (alias `--yolo`) is a stored, persistent grant.** Unlike `--force` (one launch only), it sets `allowAll: true` on the session so every later resume / Herdr-panel launch / loop phase runs Copilot `--allow-all` (tools + paths + URLs) or Cursor `--force` without prompts. Space default: `config.json` `"allowAll": true` or `AFLT_ALLOW_ALL=1`; clear per session with `--no-allow-all`. Use only in spaces where the user wants unattended agents.
 - **`--trust` is not `--force`.** `aflt run` / `aflt resume` pass Cursor `--trust` by default (skips the workspace-trust dialog). Use `--no-trust` to keep the dialog.
-- **Do not commit, push, stash, reset, switch branches, or delete files** unless the user explicitly authorized that exact action. `aflt rm` removes registry rows and af-owned files under `$AGENTFLEET_HOME` (results/, plans/) only — never `runs/<id>/` logs, the project, `~/.cursor`, or `~/.copilot`. Prefer `aflt rm --dry-run` first. **`aflt purge`** (or `aflt rm --purge`) is the full-delete path: registry + `runs/<id>/` + engine chat when mapping is certain; **dry-run by default**, pass `--apply` to mutate; never touches Herdr. Prefer `aflt purge` dry-run before `--apply --yes`. `aflt orphans` scans for orphan/stale artifacts (non-destructive); selective purge requires `--purge --ids … [--apply]`. `aflt archive` / `aflt unarchive` soft-hide sessions without deleting logs. If a session is running/waiting (live `runPid` or Herdr working/blocked), `aflt stop` first; `--force` on `rm`/`archive`/`purge` does **not** stop the process. **`aflt rm` / `aflt purge` / `aflt stop` prefer an exact id or title.** On a human TTY, a fuzzy-only query may prompt to confirm/pick; **agents and scripts never get prompts** (non-TTY / `--json` stay exact-only with a did-you-mean hint) — always pass exact ids/titles. Pass multiple `rm`/`purge` targets as separate args.
+- **Do not commit, push, stash, reset, switch branches, or delete files** unless the user explicitly authorized that exact action. `aflt rm` removes registry rows and af-owned files under `$AGENTFLEET_HOME` (results/, plans/) only — never `runs/<id>/` logs, the project, `~/.cursor`, or `~/.copilot`. Prefer `aflt rm --dry-run` first. **`aflt purge`** (or `aflt rm --purge`) is the full-delete path: registry + `runs/<id>/` + engine chat when mapping is certain; **dry-run by default**, pass `--apply` to mutate; never touches Herdr. Prefer `aflt purge` dry-run before `--apply --yes`. `aflt orphans` scans for orphan/stale artifacts (non-destructive); selective purge requires `--purge --ids … [--apply]`. **`archive` means a restorable zip:** use `aflt space archive` (optional `--project NAME` shortcut). **`aflt archive` / `aflt unarchive` are deprecated** (registry soft-hide only; migrate with `aflt space rehome --archived --to …` then `space archive`). Legacy `archived` rows still list with `--archived`. Dashboard/live-view per-session Archive actions are removed. If a session is running/waiting (live `runPid` or Herdr working/blocked), `aflt stop` first; `--force` on `rm`/`archive`/`purge` does **not** stop the process. **`aflt rm` / `aflt purge` / `aflt stop` prefer an exact id or title.** On a human TTY, a fuzzy-only query may prompt to confirm/pick; **agents and scripts never get prompts** (non-TTY / `--json` stay exact-only with a did-you-mean hint) — always pass exact ids/titles. Pass multiple `rm`/`purge` targets as separate args.
 - **Never print secrets** (tokens, `CURSOR_API_KEY`, MCP auth, `.env`).
 - **Keep tests hermetic** if you work in this repo: use a temp `AGENTFLEET_HOME`. Never point tests at the real `~/.agentfleet` or the live Herdr.
 - **Resume with the same cwd/workspace** the chat was created in. `aflt cwd` updates the registry folder/branch but does **not** move a live Herdr tab — `aflt resume` (and optionally `aflt adopt`) after.
@@ -687,7 +687,7 @@ aflt space list|ls [--json]
 aflt space create <name> [--json]
 aflt space current [--json]
 aflt space remove <name> [--force] [--json]
-aflt space archive <name> [--out DIR] [--include-engine|--no-engine] [--json]
+aflt space archive <name> [--project NAME] [--out DIR] [--include-engine|--no-engine] [--dry-run] [--json]
 aflt space restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run] [--json]
 aflt space retire <name> [--archive ZIP | --no-archive] [--apply] [--yes] [--json]
 aflt space rehome --from root|--from NAME --group project|cwd|loop --to NAME [--dry-run] [--json]
@@ -782,9 +782,10 @@ aflt set-cwd <title|id> [path] [--dry-run] [--json]   # alias
 ### Remove and metadata
 
 ```bash
-aflt archive <title|id> [--with-children] [--force] [--dry-run] [--json]
-aflt unarchive <title|id> [--with-children] [--dry-run] [--json]
-# Soft-hide / restore (archived + archivedAt). Status and runs/ logs unchanged.
+aflt archive <title|id> [--with-children] [--force] [--dry-run] [--json]   # DEPRECATED
+aflt unarchive <title|id> [--with-children] [--dry-run] [--json]           # DEPRECATED
+# Prints deprecation (stderr or --json deprecated). Soft-hide registry flag only — not a zip.
+# Prefer: space rehome → space archive → space retire, or purge. Migrate: space rehome --archived --to <target>.
 # --with-children includes descendants. Refuses running/waiting unless --force.
 
 aflt rm <title|id> [<title|id>...] [--keep-files] [--force] [--dry-run]

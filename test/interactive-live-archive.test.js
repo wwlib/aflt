@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Archive, Unarchive and Delete a project from the live view (A, u, D, v).
+ * Delete a project from the live view (D, v for legacy soft-archived rows).
  * Hermetic: temp HOME (fleet root and named spaces), temp AGENTFLEET_HOME,
  * temp Cursor and Copilot homes, and a temp project folder that must survive
  * a delete.
@@ -29,7 +29,7 @@ const UUID_INIT = '22222222-2222-4222-8222-222222222222';
 const UUID_OTHER = '33333333-3333-4333-8333-333333333333';
 const ENV_KEYS = ['HOME', 'AGENTFLEET_HOME', 'AGENTFLEET_CURSOR_HOME', 'AGENTFLEET_COPILOT_HOME', 'AFLT_SPACE'];
 
-describe('live view: archive and delete a project', () => {
+describe('live view: delete a project', () => {
   let tmp;
   let spacesRoot;
   let homeA;
@@ -139,34 +139,31 @@ describe('live view: archive and delete a project', () => {
   }
 
   describe('keys', () => {
-    it('A and D on loop, step and session rows; u only on archived rows; v everywhere', () => {
+    it('D on loop, step and session rows; v everywhere; soft archive keys removed', () => {
       const ref = { name: 'demo', space: 'alpha', home: '/h' };
       const loopRow = { type: 'loop', name: 'demo', ref, hasPhases: false, status: { kind: 'finished' }, loop: {} };
       const phaseRow = { type: 'phase', loopName: 'demo', loopRef: ref, loopStatus: { kind: 'finished' }, phase: { id: 'm0', status: 'passed' } };
       const sessionRow = { type: 'session', stateKey: 'idle', ref: { id: 's', title: 's' }, session: { id: 's', title: 's' } };
-      for (const row of [loopRow, phaseRow, sessionRow]) {
+      for (const row of [loopRow, phaseRow, sessionRow, { ...loopRow, archived: true }]) {
         const keys = keyList(row);
-        assert.ok(keys.includes('A') && keys.includes('D'), `${row.type} offers A and D`);
-        assert.ok(!keys.includes('u'), `${row.type} (not archived) has no u`);
+        assert.ok(keys.includes('D'), `${row.type} offers D`);
+        assert.ok(!keys.includes('A') && !keys.includes('u'), `${row.type} has no soft-archive keys`);
         assert.ok(keys.includes('v'), 'v is global');
       }
-      for (const row of [{ ...loopRow, archived: true }, { ...phaseRow, loopArchived: true }, { ...sessionRow, archived: true }]) {
-        const keys = keyList(row);
-        assert.ok(keys.includes('u') && keys.includes('D'), `archived ${row.type} offers u and D`);
-        assert.ok(!keys.includes('A'), `archived ${row.type} has no A`);
-      }
-      const action = keymap.resolveKey('A', loopRow, { rowCount: 1 });
-      assert.deepEqual({ type: action.type, op: action.op, kind: action.kind, name: action.name }, { type: 'project', op: 'archive', kind: 'loop', name: 'demo' });
+      const action = keymap.resolveKey('D', loopRow, { rowCount: 1 });
+      assert.deepEqual({ type: action.type, op: action.op, kind: action.kind, name: action.name }, { type: 'project', op: 'delete', kind: 'loop', name: 'demo' });
       assert.equal(keymap.resolveKey('D', phaseRow, { rowCount: 1 }).name, 'demo', 'a step acts on its loop');
-      assert.equal(keymap.resolveKey('u', loopRow, { rowCount: 1 }), null);
+      assert.equal(keymap.resolveKey('A', loopRow, { rowCount: 1 }), null);
     });
 
-    it('the footer labels are Archive / Unarchive / Delete words and help lists A, D, u and v', () => {
+    it('the footer labels mention delete and show archived; help lists D and v', () => {
       const labels = keymap.keysFor({ type: 'session', stateKey: 'idle', ref: { id: 's' }, session: { id: 's', title: 's' } }, { rowCount: 1 }).map((k) => k.label);
-      assert.ok(labels.includes('archive') && labels.includes('delete') && labels.includes('show archived'));
+      assert.ok(labels.includes('delete') && labels.includes('show archived'));
+      assert.ok(!labels.includes('archive'));
       const { sections } = keymap.helpSections();
       const items = sections.flatMap((s) => s.items);
-      for (const key of ['A', 'D', 'u', 'v']) assert.ok(items.some((i) => i.key === key), `help lists ${key}`);
+      for (const key of ['D', 'v']) assert.ok(items.some((i) => i.key === key), `help lists ${key}`);
+      assert.ok(!items.some((i) => i.key === 'A' || i.key === 'u'));
       const text = JSON.stringify(sections);
       assert.doesNotMatch(text, /\b(remove|purge|rm)\b/i);
     });
@@ -203,7 +200,7 @@ describe('live view: archive and delete a project', () => {
       store.setSnapshot(snap(true));
       assert.ok(!store.rows().some((r) => r.type === 'loop'));
       await store.handleToken('v');
-      assert.match(store.state.flash, /Showing archived projects/);
+      assert.match(store.state.flash, /legacy soft-archived/i);
       const v = store.view({ columns: 120, rows: 30 });
       assert.match(v.header.left, /archived shown/);
       const line = v.list.find((l) => l.key === 'loop:alpha/demo');
@@ -211,75 +208,20 @@ describe('live view: archive and delete a project', () => {
     });
   });
 
-  describe('archive', () => {
-    it('asks, then archives the root, its children and the loop-init session in that space only', async () => {
-      const a = seedProject(homeA, 'demo');
-      seedProject(homeB, 'demo');
-      const store = makeStore();
-      assert.ok(store.rows().some((r) => r.key === `session:alpha/${a.ids.init}`), 'loop-init session listed before');
-      store.state.selectedKey = 'loop:alpha/demo';
-      await press(store, 'A');
-      assert.equal(store.state.overlay.type, 'confirm');
-      assert.equal(
-        store.state.overlay.text,
-        'Archive demo? It will be hidden from this list. Nothing is deleted. Press v to see archived projects and bring it back.'
-      );
-      await press(store, 'y');
-      assert.match(store.state.flash, /Archived demo/);
-      const rowsA = byId(homeA);
-      for (const id of [a.ids.root, a.ids.phase, a.ids.worker, a.ids.init]) assert.equal(rowsA.get(id).archived, true, id);
-      assert.ok(!rowsA.get(a.ids.other).archived, 'an unrelated session in the same folder is left alone');
-      for (const s of registry.loadFromHome(homeB).sessions) assert.ok(!s.archived, `beta ${s.id} untouched`);
-
-      refresh(store);
-      store.state.selectedKey = 'loop:beta/demo';
-      const keys = store.rows().map((r) => r.key);
-      assert.ok(!keys.includes('loop:alpha/demo'), 'loop row hidden');
-      assert.ok(!keys.includes(`session:alpha/${a.ids.init}`), 'loop-init session hidden');
-      assert.ok(keys.includes('loop:beta/demo'), 'same name in beta still shown');
-      assert.ok(fs.existsSync(path.join(homeA, 'runs', a.ids.root)), 'nothing deleted');
-
-      await press(store, 'v');
-      store.state.selectedKey = 'loop:alpha/demo';
-      assert.equal(store.selectedRow().archived, true);
-      await press(store, 'u');
-      assert.equal(store.state.overlay.text, 'Bring demo back to the list?');
-      await press(store, 'y');
-      assert.match(store.state.flash, /demo is back/);
-      const back = byId(homeA);
-      for (const id of [a.ids.root, a.ids.phase, a.ids.worker, a.ids.init]) assert.equal(back.get(id).archived, false, id);
-      await press(store, 'v');
-      refresh(store);
-      assert.ok(store.rows().some((r) => r.key === 'loop:alpha/demo'));
-    });
-
-    it('a session row archives that session with its children', async () => {
-      const a = seedProject(homeA, 'demo');
-      const store = makeStore();
-      store.state.selectedKey = `session:alpha/${a.ids.other}`;
-      await press(store, 'A', 'y');
-      const rowsA = byId(homeA);
-      assert.equal(rowsA.get(a.ids.other).archived, true);
-      assert.ok(!rowsA.get(a.ids.root).archived);
-    });
-
+  describe('delete', () => {
     it('refuses while the loop is running: no question, the message points to x', async () => {
       const a = seedProject(homeA, 'demo', { status: 'running', lockPid: process.pid });
       const store = makeStore();
       store.state.selectedKey = 'loop:alpha/demo';
       assert.equal(store.selectedRow().status.kind, 'running');
-      await press(store, 'A');
+      await press(store, 'D');
       assert.equal(store.state.overlay, null);
-      assert.equal(store.state.flash, 'demo is running. Press x to stop it first, then archive it.');
+      assert.equal(store.state.flash, 'demo is running. Press x to stop it first, then delete it.');
       const admin = createProjectAdmin({ env: process.env });
-      const r = admin.archive({ name: 'demo', space: 'alpha', home: homeA }, 'loop');
+      const r = admin.check({ name: 'demo', space: 'alpha', home: homeA }, 'loop', 'delete');
       assert.equal(r.ok, false);
       assert.match(r.message, /Press x/);
-      assert.ok(!byId(homeA).get(a.ids.root).archived);
     });
-  });
-
-  describe('delete', () => {
     it('a typed name that does not match deletes nothing; the exact name deletes the project, not the folder', async () => {
       const a = seedProject(homeA, 'demo');
       const b = seedProject(homeB, 'demo');
