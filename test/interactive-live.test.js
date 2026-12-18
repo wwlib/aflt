@@ -126,11 +126,11 @@ function variantSnapshot(mutate) {
 }
 
 describe('live view rows', () => {
-  it('lists loops with their phases, then other sessions; loop roots and phase sessions are not repeated', () => {
+  it('nests loops, phases, and chats under each space header', () => {
     const rows = buildRows(fixture.fixtureSnapshot());
     const keys = rows.map((r) => r.key);
     assert.deepEqual(keys, [
-      'header:loops:quick-cli',
+      'space:quick-cli',
       'loop:quick-cli/quick-cli',
       'phase:quick-cli/quick-cli:m0-init',
       'phase:quick-cli/quick-cli:m1-count',
@@ -142,10 +142,11 @@ describe('live view rows', () => {
       'loop:quick-cli/stale-loop',
       'phase:quick-cli/stale-loop:m0',
       'loop:quick-cli/old-loop',
-      'header:sessions:quick-cli',
       'session:quick-cli/fix',
       'session:quick-cli/doc',
+      'space:retro',
     ]);
+    assert.ok(rows[0].type === 'space' && rows[0].rollup.includes('chat'));
   });
 
   it('loop rows read loop status words; only phase rows can show the running dot', () => {
@@ -166,7 +167,7 @@ describe('live view rows', () => {
     const rows = buildRows(fixture.fixtureSnapshot());
     assert.equal(needsYouCount(rows), 3);
     const flagged = rows.filter((r) => r.needsYou).map((r) => r.key);
-    assert.deepEqual(flagged, ['loop:quick-cli/quick-cli-2', 'loop:quick-cli/stale-loop', 'session:quick-cli/fix']);
+    assert.deepEqual(flagged, ['space:quick-cli', 'loop:quick-cli/quick-cli-2', 'loop:quick-cli/stale-loop', 'session:quick-cli/fix']);
   });
 
   it('a phase marked running under a loop nothing is running reads "not running"', () => {
@@ -245,7 +246,6 @@ describe('live view keys', () => {
     selectKey(store, 'loop:quick-cli/quick-cli-2');
     const v = store.view(SIZE);
     assert.ok(v.detail.lines.some((l) => l.text === 'WAITING FOR YOU'));
-    assert.ok(v.detail.lines.some((l) => /a {2}approve and continue/.test(l.text)));
     assert.match(v.footerText, /^↑↓ move {2}enter fold {2}a approve {2}x stop/);
     await store.handleToken('a');
     assert.deepEqual(loopActions.calls, [['approve', 'quick-cli-2']]);
@@ -277,6 +277,7 @@ describe('live view keys', () => {
 
   it('p pauses; enter folds and unfolds the phases', async () => {
     const { store, loopActions } = makeStore();
+    selectKey(store, 'loop:quick-cli/quick-cli');
     await store.handleToken('p');
     assert.deepEqual(loopActions.calls, [['pause', 'quick-cli']]);
     const before = store.rows().length;
@@ -720,8 +721,12 @@ describe('live view words (section 7)', () => {
   });
 
   it('internal history events are skipped, known ones are plain', () => {
-    const { store } = makeStore();
-    const text = viewText(store.view(SIZE));
+    const row = buildRows(fixture.fixtureSnapshot()).find((r) => r.key === 'loop:quick-cli/quick-cli');
+    const detail = require('../lib/interactive/live/detail').detailFor(row, {}, {
+      snapshot: fixture.fixtureSnapshot(),
+      formatTime: (iso) => fixture.utcTime(iso),
+    });
+    const text = detail.lines.map((l) => l.text).join('\n');
     assert.match(text, /14:12 m1-count started/);
     assert.doesNotMatch(text, /scheduler|blocked/);
   });
@@ -1029,6 +1034,6 @@ describe('live view launch', () => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /aflt · all projects/);
     assert.match(r.stdout, /loop · running/);
-    assert.match(r.stdout, /Other sessions/);
+    assert.match(r.stdout, /chat ·/);
   });
 });
