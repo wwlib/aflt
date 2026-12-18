@@ -131,6 +131,20 @@ describe('aflt holdout library', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('rejects a circular symlink --key path without hanging', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-cycle-'));
+    fs.mkdirSync(path.join(root, '.git'));
+    const a = path.join(root, 'link-a');
+    const b = path.join(root, 'link-b');
+    fs.symlinkSync(b, a);
+    fs.symlinkSync(a, b);
+    const keyPath = path.join(a, 'key.bin');
+    const r = holdout.initHoldout(path.join(root, 'holdout'), { keyPath });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /symlink loop|too many symlink components/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it('creates the key parent directory with mode 0700', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-ho-mode-'));
     const keyParent = path.join(root, 'private', 'keys');

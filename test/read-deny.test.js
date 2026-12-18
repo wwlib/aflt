@@ -32,6 +32,33 @@ describe('readDeny', () => {
     fs.rmSync(cwd, { recursive: true, force: true });
   });
 
+  it('finds read denials when loop cwd is a symlink (macOS /var vs /private/var)', () => {
+    const realCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-real-'));
+    const linkParent = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-link-'));
+    const cwdLink = path.join(linkParent, 'cwd');
+    fs.symlinkSync(realCwd, cwdLink);
+    const secretFile = path.join(realCwd, 'holdout', 'answers.enc');
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+    fs.writeFileSync(secretFile, 'x');
+    const secretCanonical = fs.realpathSync(secretFile);
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-'));
+    const sid = 'sess-symlink-cwd';
+    fs.mkdirSync(path.join(home, 'runs', sid), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'runs', sid, 'calls.jsonl'),
+      JSON.stringify({
+        v: 1,
+        toolCalls: [{ name: 'read', args: { path: secretCanonical } }],
+      }) + '\n'
+    );
+    const hits = readDeny.findReadDenials(sid, ['holdout/**'], { home, cwd: cwdLink });
+    assert.equal(hits.length, 1);
+    assert.match(hits[0].path, /answers\.enc/);
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(linkParent, { recursive: true, force: true });
+    fs.rmSync(realCwd, { recursive: true, force: true });
+  });
+
   it('finds read tool paths in calls.jsonl', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-'));
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-cwd-'));
