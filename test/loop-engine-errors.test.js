@@ -238,7 +238,7 @@ exit 1
   it('copilot unavailable default model: auto fallback retry happens first, then fails fast', async () => {
     const log = path.join(home, 'calls.log');
     const stubSrc = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "${log}"
+printf '%s\\nEND_INVOCATION\\n' "$*" >> "${log}"
 echo 'Error: Model "gpt-9" is not available' >&2
 exit 1
 `;
@@ -247,8 +247,12 @@ exit 1
       const loop = require('../lib/loop');
       const result = await loop.runFromFile(file, { env, checkWorkdir: true, allowExisting: true });
       assert.equal(result.status, 'failed');
-      const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
-      assert.equal(calls.length, 2, calls.join('\n'));
+      const calls = fs
+        .readFileSync(log, 'utf8')
+        .split('END_INVOCATION\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      assert.equal(calls.length, 2, calls.join('\n---\n'));
       assert.doesNotMatch(calls[0], /--model/);
       assert.match(calls[1], /--model auto/);
       const state = loop.loadState('eerr-real-copilot');
