@@ -67,6 +67,7 @@ function evalFirstDraft(overrides = {}) {
       {
         id: 'live-eval',
         type: 'script',
+        onPass: 'commit',
         eval: {
           command: 'node scripts/eval/eval.js --json --live --write',
           minOverall: 0,

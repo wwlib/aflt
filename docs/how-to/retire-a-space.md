@@ -119,7 +119,7 @@ Order matters: **purge first**. `space remove` alone leaves engine chats behind.
 
 Removed with the space:
 
-- **The wizard's saved progress** for the project folder (`wizard-state/progress-<recipe>-<hash>.json` and its `.log` in the fleet root), when that folder's `.agentfleet.json` names this space. Without this the wizard would offer to "pick up the last try" for a space that is gone. Another project's progress is never touched.
+- **The wizard's saved progress** for the project (`wizard-state/progress-<recipe>-<hash>.json` and its `.log` in the fleet root), when the progress file's `space` matches, when the project folder's `.agentfleet.json` names this space, or (for older progress, when the folder is already gone) when the `.log` unambiguously shows `--space` for this space. Without this the wizard would offer to "pick up the last try" for a space that is gone. Another space's progress is never touched.
 - **Doc Bot queue entries** for this space's sessions in the fleet root's `doc-bot-pending.json`. A run started from outside any space queues there, not in the space. Entries for other sessions and the batch records stay.
 - **Cursor's folders for folders inside the space**, such as `~/.cursor/projects/<…>-spaces-<space>-results` (Cursor makes one when an agent runs in the space's `results/` folder). aflt finds them by the `workspacePath` in their `.workspace-trusted` note, and removes one only when that note (plus empty folders, or this space's own transcripts, which the purge removes) is all it holds, checking again just before it deletes. One that holds anything else is kept and named in the list below. Folders of other spaces, even ones whose name starts the same, are never touched.
 

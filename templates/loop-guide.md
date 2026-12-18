@@ -245,8 +245,10 @@ phase id). `aflt loop init` still accepts that layout.
 - **Live eval script phase** — add `"type": "script"` with
   `eval.command: node scripts/eval/eval.js --json --live --write`,
   `eval.minOverall` and/or `eval.minTiers` and/or `eval.noRegress` (not
-  `passRegex` alone), `eval.infraRetries: 1`, and a generous `timeoutSec`. It
-  costs no AI tokens.
+  `passRegex` alone), `eval.infraRetries: 1`, a generous `timeoutSec`, and
+  `"onPass": "commit"` so each live score line in `eval/history.jsonl` lands in
+  its own phase commit (completed loops stay clean; later milestones do not pick
+  up an uncommitted history file). It costs no AI tokens.
 - **Eval integrity** — the milestone that builds the eval also writes the
   scorer; mock mode should not score 100 on an empty app (prove the eval can
   fail). `forbid` checks should be negation-aware or judge-confirmed (a reply
@@ -318,7 +320,8 @@ right after the eval milestone, or after `m0` when there is no eval contract).
       "acceptance": "Harness runs locked fixtures; do not edit eval/fixtures; onPass commit succeeds.",
       "eval": { "command": "npm test && node scripts/eval/eval.js --json" } },
     { "id": "live-eval", "title": "Live eval", "type": "script",
-      "acceptance": "Live eval writes a history line with overall and does not regress.",
+      "acceptance": "Live eval writes a history line with overall and does not regress; onPass commit succeeds.",
+      "onPass": "commit",
       "eval": { "command": "node scripts/eval/eval.js --json --live --write",
         "minOverall": 0, "noRegress": true, "infraRetries": 1, "timeoutSec": 1800 } },
     { "id": "plan-next", "title": "Plan next", "type": "plan-next", "model": "<strong planning model>",

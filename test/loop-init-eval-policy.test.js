@@ -53,6 +53,7 @@ function evalProjectDraft() {
       {
         id: 'live-eval',
         type: 'script',
+        onPass: 'commit',
         eval: {
           command: 'node scripts/eval/eval.js --json --live --write',
           minOverall: 0,
@@ -127,6 +128,13 @@ describe('loop init eval-milestone policy', () => {
     delete d.phases[3].gate;
     const r = li.checkLoopPolicy(d, { definitionDir: '/x' });
     assert.match(r.errors.join('\n'), /right after live-eval/);
+  });
+
+  it('requires onPass commit when live-eval uses --write', () => {
+    const d = evalProjectDraft();
+    delete d.phases.find((p) => p.id === 'live-eval').onPass;
+    const r = li.checkLoopPolicy(d, { definitionDir: '/x' });
+    assert.match(r.errors.join('\n'), /live-eval with --write must set "onPass": "commit"/);
   });
 
   it('enforces protected.fromPhase and live-eval contract', () => {
