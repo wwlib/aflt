@@ -154,9 +154,10 @@ describe('loop init eval-milestone policy', () => {
       const raw = JSON.parse(block[1].replace(/<[^>]+>/g, 'tierA'));
       const dir = path.join(tmp, '.agentfleet', 'prompts');
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'm0.md'), 'Build the test harness and eval script with tests and eval.');
-      fs.writeFileSync(path.join(dir, 'eval.md'), 'Build fixtures and eval scorer with coverage tiers.');
+      fs.writeFileSync(path.join(dir, 'm0.md'), 'Build the test harness with unit tests.');
+      fs.writeFileSync(path.join(dir, 'eval-spec.md'), 'Write eval fixtures from SPEC with coverage tiers.');
       fs.writeFileSync(path.join(dir, 'm1.md'), 'Feature milestone.');
+      fs.writeFileSync(path.join(dir, 'eval.md'), 'Build eval harness without editing fixtures.');
       fs.writeFileSync(path.join(dir, 'plan-next.md'), 'Plan improve.');
       const r = li.checkLoopPolicy(raw, { definitionDir: path.join(tmp, '.agentfleet') });
       assert.deepEqual(r.errors, [], r.errors.join('; '));

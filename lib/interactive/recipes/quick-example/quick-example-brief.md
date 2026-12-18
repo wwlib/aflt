@@ -67,7 +67,8 @@ CLI yourself.
 Loop requirements for the draft:
 
 - Exactly **one build phase per milestone** (`m0`, `m1`) — two build
-  phases total — then eval (and live-eval if required), then `plan-next`.
+  phases total — then eval-spec (fixtures from this brief before feature code),
+  then eval harness (and live-eval if required), then `plan-next`.
 - Give every phase a short human `title` distinct from the id (for example
   `"Scaffold"` / `"Line word char counts"`), so status and the dashboard
   can show `m0 · Scaffold`.
@@ -80,7 +81,10 @@ Loop requirements for the draft:
 - `"plannedPhaseGate": "none"` so unattended / “Do not disturb” runs do not
   wait for plan-next approval.
 - Protected paths must include `.agentfleet/**`, `eval/fixtures/**`, and
-  `scripts/eval/**`.
+  `scripts/eval/**`, with `pathFromPhase` locking fixtures after eval-spec and
+  `scripts/eval/**` after eval (see loop guide §9).
+- Gate the first feature milestone after eval-spec when the loop uses an eval
+  contract.
 - Default budgets are **unlimited** (no limits): omit `budget.maxPhases`,
   `budget.maxRuns`, `budget.maxHours`, and `budget.maxTokens`. Only set a
   numeric cap when the setup variables give an explicit positive number.

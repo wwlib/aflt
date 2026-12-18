@@ -266,8 +266,10 @@ The loop it writes must:
   short human `title` on each phase (distinct from the id), for example
   `"NPCs and dialog"` or `"Village map"` — shown in the dashboard and
   `aflt loop status` as `m3-npcs · NPCs and dialog`.
-  Then a dedicated eval milestone (and live-eval when required), then
-  `plan-next`. Eval / live-eval / plan-next are not build phases.
+  Then **eval-spec** (fixtures from this brief only, before m1), then feature
+  milestones, then **eval** (harness against locked fixtures), live-eval when
+  required, then `plan-next`. eval-spec / eval / live-eval / plan-next are not
+  build phases.
 - End with a `plan-next` phase so later improvement rounds are planned from
   the live eval, not hard-coded forever.
 - For unattended runs, auto-approve planned rounds
@@ -275,8 +277,11 @@ The loop it writes must:
   each plan-next round with `aflt loop approve` (dashboard banner + notify
   `loop.gate.waiting`).
 - **Required** protected paths (not optional examples): loop-level
-  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
+  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval", "pathFromPhase": { "eval/fixtures/**": "eval-spec", "scripts/eval/**": "eval", ".agentfleet/**": "eval-spec" } }`
   so later agents cannot quietly edit the plan, fixtures, or checks.
+- Put **`gate": "approve"`** on the first feature milestone after eval-spec.
+- eval-spec may set a **different `model`** than feature builds when you want
+  another model family to author fixtures.
 - Tell every agent prompt: do not switch to plan mode; never use `pkill`,
   `killall`, or pattern-matched kills; only stop exact PIDs that session
   started, with SIGTERM; do not push.
