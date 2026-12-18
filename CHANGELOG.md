@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Added: `aflt loop continue --detach` (#134)** — continue a completed loop in the background via `continueLoopDetached` (same as the live view's `c` and the dashboard), printing the runner pid and log path and returning at once. Usage, `aflt help`, and [loop runner](docs/reference/loop-runner.md) updated. Tests: `test/loop-continue.test.js`, `test/loop-runner-ensure.test.js`.
+
 ## 1.15.16 (2026-12-14)
 
 - **Fixed: zip & delete no longer calls Cursor's `-results` folder "empty" (#122)** — the folder usually holds Cursor's hidden `.workspace-trusted` trust marker, so the messages that list it (the live view's question before the delete, the notice after it, and `aflt space retire`'s `would also remove:` / `also removed:`) said "Cursor's empty folder …". They now say `Cursor's folder … (it held only Cursor's .workspace-trusted trust marker, apart from this space's own transcripts, which are removed too; …)`. Which folders are removed is unchanged: one that holds only the trust marker, empty folders, or this space's own transcripts (which the purge removes) still counts as having nothing to keep, and one with any other file is still kept. Tests: `test/space-leftovers-cursor-results.test.js`.

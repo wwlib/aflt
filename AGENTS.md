@@ -616,7 +616,7 @@ aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing
 aflt loop init [--engine E] [--model M | --build-model M --plan-model M] [--var k=v]... [--dry-run] [--force] [--isolated] [--no-check] [--json]   # draft .agentfleet/loop.json from SPEC.md/AGENTS.md; models checked with the engine first
 aflt loop validate <file.json> [--json]
 aflt loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
-aflt loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
+aflt loop continue <name|file.json> [--dry-run] [--detach] [--json] [--force] [--allow-existing]
 aflt loop start <file.json> [--json] [--fresh] [--no-run]   # register + start a background runner, no dashboard needed (idempotent; completed refuses unless --fresh)
 aflt loop pause <name> [--json]
 aflt loop status [name] [--json]
