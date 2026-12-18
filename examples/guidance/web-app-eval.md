@@ -19,7 +19,8 @@ DOM selectors in the loop checks unless the spec demands them):
 ## Loop requirements
 - **eval milestone** once routes and tests exist; `eval.coverage` on that phase.
 - `protected.fromPhase` = eval milestone id.
-- `live-eval` script immediately after the eval milestone (`eval.minOverall` /
+- `live-eval` script immediately after the eval milestone with `"onPass": "commit"`
+  when using `--write` (`eval.minOverall` /
   `eval.minTiers` / `eval.noRegress`, `eval.infraRetries: 1`).
 - Gate **approve** on the phase after `live-eval`.
 - Later milestones: `npm test && node scripts/eval/eval.js --json`.

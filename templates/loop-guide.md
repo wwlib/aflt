@@ -207,8 +207,10 @@ real backend exists:
 - **Live eval script phase** — add `"type": "script"` with
   `eval.command: node scripts/eval/eval.js --json --live --write`,
   `eval.minOverall` and/or `eval.minTiers` and/or `eval.noRegress` (not
-  `passRegex` alone), `eval.infraRetries: 1`, and a generous `timeoutSec`. It
-  costs no AI tokens.
+  `passRegex` alone), `eval.infraRetries: 1`, a generous `timeoutSec`, and
+  `"onPass": "commit"` so each live score line in `eval/history.jsonl` lands in
+  its own phase commit (completed loops stay clean; later milestones do not pick
+  up an uncommitted history file). It costs no AI tokens.
 - **Eval integrity** — the milestone that builds the eval also writes the
   scorer; mock mode should not score 100 on an empty app (prove the eval can
   fail). `forbid` checks should be negation-aware or judge-confirmed (a reply
@@ -264,7 +266,8 @@ real backend exists:
         "coverage": { "tiers": ["<tier-a>", "<tier-b>", "updates"],
           "minCasesPerTier": 3, "minUpdateChains": 2 } } },
     { "id": "live-eval", "title": "Live eval", "type": "script",
-      "acceptance": "Live eval writes a history line with overall and does not regress.",
+      "acceptance": "Live eval writes a history line with overall and does not regress; onPass commit succeeds.",
+      "onPass": "commit",
       "eval": { "command": "node scripts/eval/eval.js --json --live --write",
         "minOverall": 0, "noRegress": true, "infraRetries": 1, "timeoutSec": 1800 } },
     { "id": "m1", "title": "Feature milestone", "promptFile": "prompts/m1.md", "gate": "approve", "force": true,

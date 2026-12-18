@@ -57,7 +57,8 @@ Aim for a live baseline well below 90:
   gate on the phase **right after** `live-eval`. Phase fields:
   `node scripts/eval/eval.js --json --live --write` with
   `eval.minOverall` / `eval.minTiers` / `eval.noRegress`, `eval.infraRetries: 1`,
-  generous `timeoutSec`.
+  generous `timeoutSec`, and `"onPass": "commit"` (history line committed before
+  plan-next or later milestones).
 - plan-next reads the last live line of `eval/history.jsonl` (does not re-run
   the eval), proposes ONE improve phase per call aimed at the weakest live tier,
   at most 2–3 improve rounds, `done: true` when live overall meets target.
