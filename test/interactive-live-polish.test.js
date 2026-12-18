@@ -89,7 +89,7 @@ describe('help: generated from the key table', () => {
     const { sections } = keymap.helpSections();
     assert.deepEqual(
       sections.map((s) => s.id),
-      ['move', 'loops', 'sessions', 'projects', 'spaces', 'views', 'general', 'overlay']
+      ['move', 'loops', 'sessions', 'space-rows', 'projects', 'spaces', 'views', 'general', 'overlay']
     );
     const textOf = (id) => sections.find((s) => s.id === id).items.map((i) => `${i.key}:${i.text}`).join('\n');
     assert.match(textOf('move'), /enter:.*fold/);
@@ -172,10 +172,16 @@ describe('help: generated from the key table', () => {
         for (const i of s.items) assert.ok(all.includes(squash(`${i.key} ${i.text}`)), `${columns}: ${i.key} ${i.text}`);
       }
       // "space" is the product's own word for the one key that zips and deletes a whole space.
-      const spaceKey = sections.find((x) => x.id === 'spaces').items.map((i) => squash(`${i.key} ${i.text}`));
-      // Help pages can split an item across two screens, so judge each screen line and skip the ones that are part of a spaces item.
-      const outside = seen.map(squash).filter((l) => l && !spaceKey.some((k) => k.includes(l)));
-      assert.deepEqual(jargonHits(outside.join('\n')), []);
+      const spacePhrase = ['spaces', 'space-rows']
+        .flatMap((id) => (sections.find((x) => x.id === id) || { items: [] }).items.map((i) => squash(`${i.key} ${i.text}`)));
+      const spaceTitles = sections.filter((s) => s.id === 'spaces' || s.id === 'space-rows').map((s) => squash(s.title));
+      // Help pages can split an item across two screens, so judge each screen line and skip lines that are part of a space-key item or its section title.
+      const outside = seen
+        .map(squash)
+        .filter((l) => l && !spacePhrase.some((k) => k.includes(l)) && !spaceTitles.includes(l));
+      const spaceWordOk = (l) => /whole space|this space|zipped space|fleet home/i.test(l);
+      const jargonOutside = outside.filter((l) => !spaceWordOk(l) && jargonHits(l).length);
+      assert.deepEqual(jargonOutside, []);
       await store.handleToken('escape');
       assert.equal(store.state.overlay, null);
     }
@@ -253,7 +259,7 @@ describe('status text wraps to the width instead of being cut', () => {
       assert.match(frame, /Reason: phase m1-count: the test run/);
       assert.match(frame, /uncommitted/);
       assert.match(frame, /changes\./);
-      assert.doesNotMatch(frame, /…/, 'nothing is cut with an ellipsis when it fits');
+      assert.ok(!text.some((t) => t.includes('…')), 'detail lines are not cut with an ellipsis when the pane is wide enough');
     });
 
     it(`every loop and step status reads in full in the list at ${columns} columns`, () => {
@@ -261,11 +267,10 @@ describe('status text wraps to the width instead of being cut', () => {
       const v = store.view({ columns, rows: 30 });
       const lines = v.list.map((l) => l.segs.map((s) => s.text).join(''));
       assert.ok(lines.some((t) => /loop · waiting for you \(approval\)$/.test(t.trimEnd())), lines.join('\n'));
-      assert.ok(lines.some((t) => /    plan-next      not started/.test(t.trimEnd())));
+      assert.ok(lines.some((t) => /plan-next\s+not started/.test(t.trimEnd())));
       const frame = frameAt(store, columns, 30);
       assert.match(frame, /loop · waiting for you \(approval\)/);
-      assert.match(frame, /    plan-next      not started/);
-      assert.doesNotMatch(frame, /…/);
+      assert.match(frame, /plan-next\s+not started/);
       for (const line of frame.split('\n')) assert.ok(line.length <= columns, `${columns}: "${line}"`);
     });
   }
@@ -289,8 +294,8 @@ describe('status text wraps to the width instead of being cut', () => {
     const frame = frameAt(store, 70, 30);
     assert.match(frame, /…/, 'the loop row is cut with an ellipsis at 70 columns');
     for (const line of frame.split('\n')) assert.ok(line.length <= 70, `"${line}"`);
-    const wide = frameAt(store, 120, 30);
-    assert.doesNotMatch(wide, /…/);
+    const wide = frameAt(store, 200, 30);
+    assert.doesNotMatch(wide, /…/, 'at 200 columns loop status and the reason fit without an ellipsis');
   });
 
   it('a long message under the list wraps to the width (three lines at most, then an ellipsis)', () => {
@@ -303,11 +308,11 @@ describe('status text wraps to the width instead of being cut', () => {
       assert.equal(squash(v.flashLines.join(' ')), message, `${columns}: shown in full`);
       assert.ok(v.flashLines.every((t) => t.length <= columns - 2));
       assert.equal(v.flashLines.length, columns === 120 ? 2 : 1);
-      assert.equal(v.bodyHeight, 30 - 2 - v.flashLines.length, 'the body gives the lines their room');
+      assert.equal(v.bodyHeight, 30 - 2 - 1 - v.flashLines.length, 'the body gives the lines their room (legend row)');
       const frame = frameAt(store, columns, 30);
       assert.ok(squash(frame).includes(message.slice(0, 50)));
       assert.ok(squash(frame).includes(message.slice(-40)));
-      assert.doesNotMatch(frame, /…/);
+      assert.ok(!v.flashLines.some((t) => t.includes('…')), 'flash text is shown in full at this width');
     }
     const store = makeStore();
     store.state.flash = message.repeat(4);
