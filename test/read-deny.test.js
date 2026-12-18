@@ -17,6 +17,20 @@ describe('readDeny', () => {
     }
   });
 
+  it('matches absolute deny glob through symlinked prefix (macOS /tmp vs /private/tmp)', () => {
+    const realBase = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-abs-real-'));
+    const linkParent = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rd-abs-link-'));
+    const linkBase = path.join(linkParent, 'base');
+    fs.symlinkSync(realBase, linkBase);
+    fs.mkdirSync(path.join(realBase, 'holdout'), { recursive: true });
+    fs.writeFileSync(path.join(realBase, 'holdout', 'a.txt'), 'x');
+    const pat = `${linkBase}/holdout/**`;
+    assert.equal(readDeny.pathMatchesDeny(path.join(realBase, 'holdout', 'a.txt'), [pat]), pat);
+    assert.equal(readDeny.pathMatchesDeny(path.join(linkBase, 'holdout', 'a.txt'), [pat]), pat);
+    fs.rmSync(linkParent, { recursive: true, force: true });
+    fs.rmSync(realBase, { recursive: true, force: true });
+  });
+
   it('matches relative patterns against resolved absolute paths (holdout/sealed/**)', () => {
     const cwd = path.join(os.tmpdir(), `aflt-rd-rel-${process.pid}`);
     fs.mkdirSync(path.join(cwd, 'holdout', 'sealed'), { recursive: true });
