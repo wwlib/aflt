@@ -10790,6 +10790,7 @@ function cmdHoldout(argv) {
     const r = holdout.initHoldout(dir, {
       keyPath: flags.key != null && flags.key !== true ? String(flags.key) : null,
     });
+    if (!r.ok) fail(r.error, { json: asJson });
     if (asJson) emitJson({ ok: true, ...r });
     else {
       process.stdout.write(`holdout init: ${r.dir}\n  key: ${r.keyPath.replace(require('os').homedir(), '~')}\n`);
