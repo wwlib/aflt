@@ -58,7 +58,19 @@ describe('wizard loader', () => {
     assert.equal(r.recipe.variables.find((v) => v.name === 'brief').default, 'retro-rpg-brief.md');
     assert.ok(fs.existsSync(path.join(r.recipe._meta.dir, 'retro-rpg-brief.md')));
     const brief = fs.readFileSync(path.join(r.recipe._meta.dir, 'retro-rpg-brief.md'), 'utf8');
-    assert.doesNotMatch(brief, /\bPORT\b|8812|default 8812/);
+    // #133: drop items, $PORT for npm start, milestones 0–7 align with m0-init … m7-story
+    assert.match(brief, /\*\*D\*\*rop/);
+    assert.match(brief, /full pack never blocks progress/i);
+    assert.match(brief, /quest item can always be picked up/i);
+    assert.match(brief, /`npm start` listens on `\$PORT`/);
+    assert.match(brief, /PORT=0/);
+    assert.match(brief, /requests `\/health`/);
+    assert.doesNotMatch(brief, /^9\. \*\*Eval/im);
+    for (const id of ['m0-init', 'm1-art', 'm2-village', 'm3-npcs', 'm4-dungeon', 'm5-combat', 'm6-sound', 'm7-story']) {
+      assert.match(brief, new RegExp(`\`${id}\``));
+    }
+    assert.match(brief, /### Eval and improve/);
+    assert.match(brief, /numbered \*\*0–7\*\*/);
   });
 
   it('loads built-in quick-example', () => {

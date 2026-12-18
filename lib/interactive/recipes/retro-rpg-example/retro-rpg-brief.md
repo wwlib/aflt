@@ -39,8 +39,9 @@ repo — no external image downloads.
 Movement is one tile per keypress (arrows/WASD). Each action is a turn and
 monsters and NPCs act when you do. Command keys follow the old style and are
 listed in an on-screen help (`?`): **T**alk, **G**et, **U**se/quaff,
-**E**quip, **I**nventory, **L**ook, **K**limb/descend stairs, **M**ap,
-**N** sound on/off, **Space** to pass a turn. The log echoes each command ("Talk – direction?").
+**E**quip, **I**nventory, **L**ook, **K**limb/descend stairs, **D**rop,
+**M**ap, **N** sound on/off, **Space** to pass a turn. The log echoes each command ("Talk – direction?").
+**I**nventory may also offer a drop action for the selected item.
 
 ### Text and readability
 
@@ -153,7 +154,9 @@ and the bot can inspect it.
 
 Bump-to-attack melee with hit points, a few monster types per depth tier,
 potions, weapons, armor, gold, a bounded inventory, and level-ups from XP.
-Death shows a game-over screen and allows restart. Items and gold spawn often
+A full pack never blocks progress: items can be dropped (**D** or from
+**I**nventory), and a quest item can always be picked up even when the pack is
+full. Death shows a game-over screen and allows restart. Items and gold spawn often
 enough that a typical run can afford/find a weapon upgrade before the
 mid-dungeon, and the boss is beatable by a prepared player.
 
@@ -174,50 +177,61 @@ All gameplay randomness uses an explicit seeded generator, so the same seed
 yields the same dungeon, NPC wandering, and rolls.
 
 A small static server on `127.0.0.1` serves the page and scripts. `/health`
-returns 200 `ok`. Tests use `node:test`, are fast and deterministic, and never
-bind a fixed port.
+returns 200 `ok`. `npm start` listens on `$PORT` when set, otherwise on the
+wizard's dev-server port (the recipe passes it as `--var port=…`, default
+8812). The README documents both: `npm start` for the default port and
+`PORT=<n> npm start` to override (for example `PORT=0` for an ephemeral port in
+tests). Tests use `node:test`, are fast and deterministic, and never bind a
+fixed port; include a one-line smoke test that starts the server with `PORT=0`
+and requests `/health` (expect 200 `ok`).
 
 ## Milestones
 
-Implement in this order. Each milestone adds tests for what it built and keeps
-earlier tests passing.
+Implement in this order. Each build milestone adds tests for what it built and
+keeps earlier tests passing. Build milestones are numbered **0–7** and match the
+loop phase ids `m0-init` … `m7-story` (see *The loop that builds it*).
 
-1. **Scaffold.** Server, page with canvas, client entry, smoke test, README
-   with how to start and test. No gameplay yet.
-2. **Palette, tiles, text, and layout.** Apple II–inspired 6-color palette
-   module, a 32×32 tile/sprite atlas drawn from code, a native-resolution
+0. **Scaffold** (`m0-init`). Server, page with canvas, client entry, smoke test,
+   README with how to start and test (including `$PORT` and the default port).
+   No gameplay yet.
+1. **Palette, tiles, text, and layout** (`m1-art`). Apple II–inspired 6-color
+   palette module, a 32×32 tile/sprite atlas drawn from code, a native-resolution
    canvas (no fixed 3× upscale), a readable UI font and a tested word-wrap
    helper, the map view + side panel + log layout with scrollback, tile
    animation frames, and tests that validate the atlas (size, palette-only
    colors, every tile id covered) and the text wrapping.
-3. **Village and movement.** Seeded RNG, pure game-state module, the
-   hand-made village map, keyboard movement with wall/water feedback, the
+2. **Village and movement** (`m2-village`). Seeded RNG, pure game-state module,
+   the hand-made village map, keyboard movement with wall/water feedback, the
    command keys and help screen, and headless movement tests.
-4. **NPCs and dialog.** NPC data, sprites, seeded wandering, the pure input
-   controller and dialog mode with a typed-word input line, merchant shop and
-   healer, quest-state-aware lines, and tests that drive real key sequences
+3. **NPCs and dialog** (`m3-npcs`). NPC data, sprites, seeded wandering, the pure
+   input controller and dialog mode with a typed-word input line, merchant shop
+   and healer, quest-state-aware lines, and tests that drive real key sequences
    through the input controller for every NPC (open, NAME, JOB, a topic word,
    an unknown word, BYE) plus shop transactions and NPC movement rules.
    Verify in the browser that talking works before calling this done.
-5. **Dungeon and sight.** Procedural floors that are always solvable,
-   stairs between village and floors, FOV with occlusion, fog of war, and
-   connectivity tests across ~50 seeds.
-6. **Monsters, combat, items, depth.** Monster types by depth, bump combat,
-   XP/levels, potions/weapons/armor/gold, inventory, scaling difficulty,
-   death and restart, with headless tests.
-7. **Sound and overview map.** The Web Audio sound module with an event-to-
-   sound table, effects, jingles, the N mute toggle and localStorage, the M
-   overview map and side-panel minimap, with tests for event coverage, sound
-   lengths, and the overview respecting fog of war.
-8. **Story and ending.** Quest state machine, story beats on floors (note,
-   key/locked door, mini-boss), final boss with the quest item, return to the
-   elder, victory screen and epilogue, with tests that a scripted
+4. **Dungeon and sight** (`m4-dungeon`). Procedural floors that are always
+   solvable, stairs between village and floors, FOV with occlusion, fog of war,
+   and connectivity tests across ~50 seeds.
+5. **Monsters, combat, items, depth** (`m5-combat`). Monster types by depth,
+   bump combat, XP/levels, potions/weapons/armor/gold, inventory with drop,
+   scaling difficulty, death and restart, with headless tests.
+6. **Sound and overview map** (`m6-sound`). The Web Audio sound module with an
+   event-to-sound table, effects, jingles, the N mute toggle and localStorage,
+   the M overview map and side-panel minimap, with tests for event coverage,
+   sound lengths, and the overview respecting fog of war.
+7. **Story and ending** (`m7-story`). Quest state machine, story beats on floors
+   (note, key/locked door, mini-boss), final boss with the quest item, return to
+   the elder, victory screen and epilogue, with tests that a scripted
    playthrough can reach every quest state.
-9. **Eval and improve.** A headless bot and scorer that play seeded runs
-   without a UI, talk to the quest giver, shop, descend, fight, and try to
-   finish the quest, writing a score history. Then at most three improvement
-   rounds, stopping on plateau, regression after a revert, a high enough
-   score, or the round cap.
+
+### Eval and improve (not a build milestone)
+
+After the eight build phases: a headless bot and scorer that play seeded runs
+without a UI, talk to the quest giver, shop, descend, fight, and try to
+finish the quest, writing a score history. Then at most three improvement
+rounds, stopping on plateau, regression after a revert, a high enough
+score, or the round cap. This work is the eval milestone, live-eval when
+required, and `plan-next` — not an `m8-*` build phase.
 
 ## Eval (how we know it is good)
 
@@ -258,16 +272,16 @@ The loop it writes must:
   structural check). Never `true` / `exit 0` / `echo ok`.
 - Commit locally after each passed build phase. Never push. Never merge unless
   a human asks.
-- **Exactly one build phase per milestone above:** eight build phases, no
-  combining milestones. Give each phase a short id that is the milestone number
-  plus a word or two about it, for example `m0-init`, `m1-art`, `m2-village`,
-  `m3-npcs`, `m4-dungeon`, `m5-combat`, `m6-sound`, `m7-story`. Use lowercase
-  and hyphens, and name the milestone prompt files the same way. Also set a
-  short human `title` on each phase (distinct from the id), for example
-  `"NPCs and dialog"` or `"Village map"` — shown in the dashboard and
-  `aflt loop status` as `m3-npcs · NPCs and dialog`.
+- **Exactly one build phase per build milestone (0–7) above:** eight build
+  phases, no combining milestones. Give each phase the id from that milestone
+  (`m0-init`, `m1-art`, `m2-village`, `m3-npcs`, `m4-dungeon`, `m5-combat`,
+  `m6-sound`, `m7-story`). Use lowercase and hyphens, and name the milestone
+  prompt files the same way. Also set a short human `title` on each phase
+  (distinct from the id), for example `"NPCs and dialog"` or `"Village map"` —
+  shown in the dashboard and `aflt loop status` as `m3-npcs · NPCs and dialog`.
   Then a dedicated eval milestone (and live-eval when required), then
-  `plan-next`. Eval / live-eval / plan-next are not build phases.
+  `plan-next`. Eval / live-eval / plan-next are not build phases; *Eval and
+  improve* in the brief is not milestone 8.
 - End with a `plan-next` phase so later improvement rounds are planned from
   the live eval, not hard-coded forever.
 - For unattended runs, auto-approve planned rounds

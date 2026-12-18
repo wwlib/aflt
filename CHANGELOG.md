@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: Tile Quest brief drop, port, and milestone numbering (#133)** — `retro-rpg-brief.md` adds **D**rop (and inventory drop), a rule that a full pack never blocks progress, `$PORT` / `npm start` port behavior with a `PORT=0` `/health` smoke test in the spec, and build milestones **0–7** with matching `m0-init` … `m7-story` ids plus a separate *Eval and improve* section. Tests: `test/wizard.test.js`.
 - **Added: `aflt loop continue --detach` (#134)** — continue a completed loop in the background via `continueLoopDetached` (same as the live view's `c` and the dashboard), printing the runner pid and log path and returning at once. Usage, `aflt help`, and [loop runner](docs/reference/loop-runner.md) updated. Tests: `test/loop-continue.test.js`, `test/loop-runner-ensure.test.js`.
 
 ## 1.15.16 (2026-12-14)
