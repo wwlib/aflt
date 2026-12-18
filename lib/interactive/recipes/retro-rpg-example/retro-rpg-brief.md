@@ -226,7 +226,8 @@ loop phase ids `m0-init` … `m7-story` (see *The loop that builds it*).
 
 ### Eval and improve (not a build milestone)
 
-After the eight build phases: a headless bot and scorer that play seeded runs
+After build milestones **m0-init** through **m7-story** (with **eval-spec**
+after m0, then m1–m7, then the **eval** harness): a headless bot and scorer that play seeded runs
 without a UI, talk to the quest giver, shop, descend, fight, and try to
 finish the quest, writing a score history. Then at most three improvement
 rounds, stopping on plateau, regression after a revert, a high enough
@@ -279,9 +280,11 @@ The loop it writes must:
   prompt files the same way. Also set a short human `title` on each phase
   (distinct from the id), for example `"NPCs and dialog"` or `"Village map"` —
   shown in the dashboard and `aflt loop status` as `m3-npcs · NPCs and dialog`.
-  Then a dedicated eval milestone (and live-eval when required), then
-  `plan-next`. Eval / live-eval / plan-next are not build phases; *Eval and
-  improve* in the brief is not milestone 8.
+  After m0, **eval-spec** (fixtures from this brief only, before m1), then
+  feature milestones m1–m7, then **eval** (harness against locked fixtures),
+  live-eval when required, then `plan-next`. eval-spec / eval / live-eval /
+  plan-next are not build phases; *Eval and improve* in the brief is not
+  milestone 8.
 - End with a `plan-next` phase so later improvement rounds are planned from
   the live eval, not hard-coded forever.
 - For unattended runs, auto-approve planned rounds
@@ -289,8 +292,11 @@ The loop it writes must:
   each plan-next round with `aflt loop approve` (dashboard banner + notify
   `loop.gate.waiting`).
 - **Required** protected paths (not optional examples): loop-level
-  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "<eval-milestone-id>" }`
+  `"protected": { "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"], "fromPhase": "eval", "pathFromPhase": { "eval/fixtures/**": "eval-spec", "scripts/eval/**": "eval", ".agentfleet/**": "eval-spec" } }`
   so later agents cannot quietly edit the plan, fixtures, or checks.
+- Put **`"gate": "approve"`** on the first feature milestone after eval-spec.
+- eval-spec may set a **different `model`** than feature builds when you want
+  another model family to author fixtures.
 - Tell every agent prompt: do not switch to plan mode; never use `pkill`,
   `killall`, or pattern-matched kills; only stop exact PIDs that session
   started, with SIGTERM; do not push.
