@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & tutorials
+    url: https://github.com/wwlib/aflt/tree/main/docs/tutorial
+    about: Start with the tutorial and reference docs before opening a general question
+  - name: aflt.dev
+    url: https://aflt.dev
+    about: Project homepage

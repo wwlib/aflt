@@ -1,0 +1,51 @@
+name: Feature request
+description: Suggest an improvement or new capability
+title: "[feature]: "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Feature requests are reviewed against [ROADMAP.md](https://github.com/wwlib/aflt/blob/main/ROADMAP.md) and [GOVERNANCE.md](https://github.com/wwlib/aflt/blob/main/GOVERNANCE.md).
+        Breaking changes and new runtime dependencies require maintainer (`needs-andrew`) approval.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: What pain does this solve? Who benefits?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Behavior, CLI flags, or UX you have in mind (does not need to be final API design).
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds, other tools, or smaller scope
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This fits aflt (CLI/registry/loops/spaces/dashboard), not an engine vendor repo
+          required: true
+        - label: I am okay with bots triaging and possibly implementing if accepted
+          required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+    validations:
+      required: false

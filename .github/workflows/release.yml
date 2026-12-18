@@ -1,0 +1,55 @@
+# Version bump PRs (Changesets) and npm publish on main when versions change.
+# Publishing uses npm trusted publishing (OIDC) — configure on npmjs.com; no NPM_TOKEN secret.
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency: release-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    name: Changesets — version PR or publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm for OIDC trusted publishing (>= 11.5.1)
+        run: |
+          npm i -g npm@latest
+          node -e "
+            const v = require('child_process').execSync('npm -v', { encoding: 'utf8' }).trim().split('-')[0].split('.').map(Number);
+            const ok = v[0] > 11 || (v[0] === 11 && v[1] > 5) || (v[0] === 11 && v[1] === 5 && v[2] >= 1);
+            if (!ok) { console.error('npm must be >= 11.5.1 for OIDC trusted publishing, got', v.join('.')); process.exit(1); }
+            console.log('npm', v.join('.'), 'ok for OIDC trusted publishing');
+          "
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create Release Pull Request or Publish to npm
+        uses: changesets/action@v1
+        with:
+          version: npm run version-packages
+          publish: npm run release
+          title: "release: version packages"
+          commit: "release: version packages"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

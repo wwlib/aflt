@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "Patch updates: auto-merge when CI is green (see GOVERNANCE.md)",
+      "matchUpdateTypes": ["patch"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": "Minor and major updates stay open for human or QA review",
+      "matchUpdateTypes": ["minor", "major"],
+      "automerge": false
+    },
+    {
+      "description": "New runtime or optional dependencies need maintainer approval",
+      "matchDepTypes": ["dependencies", "optionalDependencies"],
+      "matchUpdateTypes": ["major"],
+      "labels": ["dependencies", "needs-andrew"]
+    }
+  ],
+  "lockFileMaintenance": {
+    "enabled": false
+  }
+}
