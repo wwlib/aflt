@@ -5,7 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+<<<<<<< HEAD
+- **Fixed: live-eval commits eval/history.jsonl (#130)** — loops drafted from `templates/loop-guide.md` (and wizard recipes that follow it) ran `live-eval` with `--write` but no `onPass`, so `eval/history.jsonl` stayed dirty when plan-next finished with `done: true` or rode into the next milestone's commit. The guide shape example and live-eval section now set `"onPass": "commit"` on that script step; `checkLoopPolicy` in `loop-init` errors when a live-eval `--write` step omits it. Example guidance updated. Tests: `test/loop-init-eval-policy.test.js`.
+=======
 - **Added: autonomous OSS repo setup** — `GOVERNANCE.md`, `ROADMAP.md`, `CONTRIBUTING.md`, GitHub issue templates, Renovate (`renovate.json`), Changesets (`.changeset/`), and GitHub Actions release workflows (Changesets on `main`, npm publish via trusted publishing / OIDC on version bump or `v*` tag). No CLI behavior change.
+>>>>>>> origin/main
 - **Added: `aflt loop continue --detach` (#134)** — continue a completed loop in the background via `continueLoopDetached` (same as the live view's `c` and the dashboard), printing the runner pid and log path and returning at once. Usage, `aflt help`, and [loop runner](docs/reference/loop-runner.md) updated. Tests: `test/loop-continue.test.js`, `test/loop-runner-ensure.test.js`.
 
 ## 1.15.16 (2026-12-14)

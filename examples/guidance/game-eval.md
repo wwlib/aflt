@@ -24,7 +24,8 @@ commands) and expected world state snapshots. The fixture lives under
   scorer + tests; `eval.coverage` lists every tier with `minCasesPerTier: 3`.
 - `protected.fromPhase` = that milestone id.
 - Script `live-eval` immediately after the eval milestone with contract fields
-  (`minOverall` / `minTiers` / `noRegress`), not `passRegex` alone.
+  (`minOverall` / `minTiers` / `noRegress`), not `passRegex` alone, plus
+  `"onPass": "commit"` when the command uses `--write`.
 - Gate **approve** on the phase after `live-eval` (human reviews fixture, mock
   score, and live baseline).
 - Feature milestones run `npm test && node scripts/eval/eval.js --json` (mock).
