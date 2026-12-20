@@ -130,8 +130,12 @@ describe('loop snapshots prompt files and outside check scripts', () => {
     withHome(async () => {
       const loop = require('../lib/loop');
       assert.throws(
-        () => loop.resolvePhasePrompt({ id: 'm0', promptFile: '/nonexistent/aflt-scratch-variant/prompts/M0.txt' }),
-        /promptFile \/nonexistent\/aflt-scratch-variant\/prompts\/M0\.txt no longer exists and this loop has no prompt snapshot/
+        () =>
+          loop.resolvePhasePrompt(
+            { id: 'm0', promptFile: '/nonexistent/aflt-scratch-variant/prompts/M0.txt' },
+            { phases: [{ id: 'm0' }] }
+          ),
+        /promptFile \/nonexistent\/aflt-scratch-variant\/prompts\/M0\.txt no longer exists and there is no prompt snapshot/
       );
     })
   );

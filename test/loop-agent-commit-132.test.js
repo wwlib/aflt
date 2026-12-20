@@ -131,11 +131,8 @@ describe('loop agent commit guard (#132)', () => {
   it('prompt guardrails and acceptance note describe aflt, not the agent', () => {
     const loop = require('../lib/loop');
     assert.match(loop.PHASE_ACCEPTANCE_DONE_NOTE, /Do not commit, push, or merge yourself/);
-    const runPrompt = loop.resolvePhasePrompt({
-      id: 'p',
-      prompt: 'Do work',
-      acceptance: 'Tests pass.',
-    });
+    const phase = { id: 'p', prompt: 'Do work', acceptance: 'Tests pass.' };
+    const runPrompt = loop.resolvePhasePrompt(phase, { phases: [phase] });
     assert.match(runPrompt, /Do not commit, push, stash, reset/);
     assert.match(runPrompt, /After you finish, aflt runs the eval/);
   });

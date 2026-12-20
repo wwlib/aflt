@@ -82,25 +82,39 @@ for phases that have not finished. With no id, it shows the current model.
 
 ### Changing the loop config while it runs
 
-When `.agentfleet/**` is protected, editing `.agentfleet/loop.json` mid-phase
-fails the phase with a protected-path violation. Edit the file, then tell aflt
-you approve it:
+When `.agentfleet/**` (or your other protected globs) cover prompt assets,
+editing `.agentfleet/loop.json` **or** a phase `promptFile` mid-phase fails
+with a protected-path violation. Edit what you need, then tell aflt you approve
+the new contents:
 
 ```bash
 aflt --space tutorial loop reload <name> --dry-run   # show what would change
 aflt --space tutorial loop reload <name>             # default file: the loop's definition file
 ```
 
-The output lists what changed, including any change to `protected.paths`.
+`loop reload` approves the loop definition file plus every referenced prompt
+file (phase `promptFile`s, loop `promptPreambleFile` / `promptFooterFile`, and
+`@include` targets). The summary lists JSON changes, `protected.paths` updates,
+and **prompt text** changes even when a `promptFile` path is unchanged.
+
+**Shared prompts** (optional): set loop-level `promptPreamble` / `promptPreambleFile`,
+`promptFooter` / `promptFooterFile`, and `acceptance` once; every agent phase
+gets that text composed around its own prompt (per-phase `acceptance` is merged
+without duplication). Prompt files may use `@include relative-path` lines;
+includes stay inside the project workspace and are tracked for reload approval.
+
+`aflt loop run --dry-run` and `aflt loop status` show `composedPromptPreview` /
+`promptFingerprint` so you can inspect the final prompt per phase.
+
 Passed phases are kept as they ran, other phases take the file's version, new
 phases are appended; `cwd` cannot change. A running loop prints
 `Reload queued … It applies at the next safe point (between steps).` and picks
 it up before its next step, or before the current step's check when the agent
 is still working. A stopped or failed loop gets the change at once; continue it
 with the command the output prints (`aflt loop retry <name>` after a failure,
-otherwise `aflt loop resume <name> --detach`). The approved file content is not
-a protected-path violation; editing the file again makes it one until you
-reload again. The loop's own agents and checks cannot run `loop reload`.
+otherwise `aflt loop resume <name> --detach`). Approved content is not a
+protected-path violation until you edit it again without reloading. The loop's
+own agents and checks cannot run `loop reload`.
 
 State lives under `<space folder>/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `<space folder>/loops/definitions` (or configured loops dir).
 
