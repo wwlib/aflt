@@ -47,8 +47,7 @@ pattern-kill processes). `loop pause` and `loop stop` auto-apply the project spa
 
 **Pause / stop between run and eval:** `aflt loop pause` (or stop / needs-human while the runner is in a phase) is honored only **after** the current work is recorded. When you pause right after the agent finishes a step, the runner saves that run (`lastRun`, usage, `step=eval`) and parks; `aflt loop resume` continues with the eval for that run instead of sending the prompt again. When you pause during or right after eval, scoring, pass/fail, and a passing phase’s `onPass` complete before the loop parks, so a green eval and a passed step are not thrown away.
 
-Optional
-`budget.maxTokens` caps total reported tokens when engines record usage;
+Optional `budget.maxTokens` caps total reported tokens when engines record usage;
 enforcement is skipped when usage is unknown.
 
 **Project space:** `loop run`, `start`,
@@ -81,30 +80,44 @@ probe) and saves it to every copy of the definition. The loop uses it from the
 next phase: `Loop "<name>" will use <id> from the next phase.` A running loop
 picks it up before its next phase starts; the current phase finishes on the
 old model. `--phase` changes one phase; a loop-level change leaves phases that
-set their own model alone and lists them. `--engine` also switches the engine
-for phases that have not finished. With no id, it shows the current model.
+set their own model alone and lists them. The **--engine** flag also switches the
+engine for phases that have not finished. With no id, it shows the current model.
 
 ### Changing the loop config while it runs
 
-When `.agentfleet/**` is protected, editing `.agentfleet/loop.json` mid-phase
-fails the phase with a protected-path violation. Edit the file, then tell aflt
-you approve it:
+When protected globs such as `.agentfleet/**` cover prompt assets, editing the
+loop definition (`.agentfleet/loop.json`) or a referenced phase prompt file
+mid-phase fails with a protected-path violation. Edit what you need, then approve
+the new contents with `aflt loop reload`:
 
 ```bash
 aflt --space tutorial loop reload <name> --dry-run   # show what would change
 aflt --space tutorial loop reload <name>             # default file: the loop's definition file
 ```
 
-The output lists what changed, including any change to `protected.paths`.
+`loop reload` approves the loop definition file plus every referenced prompt
+file (phase `promptFile`s, loop `promptPreambleFile` / `promptFooterFile`, and
+`@include` targets). The summary lists JSON changes, `protected.paths` updates,
+and **prompt text** changes even when a `promptFile` path is unchanged.
+
+**Shared prompts** (optional): set loop-level `promptPreamble` / `promptPreambleFile`,
+`promptFooter` / `promptFooterFile`, and `acceptance` once; every agent phase
+gets that text composed around its own prompt (per-phase `acceptance` is merged
+without duplication). Prompt files may use `@include relative-path` lines;
+includes stay inside the project workspace and are tracked for reload approval.
+
+`aflt loop run --dry-run` and `aflt loop status` show `composedPromptPreview` /
+`promptFingerprint` so you can inspect the final prompt per phase.
+
 Passed phases are kept as they ran, other phases take the file's version, new
 phases are appended; `cwd` cannot change. A running loop prints
 `Reload queued … It applies at the next safe point (between steps).` and picks
 it up before its next step, or before the current step's check when the agent
 is still working. A stopped or failed loop gets the change at once; continue it
 with the command the output prints (`aflt loop retry <name>` after a failure,
-otherwise `aflt loop resume <name> --detach`). The approved file content is not
-a protected-path violation; editing the file again makes it one until you
-reload again. The loop's own agents and checks cannot run `loop reload`.
+otherwise `aflt loop resume <name> --detach`). Approved content is not a
+protected-path violation until you edit it again without reloading. The loop's
+own agents and checks cannot run `loop reload`.
 
 State lives under `<space folder>/loops/<name>/` (`state.json` + runner lock). When a loop starts, each phase's `promptFile` is copied to `loops/<name>/prompts/` and check scripts outside the project (with their folder) to `loops/<name>/files/`; resume reads the copies (`promptSnapshot`; the original stays in `promptFileSource` / `eval.commandSource`). `loop validate` warns about prompt files or check paths outside the project. Definitions you save from the UI go only under `<space folder>/loops/definitions` (or configured loops dir).
 

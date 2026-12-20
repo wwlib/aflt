@@ -141,7 +141,7 @@ describe('per-phase acceptance', () => {
       prompt: 'Implement the feature.',
       acceptance: 'Suite green and onPass commit succeeds.',
     };
-    const runPrompt = loop.resolvePhasePrompt(phase);
+    const runPrompt = loop.resolvePhasePrompt(phase, { phases: [phase] });
     assert.match(runPrompt, /## Acceptance criteria \(definition of done for this phase\)/);
     assert.match(runPrompt, /Suite green and onPass commit succeeds\./);
     assert.match(runPrompt, /Do not commit, push, stash, reset/);
