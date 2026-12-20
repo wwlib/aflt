@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: loop progress line shows per-phase active time (#151)** — `printLoopPhaseProgress` no longer shows only loop-cumulative active time beside each phase; it prints `· phase … · loop …` so phase duration and total active time are both clear across pause/resume. Per-phase `activeMs` is stored on phase state with history fallback for older runs. Tests: `test/loop-phase-progress-time-151.test.js`.
 - **Fixed: loop pause during a phase discards completed run/eval (#148)** — `aflt loop pause` (and stop / needs-human while a runner is in a phase) no longer drops a finished agent run or eval: the runner records `lastRun` and sets `step=eval` before parking after a run, scores eval and applies `onPass` on a pass before parking after eval, and resume continues at eval (or after a passed phase) instead of re-prompting. Tests: `test/loop-pause-resume-148.test.js`.
 
 - **Added: sealed holdout evaluation for self-improving loops (#70, #71, #72)** — loop `holdout` block (`scorer` with `{predictions}`, `readDeny`, report-only `select: false`, optional `judge`); post-hoc `readDeny` via `calls.jsonl` (including shell reads); `aflt holdout init|seal|score|status`; dashboard dev vs holdout chart; making-of leak guard; wizard recipe `holdout-improve-example`; docs and `examples/loops/holdout-improve/`. Tests: `test/holdout*.test.js`, `test/read-deny.test.js`, `test/loop-holdout.test.js`.
