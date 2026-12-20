@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 
 const pp = require('../lib/protected-paths');
 const loopPrompt = require('../lib/loop-prompt');
+const loopSnapshot = require('../lib/loop-snapshot');
 const configReload = require('../lib/loop-config-reload');
 
 function git(dir, args) {
@@ -278,6 +279,85 @@ describe('loop reload: multi-file approvedConfig (#149)', () => {
     assert.ok(events.includes('loop.config.reloaded'));
     assert.ok(!events.includes('loop.phase.protected_violation'));
     assert.ok(r.state.approvedConfig.files.length >= 2);
+  });
+});
+
+describe('resolved @include snapshots and reload diffing (#149 QA)', () => {
+  let home;
+  let repo;
+  let env;
+  let loop;
+
+  beforeEach(() => {
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'af-inc-home-')));
+    repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'af-inc-cwd-')));
+    fs.mkdirSync(path.join(repo, 'prompts'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'prompts', 'part-a.md'), 'INCLUDE v1\n');
+    fs.writeFileSync(path.join(repo, 'prompts', 'wrapper.md'), '@include part-a.md\n');
+    fs.writeFileSync(path.join(repo, 'prompts', 'preamble.md'), 'RULES\n');
+    process.env.HOME = home;
+    process.env.AGENTFLEET_HOME = home;
+    env = { ...process.env };
+    git(repo, ['init', '-q', '-b', 'main']);
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'init']);
+    loop = freshLoop();
+  });
+
+  afterEach(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  it('snapshot stores resolved text so live @include edits do not leak into frozen phases', () => {
+    const def = baseDefinition(repo, {
+      promptPreambleFile: path.join(repo, 'prompts/preamble.md'),
+      phases: [phase('m0', { promptFile: path.join(repo, 'prompts/wrapper.md') })],
+    });
+    const loopDir = path.join(home, 'loops', 'rp', 'prompts');
+    fs.mkdirSync(loopDir, { recursive: true });
+    loopSnapshot.snapshotLoopFiles(def, path.join(home, 'loops', 'rp'), { refresh: true });
+    assert.match(fs.readFileSync(def.phases[0].promptSnapshot, 'utf8'), /INCLUDE v1/);
+    assert.doesNotMatch(fs.readFileSync(def.phases[0].promptSnapshot, 'utf8'), /@include/);
+    const frozen = loopPrompt.composePhasePromptBody(def, def.phases[0], { preferSourceFiles: false });
+    fs.writeFileSync(path.join(repo, 'prompts', 'part-a.md'), 'INCLUDE v99\n');
+    const again = loopPrompt.composePhasePromptBody(def, def.phases[0], { preferSourceFiles: false });
+    assert.equal(frozen, again);
+    const live = loopPrompt.composePhasePromptBody(def, def.phases[0], { preferSourceFiles: true });
+    assert.match(live, /INCLUDE v99/);
+  });
+
+  it('loop reload dry-run detects @include-only edits and lists include in approved files', () => {
+    const file = path.join(repo, '.agentfleet', 'loop.json');
+    writeJson(file, baseDefinition(repo, { phases: [phase('m0', { promptFile: 'prompts/wrapper.md' })] }));
+    const validated = loop.validateFile(file, { env, checkCwd: false });
+    const state = loop.createInitialState(validated.definition, { definitionPath: file });
+    state.status = 'running';
+    state.phaseId = 'm0';
+    loopSnapshot.snapshotLoopFiles(state.definition, path.join(home, 'loops', 'rp'), { refresh: true });
+    loop.saveState(state, { env });
+    fs.writeFileSync(path.join(repo, 'prompts', 'part-a.md'), 'INCLUDE CHANGED\n');
+    const dry = loop.reloadLoopConfig('rp', { env, dryRun: true });
+    assert.equal(dry.ok, true, dry.error);
+    assert.equal(dry.changes.empty, false);
+    assert.ok(
+      dry.summary.includes('prompt text') || dry.changes.changedPhases.some((p) => p.keys.includes('prompt text')),
+      dry.summary
+    );
+    assert.ok(dry.approvedConfig.files.some((f) => f.path === 'prompts/part-a.md'));
+  });
+
+  it('reload summary is empty when only runtime snapshot fields differ on loop-level files', () => {
+    const fileDef = baseDefinition(repo);
+    const stored = {
+      ...fileDef,
+      promptPreambleSnapshot: path.join(home, 'loops', 'rp', 'prompts', 'snap-preamble.md'),
+      promptPreambleSource: path.join(repo, 'prompts', 'preamble.md'),
+    };
+    const changes = configReload.summarizeChanges(stored, { ...fileDef, phases: stored.phases });
+    assert.equal(changes.empty, true, JSON.stringify(changes, null, 2));
+    assert.equal(changes.topLevel.length, 0);
+    assert.equal(changes.sharedFileRoles.length, 0);
   });
 });
 

@@ -85,10 +85,10 @@ engine for phases that have not finished. With no id, it shows the current model
 
 ### Changing the loop config while it runs
 
-When `.agentfleet/**` (or your other protected globs) cover prompt assets,
-editing `.agentfleet/loop.json` **or** a phase `promptFile` mid-phase fails
-with a protected-path violation. Edit what you need, then approve the new contents
-with `aflt loop reload`:
+When protected globs such as `.agentfleet/**` cover prompt assets, editing the
+loop definition (`.agentfleet/loop.json`) or a referenced phase prompt file
+mid-phase fails with a protected-path violation. Edit what you need, then approve
+the new contents with `aflt loop reload`:
 
 ```bash
 aflt --space tutorial loop reload <name> --dry-run   # show what would change
