@@ -47,8 +47,7 @@ pattern-kill processes). `loop pause` and `loop stop` auto-apply the project spa
 
 **Pause / stop between run and eval:** `aflt loop pause` (or stop / needs-human while the runner is in a phase) is honored only **after** the current work is recorded. When you pause right after the agent finishes a step, the runner saves that run (`lastRun`, usage, `step=eval`) and parks; `aflt loop resume` continues with the eval for that run instead of sending the prompt again. When you pause during or right after eval, scoring, pass/fail, and a passing phase’s `onPass` complete before the loop parks, so a green eval and a passed step are not thrown away.
 
-Optional
-`budget.maxTokens` caps total reported tokens when engines record usage;
+Optional `budget.maxTokens` caps total reported tokens when engines record usage;
 enforcement is skipped when usage is unknown.
 
 **Project space:** `loop run`, `start`,
@@ -81,15 +80,15 @@ probe) and saves it to every copy of the definition. The loop uses it from the
 next phase: `Loop "<name>" will use <id> from the next phase.` A running loop
 picks it up before its next phase starts; the current phase finishes on the
 old model. `--phase` changes one phase; a loop-level change leaves phases that
-set their own model alone and lists them. `--engine` also switches the engine
-for phases that have not finished. With no id, it shows the current model.
+set their own model alone and lists them. The **--engine** flag also switches the
+engine for phases that have not finished. With no id, it shows the current model.
 
 ### Changing the loop config while it runs
 
 When `.agentfleet/**` (or your other protected globs) cover prompt assets,
 editing `.agentfleet/loop.json` **or** a phase `promptFile` mid-phase fails
-with a protected-path violation. Edit what you need, then tell aflt you approve
-the new contents:
+with a protected-path violation. Edit what you need, then approve the new contents
+with `aflt loop reload`:
 
 ```bash
 aflt --space tutorial loop reload <name> --dry-run   # show what would change
