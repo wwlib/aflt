@@ -29,7 +29,7 @@
 
 ## Quick start
 
-1. **Install** with npm from GitHub: `npm install -g github:wwlib/aflt` (contributors can clone and `npm link`; see [Install](#install)). You also need an engine CLI installed and signed in: Cursor (`cursor-agent`) or GitHub Copilot (`copilot`).
+1. **Install** with npm: `npm install -g @wwlib/aflt` (from GitHub: `npm install -g github:wwlib/aflt`; contributors can clone and `npm link` — see [Install](#install)). You also need an engine CLI installed and signed in: Cursor (`cursor-agent`) or GitHub Copilot (`copilot`).
 2. **Open the wizard:** `aflt --interactive --view wizard` (needs a terminal). Plain `aflt --interactive` opens the main live view instead; press `n` there to start the wizard.
 3. **Set up the loop:** choose *A loop from a recipe*, pick a recipe (*Quick CLI example* is short; *Tile Quest RPG example* builds a game), then the agent, the model and the project folder, and **Start**. The loop keeps running in the background and the live view comes back with it selected.
 
@@ -92,10 +92,13 @@ More (History, Sessions, Loops, Herdr panel, tile-dungeon runs, making-of with C
 
 ## Install
 
-The simplest install is **npm from GitHub**. aflt is **not yet published on the npm registry** (`npm install -g aflt` returns 404). It needs **Node ≥ 20.10** and **git**:
+The npm package is **`@wwlib/aflt`**. It needs **Node ≥ 20.10** and **git**:
 
 ```bash
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+
+# Same package from GitHub (until or instead of registry publish):
+# npm install -g github:wwlib/aflt
 
 # Contributors, from a checkout:
 # git clone https://github.com/wwlib/aflt && cd aflt && npm install && npm link

@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+## 0.1.0 (2026-12-21)
+
+- **Changed: initial `@wwlib/aflt` npm publish baseline** — first public release on npm as `@wwlib/aflt` (`npm install -g @wwlib/aflt`); version reset to **0.1.0** for that publish (prior tagged releases remain documented as `1.15.x` below). CLI binaries (`aflt`, `af`, `agentfleet`) are unchanged; `publishConfig.access` is `public` for scoped publishing.
+
 - **Fixed: loop progress line shows per-phase active time (#151)** — `printLoopPhaseProgress` no longer shows only loop-cumulative active time beside each phase; it prints `· phase … · loop …` so phase duration and total active time are both clear across pause/resume. Per-phase `activeMs` is stored on phase state with history fallback for older runs. Tests: `test/loop-phase-progress-time-151.test.js`.
 - **Fixed: loop pause during a phase discards completed run/eval (#148)** — `aflt loop pause` (and stop / needs-human while a runner is in a phase) no longer drops a finished agent run or eval: the runner records `lastRun` and sets `step=eval` before parking after a run, scores eval and applies `onPass` on a pass before parking after eval, and resume continues at eval (or after a passed phase) instead of re-prompting. Tests: `test/loop-pause-resume-148.test.js`.
 - **Fixed: loop reload approves prompt files (#149)** — `aflt loop reload` approves the loop definition and every referenced prompt file (`approvedConfig.files`), exempts matching content from protected-path checks (legacy single-file `approvedConfig` preserved), reports `prompt text` changes in the reload summary, and re-snapshots non-passed phases on apply. Tests: `test/loop-reload-prompts-149-150.test.js`.

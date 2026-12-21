@@ -15,7 +15,7 @@ This is not a commitment calendar — it guides triage and bot work. See [GOVERN
 
 - **Multi-engine CLI compatibility** — First-class workflows for **Cursor**, **GitHub Copilot**, and **OpenCode** (already supported); improve parity (models, headless capture, wait semantics per [docs/CAPABILITIES.md](docs/CAPABILITIES.md)).
 - **Grok Build / Grok Bot alongside Copilot** — aflt was designed for controllers (scripts, bots, master agents): notify webhooks, headless `aflt run`, and orchestration without babysitting TUIs. Roadmap: document and test Grok Build–driven routines (triage, implementation, QA) as first-class operators of this repo; ensure engine-neutral flags and cost/usage reporting stay honest across backends ([docs/reference/model-usage.md](docs/reference/model-usage.md)).
-- **npm publish** — First public `npm install -g aflt` once trusted publishing and Changesets release train are live (today: `npm install -g github:wwlib/aflt`).
+- **npm publish** — Scoped package `@wwlib/aflt` on the public registry (`npm install -g @wwlib/aflt`) via trusted publishing and the Changesets release train (GitHub install remains: `npm install -g github:wwlib/aflt`).
 
 ## Medium term
 

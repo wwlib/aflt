@@ -2,7 +2,7 @@
 
 This guide is for **AI coding agents** (GitHub Copilot CLI, Cursor CLI / `cursor-agent`, and orchestrators that shell out to them). It is the practical companion to the human-oriented [README](README.md). Flag lists and exit codes come from `aflt help` (`bin/af.js` `USAGE`) and the implementation; do not invent flags.
 
-`aflt` is the **primary command**. `af` and `agentfleet` are aliases for the same CLI (`bin/af.js`). The product name is **AgentFleet**. Internal names are unchanged: `~/.agentfleet`, `AGENTFLEET_*`, `.agentfleet.json`, MCP server name `af`, Herdr mod `af-sessions`. The npm package name is **`aflt`** (homepage [aflt.dev](https://aflt.dev)).
+`aflt` is the **primary command**. `af` and `agentfleet` are aliases for the same CLI (`bin/af.js`). The product name is **AgentFleet**. Internal names are unchanged: `~/.agentfleet`, `AGENTFLEET_*`, `.agentfleet.json`, MCP server name `af`, Herdr mod `af-sessions`. The npm package name is **`@wwlib/aflt`** (homepage [aflt.dev](https://aflt.dev)).
 
 **New agent? Run `aflt guide start` first** — a ~6 KB primer (what aflt is, rules, core workflows, which guide to read next). This file is the long reference; search it rather than reading it whole.
 
@@ -193,8 +193,8 @@ Requires **Node ≥ 20.10** (`package.json` `engines`; `npm test` needs it). Zer
 Keep **install**, **machine setup**, **project onboarding**, and **workflows** separate:
 
 ```bash
-# npm install -g aflt 404s until the package is published.
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+# or from GitHub: npm install -g github:wwlib/aflt
 
 # Contributors / checkout:
 #   cd ~/github/wwlib/aflt && npm link

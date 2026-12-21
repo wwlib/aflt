@@ -19,8 +19,10 @@ For environment depth (Herdr, work laptop, tmux/WezTerm), use [docs/SETUP.md](..
 Keep **install**, **machine setup**, **project onboarding**, and **workflows** separate.
 
 ```bash
-# npm install -g aflt 404s — the name is not on the registry yet.
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+
+# Same package from GitHub:
+# npm install -g github:wwlib/aflt
 
 # Contributors / checkout:
 #   cd /path/to/aflt && npm link
@@ -118,7 +120,7 @@ For tutorials, use a throwaway space so doctor/setup inspect that space, not
 your real fleet state:
 
 ```bash
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
 aflt space create tutorial   # if needed
 aflt --space tutorial doctor --json | head -c 400
 aflt --space tutorial setup --json
