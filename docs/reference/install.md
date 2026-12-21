@@ -12,9 +12,10 @@ Step-by-step walkthrough (spaces, doctor, first run, dashboard, …): [docs/tuto
 
 ```bash
 # Node >= 20.10
-# The registry name is not published yet (npm install -g aflt → 404).
-# Supported installs until the first npm publish:
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+
+# Same package from GitHub:
+# npm install -g github:wwlib/aflt
 
 # Contributors / local checkout:
 #   cd /path/to/aflt && npm link
@@ -25,9 +26,9 @@ npm install -g github:wwlib/aflt
 # use clone-backed symlinks). Edit your shell rc yourself — aflt never does.
 ```
 
-Until the first `npm publish`, the GitHub install (or `npm link` from a checkout) is the supported path. Bin entries are `aflt`, `af`, and `agentfleet` (same CLI).
+Bin entries are `aflt`, `af`, and `agentfleet` (same CLI).
 
-**Migration** from clone-backed `~/.local/bin` aliases: after `npm install -g aflt` (or the GitHub form), remove or replace old symlinks that pointed at a checkout so `which aflt` resolves to the npm-installed binary. `aflt setup` will refuse to overwrite an unrelated `~/.local/bin/aflt` unless you pass `--force`.
+**Migration** from clone-backed `~/.local/bin` aliases: after `npm install -g @wwlib/aflt` (or the GitHub form), remove or replace old symlinks that pointed at a checkout so `which aflt` resolves to the npm-installed binary. `aflt setup` will refuse to overwrite an unrelated `~/.local/bin/aflt` unless you pass `--force`.
 
 ```bash
 # Machine setup (preview by default; apply only with --apply)

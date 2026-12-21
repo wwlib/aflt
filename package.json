@@ -1,5 +1,8 @@
 {
-  "name": "aflt",
+  "name": "@wwlib/aflt",
+  "publishConfig": {
+    "access": "public"
+  },
   "version": "1.15.16",
   "description": "Track, resume, and headlessly run Cursor, Copilot, and OpenCode CLI sessions",
   "bin": {

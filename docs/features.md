@@ -23,7 +23,7 @@ The common thread: aflt turns agent work from a pile of terminal tabs into somet
 
 **New to aflt?** Start with the [tutorial](tutorial/README.md) (throwaway `--space tutorial`, beginner → advanced). Live-view walkthrough (Tile Quest RPG recipe, dashboard, `aflt making-of`, then the CLI hello-aflt path): [docs/cli-quickstart-loops.md](cli-quickstart-loops.md). Copilot-only work Mac live test of `hello-aflt`: [docs/copilot-live-test.md](copilot-live-test.md). Self-improve worktree runbook: [docs/self-improve-runbook.md](self-improve-runbook.md).
 
-Zero npm runtime dependencies beyond **Node ≥20.10**. The npm name `aflt` is not published yet (`npm install -g aflt` 404s). Install from GitHub or a checkout (`npm install -g github:wwlib/aflt`, or `npm link` / `npm install -g .`), then optionally run `aflt setup` for machine config. Engine × mode behavior (liveness, completion, handoffs, `aflt wait`): [docs/CAPABILITIES.md](CAPABILITIES.md). Setup deep-dive: [docs/SETUP.md](SETUP.md). Full history: [CHANGELOG.md](../CHANGELOG.md). Project story: [docs/making-of-aflt.md](making-of-aflt.md).
+Zero npm runtime dependencies beyond **Node ≥20.10**. Install the scoped package (`npm install -g @wwlib/aflt`), from GitHub (`npm install -g github:wwlib/aflt`), or a checkout (`npm link` / `npm install -g .`), then optionally run `aflt setup` for machine config. Engine × mode behavior (liveness, completion, handoffs, `aflt wait`): [docs/CAPABILITIES.md](CAPABILITIES.md). Setup deep-dive: [docs/SETUP.md](SETUP.md). Full history: [CHANGELOG.md](../CHANGELOG.md). Project story: [docs/making-of-aflt.md](making-of-aflt.md).
 
 ## Why AgentFleet
 

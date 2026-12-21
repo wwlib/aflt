@@ -11,8 +11,8 @@ The same loop commands still work from the CLI without the live view — see [he
 ## 1. Install aflt
 
 ```bash
-# npm install -g aflt → 404 until publish; use GitHub:
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+# or: npm install -g github:wwlib/aflt
 
 # Contributors:
 # git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt && cd … && npm link

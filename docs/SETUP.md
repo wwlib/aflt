@@ -8,7 +8,7 @@ Source of truth for `aflt`: the code and README in this repo (`bin/af.js`, `lib/
 
 | Layer | What | Command |
 |-------|------|---------|
-| **Install** the CLI | Put `aflt` / `af` / `agentfleet` on PATH | `npm install -g github:wwlib/aflt` until publish (`npm install -g aflt` 404s). Contributors: clone + `npm link` / `npm install -g .` / symlink |
+| **Install** the CLI | Put `aflt` / `af` / `agentfleet` on PATH | `npm install -g @wwlib/aflt` (or `github:wwlib/aflt`). Contributors: clone + `npm link` / `npm install -g .` / symlink |
 | **Machine setup** | Home dir, optional Herdr templates/panel, optional memory registration | `aflt setup` (preview) / `aflt setup --apply` |
 | **Project onboarding** | Per-repo messaging/docs/project name | `.agentfleet.json`, `aflt memory init`, `aflt mcp install` |
 | **Ongoing workflows** | Run agents, orchestrate, sync memory | `aflt run`, `aflt master` / `spawn`, `aflt memory sync`, … |
@@ -343,8 +343,8 @@ Until messaging is enabled for the running session, `aflt mcp` advertises no too
 ### 3.9 Install `aflt` (preferred: npm)
 
 ```bash
-# npm install -g aflt 404s until the package is published.
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+# or: npm install -g github:wwlib/aflt
 
 # From a checkout: npm link
 # or: npm install -g .

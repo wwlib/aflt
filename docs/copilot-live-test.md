@@ -35,10 +35,11 @@ Override binary with `AGENTFLEET_COPILOT_BIN` if needed. Cursor CLI is **not** r
 
 ### aflt install and PATH
 
-`npm install -g aflt` 404s until the package is published. Use GitHub or a checkout:
+Install from npm or GitHub:
 
 ```bash
-npm install -g github:wwlib/aflt
+npm install -g @wwlib/aflt
+# or: npm install -g github:wwlib/aflt
 ```
 
 Or from this checkout:

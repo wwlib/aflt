@@ -83,10 +83,10 @@ Ranked by importance. File references are from commit `69e9736`.
 6. **`aflt doctor` treats any binary named `agent` as Cursor.**
    - Location: `lib/cursor.js` lines 15 and 284. On this Mac the first `agent` on PATH is another CLI, so doctor reported Cursor as present and printed that path as `cursor_bin`.
    - Fix: check the binary's identity, or drop the bare `agent` fallback, and have doctor print the resolved path only after that check.
-7. **The documented install command does not work, and the live-test guide is missing two prerequisites.**
-   - `npm install -g aflt` 404s because the package is not on the npm registry. RELEASING.md says publishing waits until the package name is settled.
-   - The guide does not mention `COPILOT_MODEL`, and it has no detached or background launch recipe; `aflt loop run` stays in the foreground.
-   - Fix: document `npm link` or `npm install -g github:wwlib/aflt` until the package is published, and add the model and detach notes to the live-test doc.
+7. **The documented install command did not work at report time, and the live-test guide was missing two prerequisites.**
+   - The unscoped name `aflt` was never on the npm registry; the package is now **`@wwlib/aflt`** (`npm install -g @wwlib/aflt`, or `github:wwlib/aflt` from GitHub).
+   - The guide did not mention `COPILOT_MODEL`, and it had no detached or background launch recipe; `aflt loop run` stays in the foreground.
+   - Fix (landed): document `@wwlib/aflt`, `npm link`, or `github:wwlib/aflt`, and add the model and detach notes to the live-test doc.
 8. **There is no CI, lint, or type checking, and a few files are very large.**
    - `engines` claims Node 18 or newer, but `npm test` needs about Node 20.10 or newer.
    - `bin/af.js` is about 8,600 lines; `runLoop` is about 680 lines. About 336 empty `catch` blocks swallow errors.
