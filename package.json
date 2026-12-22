@@ -20,7 +20,7 @@
     "screenshots": "node scripts/screenshots.js",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only",
-    "release": "npm publish --provenance --access public"
+    "release": "node scripts/release-publish.js"
   },
   "files": [
     "bin",
