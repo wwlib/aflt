@@ -749,7 +749,7 @@ describe('aflt memory', () => {
     assert.ok(j.push.upstream);
     const local = String(git(memRepo, ['rev-parse', 'HEAD']).stdout).trim();
     const remote = String(
-      spawnSync('git', ['-C', bare, 'rev-parse', branch], { encoding: 'utf8' }).stdout
+      spawnSync('git', ['--git-dir', bare, 'rev-parse', branch], { encoding: 'utf8' }).stdout
     ).trim();
     assert.equal(local, remote);
   });
