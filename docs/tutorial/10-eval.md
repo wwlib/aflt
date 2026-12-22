@@ -5,6 +5,7 @@
 - Run hermetic `measure` / `score` / `report` / `gate` / `plateau` as documented
 - Treat `eval/RUBRIC.md` as human-owned (improvement loops must not edit it)
 - Know RUBRIC GUARD and the self-improve example loop
+- Know the eval-first loop layout (`eval-spec` before features) and report-only sealed holdouts (`aflt holdout`)
 - Never game the checklist
 
 Do **not** edit `eval/RUBRIC.md`, `scripts/eval/score.js`, or `scripts/eval/rubric.js` in this worktree as part of following the tutorial.
@@ -65,14 +66,24 @@ and phase `eval.*` checks in `.agentfleet/loop.json`. Human briefs live under
 [`examples/guidance/`](../../examples/guidance/) and copy into `docs/guidance/` via
 `aflt init --guidance FILE`.
 
+**Eval-first is the recommended default.** `aflt loop init` and the wizard
+recipes draft `m0` → **`eval-spec`** (fixtures from the spec and guidance, before
+any feature code; carries `eval.coverage`) → feature milestones (approval gate on
+the first) → **`eval`** (the harness that runs the locked fixtures) →
+`live-eval`, with `protected.pathFromPhase` locking fixtures after `eval-spec` and
+`scripts/eval/**` after `eval`. A single legacy eval milestone that builds both
+is still supported. Layout and rules: [09 — Loops](09-loops.md#eval-first-loops-recommended)
+and [`templates/loop-guide.md`](../../templates/loop-guide.md) §9–10.
+
 | Field | Role |
 |-------|------|
 | `eval.minOverall` | Require minimum `overall` score from eval JSON |
 | `eval.minTiers` | Per-tier minimums in the `tiers` object |
 | `eval.noRegress` | Fail if live score drops vs previous line in `eval/history.jsonl` |
-| `eval.coverage` | On the **eval milestone**: every listed tier needs ≥ `minCasesPerTier` probes (default 3) in the fixture; optional `minUpdateChains` (default 2 when `updates` is listed) for real multi-step update chains |
+| `eval.coverage` | On **`eval-spec`** (eval-first) or the legacy **eval milestone**: every listed tier needs ≥ `minCasesPerTier` probes (default 3) in the fixture; optional `minUpdateChains` (default 2 when `updates` is listed) for real multi-step update chains |
 | `eval.infraRetries` | On **live-eval** script phases: retry once on infra timeout |
-| `protected.fromPhase` | Eval milestone id — fixture/scorer paths lock after that phase |
+| `protected.pathFromPhase` | Eval-first: lock each glob after its own phase (`eval/fixtures/**` → `eval-spec`, `scripts/eval/**` → `eval`) |
+| `protected.fromPhase` | Phase id after which the remaining protected paths lock (`eval` in eval-first; the eval milestone id in the legacy layout) |
 | `budget.maxTokens` | Optional cap on total recorded tokens (skipped when usage unknown) |
 
 With `minOverall` / `minTiers` / `noRegress`, the check's stdout should end with exactly one JSON score object; other output may precede it, and logs belong on stderr or in a file. The runner parses the last score-like object in stdout (then stderr) and reports `eval output contained no parseable score JSON (…)` when there is none.
@@ -94,7 +105,20 @@ The same names appear in the `loop.phase.eval_failed` history line, in `aflt loo
 
 Kinds: `no_score_json`, `missing_overall`, `below_min`, `no_tiers`, `missing_tier`, `regressed`, `invalid_regex`, `no_match`.
 
-**live-eval ordering:** script phase `live-eval` immediately after the eval milestone, then `gate: "approve"` on the following phase so the human sees a live baseline at the gate. Details: [09 — Loops](09-loops.md) (eval contract + gates), [14 — New project](14-new-project.md).
+**live-eval ordering:** eval-first loops run script phase `live-eval` right after the `eval` harness phase (the approval gate is earlier, on the first feature milestone after `eval-spec`). In the legacy layout, `live-eval` runs immediately after the eval milestone, then `gate: "approve"` on the following phase so the human sees a live baseline at the gate. Details: [09 — Loops](09-loops.md) (eval contract + gates), [14 — New project](14-new-project.md).
+
+## Sealed holdout evaluation
+
+A loop that improves itself can overfit the eval it is scored on. A **sealed holdout** is a set of cases whose answers stay encrypted: the loop reports a holdout score every round, but that score never gates a phase or starts a fix attempt (choose on dev, report holdout).
+
+```bash
+aflt holdout init ./holdout [--key PATH] [--json]       # public/ + sealed/ layout; the key is written outside the repo, readable only by you
+aflt holdout seal ./holdout [--keep-staging] [--json]   # encrypt the answers; publish a score-only index
+aflt holdout score ./holdout --predictions preds.json [--judge-engine E] [--judge-model M] [--json]   # score-only JSON, never answers
+aflt holdout status ./holdout [--json]                  # cases, controls, seal date, last score
+```
+
+A loop wires it in with a `holdout` block (`scorer`, `readDeny`, `report: "every-round"`, `select: false`, optional `judge`). `readDeny` is checked after each agent step from the recorded calls (`runs/<id>/calls.jsonl`, including shell reads): a phase that read a denied path fails, and holdout scoring is unchanged. Full walkthrough: [holdout evaluation](../how-to/holdout-evaluation.md); example: [`examples/loops/holdout-improve/`](../../examples/loops/holdout-improve/README.md); wizard recipe `holdout-improve-example`.
 
 ## Self-improve example
 

@@ -2,7 +2,7 @@
 
 A hands-on walkthrough: install aflt, start the **Tile Quest RPG** recipe from `aflt --interactive`, watch the loop in the live view and the dashboard, review it with `aflt making-of`, and play the game. Screenshots are from a real Copilot Auto run on 6 December 2026 (America/New_York) that created `~/aflt-projects/retro-rpg-tui`.
 
-The text describes aflt 1.15.13. The screenshots predate some later changes (wording and a few extra keys in the live view, the engine and project folder questions, the dashboard's Usage button); where a screenshot and the text differ, the text is current.
+The text describes aflt 0.1.1 (the version was reset to 0.1.0 for the first npm publish; it follows 1.15.16). The screenshots predate some later changes (the live view is now grouped by space, with other wording and keys; the engine and project folder questions; the dashboard's Usage button); where a screenshot and the text differ, the text is current.
 
 Aligned with [tutorial/01-install.md](tutorial/01-install.md), [SETUP.md](SETUP.md), [interactive-tui.md](interactive-tui.md) (canonical live-view and start-flow reference), and [tutorial/09-loops.md](tutorial/09-loops.md).
 
@@ -120,7 +120,7 @@ One line per step, including **Writing the plan from the brief…** (an AI call;
 
 ![Live view for project retro-rpg-tui: the loop is running, m0-init working, steps m1–plan-next not started](images/quickstart-loops/07-live-view-running.png)
 
-The live view shows every project at once: the header reads *aflt · all projects* (with *N needs you* when something does), and the list is grouped by project (*Loops · retro-rpg-tui*; the screenshot, from an older build, shows one project and no group name). The left list is the loop and its steps — here **m0-init** is running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next; a step that has not started reads *not started*, including plan-next). The right pane shows status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row: `p` pause, `x` stop, `m` model, `L` limits, `l` log, `M` making-of, `A` archive, `D` delete, `n` new, `P` projects, `v` show archived, `d` dashboard (opens it, starting it if needed), `?` help, `q` quit, plus `S` (zip and delete a space) and `R` (restore a zipped space). A narrow terminal drops the least important ones first; `?` always lists every key.
+The live view shows every space at once: the header reads *aflt · all projects* (with *N needs you* when something does), and the list is grouped by **space**. Each space has a header row (`▾` open, `▸` folded) with its name, the project folder when known, and a short summary such as *1 running*; under it come the space's loops, each with its steps, then its other sessions labelled *chat ·* and a status. Spaces that need you come first and start open; quiet or finished ones start folded, and `enter` folds or unfolds a space or a loop. (The screenshot is from an older build: it shows one project with no space header.) Here the `retro-rpg-tui` space holds the `retro-rpg-tui` loop with **m0-init** running (step 1 of 11: m0-init through m8-eval, live-eval, and plan-next; a step that has not started reads *not started*, including plan-next). The right pane shows **Home** (the space) and **Folder**, then status, AI (Copilot · Auto), and recent events. The footer lists only the keys that work on the selected row; on a running loop: `p` pause, `x` stop, `m` model, `L` limits, `l` log, `M` making-of, `D` delete, `n` new, `P` projects, `v` (show rows still marked archived by the deprecated `aflt archive`), `d` dashboard (opens it, starting it if needed), `?` help, `q` quit, plus `R` (restore a zipped space) and `S` (zip and delete a space). On a space header row, `S` zips and deletes that space. There is no archive key any more: to keep a copy, zip the space with `S`. A narrow terminal drops the least important ones first; `?` always lists every key.
 
 The loop keeps running in the background if you quit the live view. `?` is the full key reference. Details: [interactive-tui.md](interactive-tui.md).
 
@@ -269,10 +269,10 @@ Pass `--space td-copilot` on each `aflt` command for this space (or let `aflt in
 
 Default **hello-aflt** is docs-only: no game code or HTML in the seed. The loop, prompts, and checks live under `.agentfleet/` inside your project folder. `plannedPhaseGate: "none"` is intentional (improve phases need no approval gate).
 
-Replace `AFLT_HOME` with your clone path.
+`AFLT_HOME` is where the aflt package lives: the npm package ships `examples/`, so after `npm install -g @wwlib/aflt` it is `"$(npm root -g)/@wwlib/aflt"`; with a checkout, use your clone path.
 
 ```bash
-AFLT_HOME=~/github/wwlib/aflt
+AFLT_HOME="$(npm root -g)/@wwlib/aflt"   # or your clone, e.g. ~/github/wwlib/aflt
 mkdir -p ~/aflt-projects/td && cd ~/aflt-projects/td
 "$AFLT_HOME/examples/loops/hello-aflt/install.sh"
 # or: cp -R "$AFLT_HOME/examples/loops/hello-aflt/seed/." .
@@ -294,7 +294,7 @@ Prefer this or **tmux** for unattended runs — not `nohup`.
 
 ```bash
 aflt --space td-copilot loop start .agentfleet/loop.json --json   # starts a background runner; safe to repeat
-aflt --interactive                                               # watch it (optional; shows every project)
+aflt --interactive                                               # watch it (optional; shows every space)
 ```
 
 The runner logs to `<space folder>/logs/loop-<name>.log`.
@@ -308,14 +308,13 @@ Then `aflt loop status hello-aflt --json`, `loop resume` / `loop approve` / `loo
 ### Copilot one block
 
 ```bash
-git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt
-cd ~/github/wwlib/aflt && npm link
+npm install -g @wwlib/aflt         # or: npm install -g github:wwlib/aflt
 npm install -g @github/copilot && copilot
 export PATH="$HOME/.local/bin:$PATH"
 aflt doctor --strict
 aflt --interactive --view wizard   # pick Tile Quest RPG example
 # or, hello-aflt from the CLI:
-# mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
+# mkdir -p ~/tmp/td && cd ~/tmp/td && "$(npm root -g)/@wwlib/aflt/examples/loops/hello-aflt/install.sh"
 # git init -b main && git add -A && git commit -m "Seed hello-aflt"
 # export AGENTFLEET_ENGINE=copilot
 # aflt space create td-copilot
@@ -327,15 +326,14 @@ aflt --interactive --view wizard   # pick Tile Quest RPG example
 ### Cursor one block
 
 ```bash
-git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt
-cd ~/github/wwlib/aflt && npm link
+npm install -g @wwlib/aflt         # or: npm install -g github:wwlib/aflt
 curl https://cursor.com/install -fsS | bash
 export PATH="$HOME/.local/bin:$PATH"
 cursor-agent status
 aflt doctor --strict
 aflt --interactive --view wizard   # pick Cursor when asked which agent
 # or, hello-aflt from the CLI:
-# mkdir -p ~/tmp/td && cd ~/tmp/td && ~/github/wwlib/aflt/examples/loops/hello-aflt/install.sh
+# mkdir -p ~/tmp/td && cd ~/tmp/td && "$(npm root -g)/@wwlib/aflt/examples/loops/hello-aflt/install.sh"
 # git init -b main && git add -A && git commit -m "Seed hello-aflt"
 # export AGENTFLEET_ENGINE=cursor
 # aflt space create td-cursor

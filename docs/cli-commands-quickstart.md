@@ -40,7 +40,7 @@ aflt loop validate .agentfleet/loop.json
 git add -A && git commit -m "Add aflt loop"
 aflt loop run .agentfleet/loop.json --dry-run
 aflt loop start .agentfleet/loop.json           # starts a background runner; no dashboard needed
-aflt --interactive                              # watch it (every project; the dashboard is optional)
+aflt --interactive                              # watch it (every space; the dashboard is optional)
 
 # Master + detached workers
 aflt --space demo master --goal "Split auth into helpers + tests" --cwd ~/src/app --headless --force

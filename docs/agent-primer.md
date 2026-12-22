@@ -17,6 +17,9 @@ to delegate and track work.
 
 ## First five commands
 
+Not installed? `npm install -g @wwlib/aflt` (or `npm install -g github:wwlib/aflt`).
+Install only when the user asked you to.
+
 ```bash
 aflt --version                 # installed version
 aflt doctor                    # read-only environment check

@@ -50,7 +50,7 @@ body:
     attributes:
       label: aflt version
       description: Output of `aflt --version`
-      placeholder: "aflt 1.15.16"
+      placeholder: "aflt 0.1.1"
     validations:
       required: true
 

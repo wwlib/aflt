@@ -5,7 +5,8 @@
 - Create a project folder, git repo, space and starter docs with `aflt init`
 - Draft a loop from the docs with `aflt loop init` and read what it made
 - Review the draft (terminal first; the dashboard editor is optional)
-- Know what the approval gate after the first milestone shows, including the cost so far
+- Know the eval-first layout `aflt loop init` drafts (`eval-spec` before feature milestones)
+- Know what the approval gate shows, including the cost so far
 - Keep a from-scratch project isolated from other files on disk
 
 ## 0. Optional: try the wizard first
@@ -118,6 +119,15 @@ conflict), and writes `.agentfleet/loop.json` plus one prompt file per phase und
 `.agentfleet/prompts/`. Defaults: Cursor builds and plans on `auto`; Copilot
 builds on `auto` and plans on `claude-sonnet-5.5`.
 
+The recommended draft is **eval-first**: `m0` (harness and eval script), then
+`eval-spec` (writes `eval/fixtures/**` from `SPEC.md` and your guidance, before
+any feature code), then the feature milestones (the first one waits for your
+approval so you can review the fixtures), then `eval` (the harness that runs the
+locked fixtures against the real backend), `live-eval` and plan-next.
+`protected.pathFromPhase` locks the fixtures after `eval-spec` and
+`scripts/eval/**` after `eval`. A loop with one combined eval milestone (the
+older layout) is still accepted. See [09 — Loops](09-loops.md#eval-first-loops-recommended).
+
 If you write a kickoff note for an agent instead, point it at `aflt guide loop-guide`
 and `aflt guide tutorial/09-loops` (or `--path` / `--url`). These print the guides
 from the installed aflt, so the agent does not need to find the npm folder.
@@ -127,9 +137,10 @@ The draft must pass `aflt loop validate` **and** the checks policy:
 | Rule | Why |
 |------|-----|
 | M0 builds the test harness and an eval script, and its prompt says so | everything after it is judged by them |
+| eval-first (the default draft): `eval-spec` sits right after M0 and before the first feature milestone, carries `eval.coverage`, and `protected.pathFromPhase` locks `eval/fixtures/**` after it; the `eval` harness phase comes after the features | the test cases come from the spec, not from the code they judge |
 | every phase has a real check (`true`, `exit 0`, `echo`, `… \|\| true` are refused) | a phase that cannot fail teaches nothing |
 | checks run files inside the project (no `../` or outside scripts) | a missing outside file sends agents searching the disk |
-| when a `live-eval` script is present, it must sit immediately after the eval milestone, with the approval gate on the **next** phase; if there is `eval.coverage` but no live-eval, gate after the eval milestone; otherwise gate after M0 | you see fixtures, live baseline, and cost before feature work |
+| eval-first: the approval gate is on the first feature milestone after `eval-spec`. Legacy single eval milestone: when a `live-eval` script is present, it must sit immediately after the eval milestone, with the approval gate on the **next** phase; if there is `eval.coverage` but no live-eval, gate after the eval milestone; otherwise gate after M0 | you see fixtures (and, in the legacy layout, the live baseline) and cost before feature work |
 | `budget.maxRuns` or `budget.maxHours` is set; plan-next has `budget.maxPhases` | runaway protection |
 | plan-next has `"force": true` | the planner must write its plan file |
 
@@ -143,7 +154,7 @@ and a copy under the space's `loops/definitions/` for the dashboard editor
 (`--no-dashboard` to skip). The draft gets `"workdir": { "mode": "project" }`
 so it runs in its own (non-empty) project repo, next to its definition.
 
-Example summary from a live run (Cursor, `composer-2.5`, about 20 s, 56k tokens):
+Example summary from a live run (Cursor, `composer-2.5`, about 20 s, 56k tokens; drafted before eval-first, so it has no `eval-spec` phase):
 
 ```
 loop "tile-dungeon-iso" — engine cursor, model composer-2.5, improve rounds on composer-2.5
@@ -178,11 +189,14 @@ safe choice when you want to be sure which home the dashboard shows:
 aflt --space tile-dungeon dashboard
 ```
 
-## 5. The gate after live-eval (or M0)
+## 5. The approval gate
 
 When the loop reaches a phase with `gate: "approve"`, the runner stops with
-`status=waiting` **before** that phase's work. Simple loops gate after M0.
-If the draft includes a **`live-eval`** script, that script must run immediately
+`status=waiting` **before** that phase's work. In an eval-first loop the gate is
+on the first feature milestone after `eval-spec`, so you review the fixtures
+(and their tier coverage) before any feature code is written. Simple loops
+without an eval contract gate after M0.
+In the legacy single-eval layout, if the draft includes a **`live-eval`** script, that script must run immediately
 after the eval milestone and **before** the approval gate, which sits on the
 **following** phase so you can review fixtures, tier coverage, mock score, and
 the **live** baseline before feature work. If there is an eval milestone with
@@ -209,7 +223,7 @@ aflt --space tile-dungeon loop approve <loop-name>
 ```
 
 The loop name is the definition's `"name"`. Approval continues with the gated
-phase; M0 (or the eval/live-eval milestone) has already passed.
+phase; M0 and `eval-spec` (or, in the legacy layout, the eval/live-eval milestone) have already passed.
 
 ## 6. Isolation
 

@@ -11,7 +11,7 @@
 
 | Command | Purpose |
 |---------|---------|
-| `aflt --interactive` | Ink live view of every project's loops and sessions (`--view loops\|alerts\|wizard`, `--select LOOP\|SPACE/LOOP`; `S` zips a whole space and deletes it, `R` restores a zipped one) |
+| `aflt --interactive` | Ink live view of every space, with its loops and chats nested under it (`--view loops\|alerts\|wizard`, `--select LOOP\|SPACE/LOOP`; `S` zips a whole space and deletes it, `R` restores a zipped one) |
 | `aflt wizard` | Start flow from a recipe (TTY); `--list`, `--dry-run` / `--print` preview, `--set name=value` |
 | `aflt init` | Create/onboard a project with git, a space, SPEC/AGENTS, and optional eval guidance |
 | `aflt new` | Create + register + interactive launch |
@@ -58,6 +58,7 @@
 | `aflt models` | Model ids an engine offers (`--engine`, `--refresh`) |
 | `aflt service` | macOS LaunchAgent for the dashboard (`install` / `uninstall` / `status`) |
 | `aflt space` | Named spaces (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`; `archive <name> [--project P] [--dry-run]` — `--dry-run` only with `--project`; `restore <zip> [--as NAME] [--overwrite] [--no-engine] [--dry-run]` brings a zipped space back) |
+| `aflt holdout` | Sealed holdout for improving loops (`init` / `seal` / `score` / `status <dir>`): encrypted answers, score-only output, report-only in loops ([holdout evaluation](../how-to/holdout-evaluation.md)) |
 | `aflt eval measure` | Hermetic self-measurement → `eval/results/<timestamp>.json` |
 | `aflt eval score` | Deterministic 0–100 score vs `eval/RUBRIC.md`; appends `eval/history.jsonl`; optional `--write-baseline` |
 | `aflt eval report` | Latest score + trend from history (`--json`) |

@@ -1,23 +1,37 @@
-# 08 — Purge, archive, and orphans
+# 08 — Purge, orphans, and the deprecated soft archive
 
 **Goals**
 
-- Prefer soft archive and dry-run before any delete
+- Dry-run before any delete
+- Keep a restorable copy with `aflt space archive` (a zip), not the deprecated per-session `aflt archive`
 - Know what `purge` removes vs what `rm` keeps
 - Never run a worked example that deletes live data outside your throwaway tutorial space
 
 All examples below use `--space tutorial`. Use named spaces — do not point destructive commands at the fleet root or production homes.
 
-## Soft hide: archive / unarchive
+## Keep a copy: zip a space
+
+A restorable copy is a zip of a space. `aflt space archive <name>` writes one to `~/aflt-archives` (`--project NAME` zips one project's sessions), and `aflt space restore <zip>` brings it back. In the live view, `S` zips a space and then deletes it, after you type its name, and `R` restores a zip. Details: [11 — Named spaces](11-spaces.md) and [how to retire a space](../how-to/retire-a-space.md).
+
+## Deprecated: soft archive / unarchive
+
+> **Deprecated.** `aflt archive` and `aflt unarchive` only set or clear a flag in the registry. They do not make a restorable copy, they print a deprecation warning, and the dashboard and live view no longer offer a per-session Archive action. Instead:
+>
+> - To keep a copy, zip it: `aflt space archive <space>` (or `S` in the live view, which zips and then deletes the space), or `aflt space archive <space> --project NAME` for one project.
+> - To move sessions you already soft-archived: `aflt space rehome --from <space> --archived --to <space>-archived`, then `aflt space archive <space>-archived`, then `aflt space retire <space>-archived` (or remove the rows with `aflt purge`).
+> - To delete without a copy: `aflt purge` (below).
+
+The old commands still work for migration:
 
 ```bash
-aflt --space tutorial archive <title|id> --dry-run --json
-aflt --space tutorial unarchive <title|id> --dry-run --json
+aflt --space tutorial archive <title|id> --dry-run --json      # deprecated
+aflt --space tutorial unarchive <title|id> --dry-run --json    # deprecated
+aflt space rehome --from tutorial --archived --to tutorial-archived --dry-run --json
 ```
 
-Sets `archived` + `archivedAt` (status and `runs/` untouched). `--with-children` includes descendants. Refuses running/waiting (live `runPid` or Herdr working/blocked) unless `--force` (force does **not** stop the process — `aflt stop` first).
+`archive` sets `archived` + `archivedAt` (status and `runs/` untouched). `--with-children` includes descendants. Refuses running/waiting (live `runPid` or Herdr working/blocked) unless `--force` (force does **not** stop the process — `aflt stop` first).
 
-Archived sessions are hidden from `aflt ls` by default; use `--archived` or `--all`.
+Sessions still flagged archived are hidden from `aflt ls` by default; use `--archived` or `--all`, or `v` in the live view.
 
 ## Registry remove (`rm`)
 
