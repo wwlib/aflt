@@ -19,7 +19,7 @@
     "af": "node bin/af.js",
     "screenshots": "node scripts/screenshots.js",
     "changeset": "changeset",
-    "version-packages": "changeset version",
+    "version-packages": "changeset version && npm install --package-lock-only",
     "release": "npm publish --provenance --access public"
   },
   "files": [

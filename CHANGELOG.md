@@ -1,17 +1,13 @@
 # Changelog
 
-## 0.1.1
-
-### Patch Changes
-
-- [#157](https://github.com/wwlib/aflt/pull/157) [`f1f9480`](https://github.com/wwlib/aflt/commit/f1f9480f9b96859f17a00a1f2c88fa6b115f123b) Thanks [@wwlib](https://github.com/wwlib)! - Update install documentation so `npm install -g @wwlib/aflt` is the primary instruction now that the scoped package is published on npm.
-
 All notable changes to **aflt** / AgentFleet are documented here.
 Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
 
-- **Docs: npm registry install** — README, tutorial, reference install, SETUP, and AGENTS now treat `npm install -g @wwlib/aflt` as the primary install now that `@wwlib/aflt` is live on npm (GitHub and checkout options unchanged).
+## 0.1.1
+
+- **Docs: npm registry install (#157)** — README, tutorial, reference install, SETUP, and AGENTS now treat `npm install -g @wwlib/aflt` as the primary install now that `@wwlib/aflt` is live on npm (GitHub and checkout options unchanged).
 
 ## 0.1.0 (2026-12-21)
 
