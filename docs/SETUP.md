@@ -294,6 +294,7 @@ copilot     # first run: sign in
 # af
 git clone <this-repo> ~/src/af   # or copy the tree
 cd ~/src/af && npm install
+chmod +x bin/af.js   # git stores it non-executable; symlinks need the exec bit
 mkdir -p "$HOME/.local/bin"
 ln -sfn "$PWD/bin/af.js" "$HOME/.local/bin/aflt"   # primary command
 ln -sfn "$PWD/bin/af.js" "$HOME/.local/bin/af"     # optional alias
@@ -370,6 +371,7 @@ Preferred user-local layout (used on the home Mini; avoids writing under `/usr/l
 mkdir -p "$HOME/.local/share" "$HOME/.local/bin"
 # install tree: ~/.local/share/aflt
 cp -R /path/to/aflt "$HOME/.local/share/aflt"
+chmod +x "$HOME/.local/share/aflt/bin/af.js"   # git stores it non-executable; symlinks need the exec bit
 ln -sfn "$HOME/.local/share/aflt/bin/af.js" "$HOME/.local/bin/aflt"
 ln -sfn "$HOME/.local/share/aflt/bin/af.js" "$HOME/.local/bin/af"          # optional alias
 ln -sfn "$HOME/.local/share/aflt/bin/af.js" "$HOME/.local/bin/agentfleet" # optional alias

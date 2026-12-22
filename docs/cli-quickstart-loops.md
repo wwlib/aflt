@@ -17,7 +17,8 @@ npm install -g @wwlib/aflt
 # Contributors:
 # git clone https://github.com/wwlib/aflt.git ~/github/wwlib/aflt && cd … && npm link
 # or: npm install -g .
-# or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
+# or: chmod +x bin/af.js   # git stores it non-executable; symlinks need the exec bit
+#     for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
 Ensure the npm global bin dir and `~/.local/bin` are on `PATH` (`which aflt`). The live view needs the optional `ink` and `react` packages; the start flow needs `@clack/prompts`. They are optionalDependencies of the aflt package (a missing one prints an install hint and exits).

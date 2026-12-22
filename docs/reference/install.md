@@ -20,7 +20,8 @@ npm install -g @wwlib/aflt
 # Contributors / local checkout:
 #   cd /path/to/aflt && npm link
 #   # or: npm install -g .
-#   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
+#   # or: chmod +x bin/af.js   # git stores it non-executable; symlinks need the exec bit
+#   #     for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 
 # Ensure your PATH includes the npm global bin dir (and ~/.local/bin if you
 # use clone-backed symlinks). Edit your shell rc yourself — aflt never does.

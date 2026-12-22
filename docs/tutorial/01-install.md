@@ -27,8 +27,11 @@ npm install -g @wwlib/aflt
 # Contributors / checkout:
 #   cd /path/to/aflt && npm link
 #   # or: npm install -g .
-#   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
+#   # or: chmod +x bin/af.js   # git stores it non-executable; symlinks need the exec bit
+#   #     for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
+
+Checkout or fork: see [Install from a checkout or a fork](#install-from-a-checkout-or-a-fork-when-npm-blocks-the-package).
 
 Bin entries are `aflt`, `af`, and `agentfleet` (same CLI). Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on **PATH**. The CLI never edits your shell rc — print PATH instructions only; you edit them yourself.
 
@@ -45,6 +48,82 @@ aflt engine              # print default engine + source (env / config / builtin
 aflt engine cursor       # or: aflt engine copilot | aflt engine opencode — persist defaultEngine
 aflt doctor --strict     # preflight: engines, home, optional --loop FILE; exit 1 on any failed check
 ```
+
+## Install from a checkout or a fork (when npm blocks the package)
+
+If your workplace blocks the registry package `@wwlib/aflt`, run `aflt` from a git checkout. `aflt` has no required runtime dependencies, so a checkout runs without `npm install`.
+
+**1. Get the code.** Clone wwlib/aflt, or fork it on GitHub and clone your fork:
+
+```bash
+git clone https://github.com/wwlib/aflt.git
+# or your fork:
+git clone https://github.com/<you>/aflt.git
+
+cd aflt
+```
+
+A downloaded source archive (zip or tarball) also works, but it is not a git checkout, so you update it by downloading again.
+
+**2. Put `aflt` on PATH.** Pick one:
+
+```bash
+# a) npm link: links aflt, af, agentfleet into the npm global bin dir,
+#    pointing at this checkout, and makes bin/af.js executable
+npm link
+# (npm install -g . does the same)
+
+# b) Symlinks into ~/.local/bin: make bin/af.js executable first
+chmod +x bin/af.js
+mkdir -p ~/.local/bin
+for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
+
+# c) No install: run it with node, or add an alias to your shell rc
+node /path/to/aflt/bin/af.js --version
+alias aflt='node /path/to/aflt/bin/af.js'
+```
+
+Notes:
+
+- git stores `bin/af.js` without the exec bit. Symlinks to it fail with `Permission denied` (exit 126) until you run `chmod +x bin/af.js`.
+- After `chmod` (also after `npm link` or `npm install -g .`, which set the exec bit too), `git status` shows `mode change 100644 => 100755 bin/af.js`. That is a local change; leave it uncommitted.
+- Option c needs no `chmod`.
+
+**3. Check it.** PATH must include the npm global bin dir (option a) or `~/.local/bin` (option b):
+
+```bash
+which aflt
+aflt --version   # e.g. aflt 0.1.1
+aflt doctor
+```
+
+**4. Update.** In a plain checkout:
+
+```bash
+git pull
+```
+
+In a fork, pull from wwlib/aflt through an `upstream` remote, then update your fork:
+
+```bash
+git remote add upstream https://github.com/wwlib/aflt.git   # once
+git fetch upstream
+git merge upstream/main       # or: git rebase upstream/main
+git push origin main
+```
+
+`npm link`, the symlinks, and the `node` alias all point at the checkout, so an update applies right away; nothing to reinstall.
+
+**Optional packages.** `aflt --interactive` (and `--interactive --view wizard`) needs `ink` and `react`; `aflt wizard` on a terminal needs `@clack/prompts`. These come from the npm registry, not with the checkout. If the registry is reachable from your machine, install them from the checkout:
+
+```bash
+npm i ink react
+npm i @clack/prompts
+```
+
+Without them, those commands print an install hint and exit; the rest of the CLI still works, for example `aflt doctor`, `aflt loop status`, `aflt run`, and `aflt wizard <recipe> --print`.
+
+`npm install -g github:wwlib/aflt` installs from GitHub without the registry package, but it still goes through npm; if a policy blocks that too, use the checkout steps above.
 
 ## Machine setup (preview vs apply)
 

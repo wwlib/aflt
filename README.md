@@ -102,7 +102,8 @@ npm install -g @wwlib/aflt
 
 # Contributors, from a checkout:
 # git clone https://github.com/wwlib/aflt && cd aflt && npm install && npm link
-# or, instead of npm link, symlink the three command names:
+# or, instead of npm link, make bin/af.js executable and symlink the three command names:
+# chmod +x bin/af.js
 # for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 

@@ -20,7 +20,7 @@ That isolates registry, config, memory, and LaunchAgent label under `~/.agentfle
 | # | Chapter | Topics |
 |---|---------|--------|
 | 00 | [Overview](00-overview.md) | What aflt is / is not; sessions, engines, spaces, memory, dashboard, loops, eval |
-| 01 | [Install and setup](01-install.md) | npm install, PATH, `aflt doctor`, `aflt setup`, engines, completion |
+| 01 | [Install and setup](01-install.md) | npm install, checkout or fork install, PATH, `aflt doctor`, `aflt setup`, engines, completion |
 | 02 | [First session and run](02-first-run.md) | `new` / `run` / `resume` / `ls` / logs / timeouts / headless vs interactive |
 | 03 | [Dashboard](03-dashboard.md) | `aflt dashboard`, History/Graph/Loops/Usage, Gantt, snapshot, `aflt service` |
 | 04 | [Herdr](04-herdr.md) | Panel, mod/layout paths, registry relationship; link to SETUP / RECIPE |
