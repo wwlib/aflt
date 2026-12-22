@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('path');
 
 const {
@@ -82,4 +84,14 @@ test('releasePublish surfaces npm publish failure', async () => {
       }),
     /npm publish exited 1/
   );
+});
+
+test('release publish main path writes GitHub Actions outputs on publish', async () => {
+  const { writeReleaseStepOutputs } = require('../scripts/release-github-output.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aflt-rel-pub-'));
+  const outputPath = path.join(dir, 'output');
+  writeReleaseStepOutputs({ action: 'publish', version: '1.2.3' }, { outputPath });
+  const text = fs.readFileSync(outputPath, 'utf8');
+  assert.match(text, /published=true/);
+  assert.match(text, /version=1\.2\.3/);
 });

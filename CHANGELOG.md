@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Changed: Release workflow pushes git tag and GitHub release after npm publish (#165)** — when `npm run release` actually publishes a new `@wwlib/aflt` version (not when the registry already has that version, when only the Changesets version PR is updated, or when publish fails), CI appends step outputs from the publish script, then tags `v<version>` on the release commit, pushes the tag, and runs `gh release create` with `--latest` and the matching `CHANGELOG.md` section as release notes. Tag-triggered `publish-npm-tag` uses `npm run release` so a tag pushed by the Release workflow does not fail on duplicate publish. Tests: `test/release-publish.test.js`, `test/release-github-output.test.js`, `test/release-tag-github.test.js`.
+
 - **Fixed: macOS/Node 24 test failures (#167)** — `test/memory.test.js` checks bare upstream refs with `git --git-dir` so `safe.bareRepository=explicit` in global config does not empty the assertion; `test/space-archive-project-129.test.js` unlinks a dangling fleet-root `results` symlink before removing its target so Node 24 on macOS does not leave the link and throw on `mkdirSync`. Tests only; no CLI behavior change.
 
 - **Fixed: Release workflow skips npm publish when version is already published** — `npm run release` checks the registry before `npm publish --provenance --access public`, so a push to `main` with no pending Changeset exits successfully instead of failing when `@wwlib/aflt@<version>` is already on npm; a new version still publishes via OIDC trusted publishing. Tests: `test/release-publish.test.js`.
