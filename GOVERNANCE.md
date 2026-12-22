@@ -9,8 +9,9 @@ This document is the contract for triage, building, review, merge, release, and 
 | Role | Responsibility |
 |------|----------------|
 | **aflt Orchestrator** | Issue and PR triage, queue coordination, labels, duplicate closure, requesting missing information, weekly oversight summary to Andrew, respecting the kill switch. |
-| **aflt Developer** | Implementation on feature branches, opening PRs linked to issues, Changesets for user-visible changes, responding to review feedback. |
+| **aflt Developer** | Implementation on feature branches, opening PRs linked to issues, Changesets for user-visible changes, responding to review feedback. Does not merge or release. |
 | **QA reviewer** (e.g. **aflt Messaging Explorer**) | Independent review on every merge to `main`: code correctness, regression risk, alignment with `GOVERNANCE.md` and `ROADMAP.md`. Required approval before merge (in addition to green CI). |
+| **Tech Bot** | Merges PRs to `main` and handles releases after QA approval and green CI. |
 
 Andrew does not need to approve routine bug fixes and minor changes (see [Auto-approved work](#auto-approved-work)).
 
