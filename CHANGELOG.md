@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Docs: npm registry install** — README, tutorial, reference install, SETUP, and AGENTS now treat `npm install -g @wwlib/aflt` as the primary install now that `@wwlib/aflt` is live on npm (GitHub and checkout options unchanged).
+
 ## 0.1.0 (2026-12-21)
 
 - **Changed: initial `@wwlib/aflt` npm publish baseline** — first public release on npm as `@wwlib/aflt` (`npm install -g @wwlib/aflt`); version reset to **0.1.0** for that publish (prior tagged releases remain documented as `1.15.x` below). CLI binaries (`aflt`, `af`, `agentfleet`) are unchanged; `publishConfig.access` is `public` for scoped publishing.

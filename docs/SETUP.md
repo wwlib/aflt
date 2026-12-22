@@ -13,7 +13,7 @@ Source of truth for `aflt`: the code and README in this repo (`bin/af.js`, `lib/
 | **Project onboarding** | Per-repo messaging/docs/project name | `.agentfleet.json`, `aflt memory init`, `aflt mcp install` |
 | **Ongoing workflows** | Run agents, orchestrate, sync memory | `aflt run`, `aflt master` / `spawn`, `aflt memory sync`, … |
 
-Until the first npm registry publish, use the GitHub install. `aflt setup` never edits shell startup files, never installs engines, never publishes packages, and never rewrites `sessions.json`.
+**Install** from the public registry with `npm install -g @wwlib/aflt` ([npm](https://www.npmjs.com/package/@wwlib/aflt)); GitHub and checkout installs in the table above are optional. `aflt setup` never edits shell startup files, never installs engines, never publishes packages, and never rewrites `sessions.json`.
 
 **Migration** from clone-backed `~/.local/bin` aliases: after a global npm install, replace those symlinks so `which aflt` resolves to the npm binary. `aflt setup` refuses to overwrite an unrelated `~/.local/bin` name unless you pass `--force`.
 
