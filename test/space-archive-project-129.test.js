@@ -236,8 +236,13 @@ describe('issue #129 space archive --project and purge safety', () => {
     });
     assert.equal(purged.ok, true, JSON.stringify(purged));
     assert.ok(fs.existsSync(outsideReal), 'handoff outside fleet root must not be deleted');
+    try {
+      const st = fs.lstatSync(resultsPath);
+      if (st.isSymbolicLink()) fs.unlinkSync(resultsPath);
+    } catch (_) {
+      /* already removed */
+    }
     fs.rmSync(escapeDir, { recursive: true, force: true });
-    fs.rmSync(resultsPath, { force: true });
     fs.mkdirSync(resultsPath, { recursive: true, mode: 0o700 });
   });
 

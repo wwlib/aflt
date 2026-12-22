@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: macOS/Node 24 test failures (#167)** — `test/memory.test.js` checks bare upstream refs with `git --git-dir` so `safe.bareRepository=explicit` in global config does not empty the assertion; `test/space-archive-project-129.test.js` unlinks a dangling fleet-root `results` symlink before removing its target so Node 24 on macOS does not leave the link and throw on `mkdirSync`. Tests only; no CLI behavior change.
+
 - **Fixed: Release workflow skips npm publish when version is already published** — `npm run release` checks the registry before `npm publish --provenance --access public`, so a push to `main` with no pending Changeset exits successfully instead of failing when `@wwlib/aflt@<version>` is already on npm; a new version still publishes via OIDC trusted publishing. Tests: `test/release-publish.test.js`.
 
 - **Docs: install from a checkout or a fork** — docs-only; no code change. Tutorial 01 gains *Install from a checkout or a fork (when npm blocks the package)*: clone wwlib/aflt or a fork, put aflt on PATH with `npm link` (or `npm install -g .`), symlinks, or `node bin/af.js` / an alias, check with `which aflt` / `aflt --version` / `aflt doctor`, update with `git pull` or from an `upstream` remote, and the optional `ink` / `react` / `@clack/prompts` packages. Every symlink instruction (README, tutorial 01, reference install, SETUP, CLI quickstart, AGENTS, CONTRIBUTING, Copilot live test) now runs `chmod +x bin/af.js` first, because git stores `bin/af.js` without the exec bit and a symlink to it fails with *Permission denied*.
