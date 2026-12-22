@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { writeReleaseStepOutputs } = require('./release-github-output.js');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -80,7 +81,8 @@ async function releasePublish(opts = {}) {
 
 async function main() {
   try {
-    await releasePublish();
+    const result = await releasePublish();
+    writeReleaseStepOutputs(result);
     process.exit(0);
   } catch (err) {
     console.error(err.message || err);

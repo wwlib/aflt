@@ -45,6 +45,7 @@ jobs:
         run: npm ci
 
       - name: Create Release Pull Request or Publish to npm
+        id: release
         uses: changesets/action@v1
         with:
           version: npm run version-packages
@@ -53,3 +54,11 @@ jobs:
           commit: "release: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only when npm publish actually ran (not registry skip, not version-PR-only, not failed).
+      - name: Push git tag and GitHub release
+        if: steps.release.outputs.published == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/release-tag-github.js
