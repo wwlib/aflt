@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: space restore no longer treats pre-reset 1.x archives as newer than 0.1.x (#166)** — `validateManifest` compared archive and installed versions naively, so archives from 1.15.x warned `newer_archive` on 0.1.1 after the npm version reset. Legacy 1.x archive versions are now treated as older than post-reset 0.x; genuinely newer archives (for example 0.1.2 on 0.1.1) still warn. Tests: `test/space-restore-version.test.js`.
+
 - **Fixed: Release workflow skips npm publish when version is already published** — `npm run release` checks the registry before `npm publish --provenance --access public`, so a push to `main` with no pending Changeset exits successfully instead of failing when `@wwlib/aflt@<version>` is already on npm; a new version still publishes via OIDC trusted publishing. Tests: `test/release-publish.test.js`.
 
 - **Docs: install from a checkout or a fork** — docs-only; no code change. Tutorial 01 gains *Install from a checkout or a fork (when npm blocks the package)*: clone wwlib/aflt or a fork, put aflt on PATH with `npm link` (or `npm install -g .`), symlinks, or `node bin/af.js` / an alias, check with `which aflt` / `aflt --version` / `aflt doctor`, update with `git pull` or from an `upstream` remote, and the optional `ink` / `react` / `@clack/prompts` packages. Every symlink instruction (README, tutorial 01, reference install, SETUP, CLI quickstart, AGENTS, CONTRIBUTING, Copilot live test) now runs `chmod +x bin/af.js` first, because git stores `bin/af.js` without the exec bit and a symlink to it fails with *Permission denied*.
