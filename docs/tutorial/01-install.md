@@ -16,7 +16,7 @@ For environment depth (Herdr, work laptop, tmux/WezTerm), use [docs/SETUP.md](..
 
 ## Install the CLI
 
-Keep **install**, **machine setup**, **project onboarding**, and **workflows** separate.
+**`@wwlib/aflt`** is published on npm — install it globally with the command below. Keep **install**, **machine setup**, **project onboarding**, and **workflows** separate.
 
 ```bash
 npm install -g @wwlib/aflt

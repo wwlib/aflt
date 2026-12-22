@@ -202,7 +202,7 @@ npm install -g @wwlib/aflt
 #   # or: for n in agentfleet af aflt; do ln -sfn "$(pwd)/bin/af.js" ~/.local/bin/$n; done
 ```
 
-Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on `PATH`. **Do not** edit users' shell startup files for them — print PATH instructions only. Until the first `npm publish`, the GitHub install is the working path.
+Ensure the npm global bin dir (and `~/.local/bin` if you use clone-backed symlinks) is on `PATH`. **Do not** edit users' shell startup files for them — print PATH instructions only. **`@wwlib/aflt` is on the public npm registry**; `npm install -g @wwlib/aflt` is the primary install. GitHub install (`github:wwlib/aflt`) and checkout (`npm link` / `npm install -g .`) remain alternatives.
 
 **Migration** from older clone-backed `~/.local/bin/{aflt,af,agentfleet}` symlinks: after a global npm install, point `which aflt` at the npm binary (remove or replace checkout symlinks). `aflt setup` refuses to overwrite an unrelated `~/.local/bin` name unless `--force`.
 

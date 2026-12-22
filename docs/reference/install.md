@@ -8,13 +8,13 @@ The full install and machine-setup text from the README. The README keeps a shor
 
 Step-by-step walkthrough (spaces, doctor, first run, dashboard, …): [docs/tutorial/README.md](../tutorial/README.md).
 
-**Install** the CLI, then optionally run **machine setup**. Project onboarding (`.agentfleet.json`, `aflt memory`, …) and day-to-day workflows stay separate.
+**Install** the CLI from npm ([`@wwlib/aflt`](https://www.npmjs.com/package/@wwlib/aflt)), then optionally run **machine setup**. Project onboarding (`.agentfleet.json`, `aflt memory`, …) and day-to-day workflows stay separate.
 
 ```bash
 # Node >= 20.10
 npm install -g @wwlib/aflt
 
-# Same package from GitHub:
+# Same package from GitHub (optional):
 # npm install -g github:wwlib/aflt
 
 # Contributors / local checkout:
