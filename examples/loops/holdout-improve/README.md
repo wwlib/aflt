@@ -6,7 +6,7 @@ Minimal **builder + improving** pair for sealed holdout evaluation.
 2. Run the **builder** loop (`holdout-builder.json`) in its own space to mint and seal holdout cases.
 3. Run the **improving** loop (`holdout-improve.json`) with `holdout` report-only scoring on dev.
 
-See [docs/how-to/holdout-evaluation.md](../../docs/how-to/holdout-evaluation.md).
+See [docs/how-to/holdout-evaluation.md](../../../docs/how-to/holdout-evaluation.md).
 
 ```bash
 # After sealing holdout under ./holdout in the project:

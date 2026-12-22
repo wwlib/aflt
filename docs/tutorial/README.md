@@ -27,13 +27,13 @@ That isolates registry, config, memory, and LaunchAgent label under `~/.agentfle
 | 05 | [Memory and docs](05-memory.md) | Memory repo, timeline, turns backfill, Doc Bot, documentarian / agentDocs |
 | 06 | [Notify](06-notify.md) | Webhooks, events, secrets, space default off |
 | 07 | [Messaging](07-messaging.md) | Opt-in `msg` / `inbox` / `thread` / MCP |
-| 08 | [Purge and orphans](08-purge.md) | `purge` / `archive` / `orphans`; dry-run first |
+| 08 | [Purge and orphans](08-purge.md) | `purge` / `rm` / `orphans`; dry-run first; keep a copy with `space archive` (per-session `archive` is deprecated) |
 | 09 | [Loops](09-loops.md) | validate / dry-run / status; examples; script phases; gates; plan-next; making-of |
-| 10 | [Eval](10-eval.md) | measure / score / report / gate / plateau; RUBRIC GUARD |
+| 10 | [Eval](10-eval.md) | measure / score / report / gate / plateau; RUBRIC GUARD; eval-first loops; sealed holdout (`aflt holdout`) |
 | 11 | [Named spaces](11-spaces.md) | `--space`; create / list (ls) / current / remove; archive / restore / retire (`S` and `R` in the live view); rehome; Herdr space picker |
 | 12 | [Token usage](12-token-usage.md) | Per-turn `usage`, `usage-summary.json`, Copilot credits, recorded calls, History, memory rollup; `aflt usage` across spaces |
 | 13 | [Troubleshooting](13-troubleshooting.md) | Timeouts, PATH, no pkill, prompts from files, FAQ |
-| 14 | [New looped project](14-new-project.md) | Optional `aflt wizard quick-example`; then `aflt init` / `--guidance` / `--existing` / `--isolated`, `aflt loop init`, live-eval + approval gate order, cost at the gate |
+| 14 | [New looped project](14-new-project.md) | Optional `aflt wizard quick-example`; then `aflt init` / `--guidance` / `--existing` / `--isolated`, `aflt loop init` (eval-first: `eval-spec` before features), approval gate order, cost at the gate |
 
 ## Deeper docs (do not duplicate here)
 

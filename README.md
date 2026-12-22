@@ -17,15 +17,15 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 1.15.16" src="https://img.shields.io/badge/version-1.15.16-blue"/>
-  <img alt="2067 tests passing" src="https://img.shields.io/badge/tests-2067%20passing-success"/>
+  <img alt="version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-blue"/>
+  <img alt="2151 tests passing" src="https://img.shields.io/badge/tests-2151%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
 </p>
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (1.15.16):** zip and delete fixes: the question before the delete now starts with a short lead sentence and lists what goes under `Will remove:` and what stays under `Will keep:`, one item per line, on the whole screen (#123), and the messages no longer call Cursor's `-results` folder `empty`, since it usually holds Cursor's hidden `.workspace-trusted` marker (#122) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (0.1.1):** aflt is on npm as [`@wwlib/aflt`](https://www.npmjs.com/package/@wwlib/aflt) (`npm install -g @wwlib/aflt`). The version was reset to 0.1.0 for that first publish; the earlier 1.15.x releases stay in the changelog. 0.1.0 also brought a live view grouped by space, with loops and chats nested under each space (#147); eval-first loop recipes that write the eval fixtures (`eval-spec`) before feature work (#146); sealed holdout evaluation (`aflt holdout`, #144); `aflt loop continue --detach` (#138); shared loop prompts and prompt-file approval in `aflt loop reload` (#149, #150); and the deprecation of per-session `aflt archive` in favor of `aflt space archive` zips (#145) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
@@ -57,7 +57,7 @@ Long form: [docs/features.md](docs/features.md). **For AI agents:** [AGENTS.md](
 - **Registry** — atomic `sessions.json` plus runs/, results/, plans/, messages/, docs/ under the space folder.
 - **Engines** — Cursor CLI, GitHub Copilot CLI and OpenCode; precedence `--engine` → `AGENTFLEET_ENGINE` → `config.json` → `cursor`.
 - **Modes** — interactive (Herdr by default when `hc` is on PATH) or headless `aflt run` / `spawn`.
-- **Live view and wizard** — `aflt --interactive` shows every project's loops and sessions; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it checks for `zip` and `unzip` first, asks before deleting, and stops nothing for you); `R` brings a zipped space back (pick a zip from `~/aflt-archives` or type a path, read what it will do, then confirm); the wizard checks your git `user.name` / `user.email` before its first commit and tells you how to set them.
+- **Live view and wizard** — `aflt --interactive` shows every space, with its loops (and their steps) and chats nested under it; `n` or `aflt wizard` starts a recipe or a one-off task; `S` zips a whole space and deletes it (it checks for `zip` and `unzip` first, asks before deleting, and stops nothing for you); `R` brings a zipped space back (pick a zip from `~/aflt-archives` or type a path, read what it will do, then confirm); the wizard checks your git `user.name` / `user.email` before its first commit and tells you how to set them.
 - **Herdr** — `hc` terminals, desktop app spaces/tabs, the bundled `af-sessions` panel, in-tab reboot recovery.
 - **Orchestration** — `aflt master`, `spawn [--detach]`, `children`, `wait`, `result [--require-fresh]`, `tail`, `send`, `stop`.
 - **Loop** — `aflt loop` multi-phase eval/fix runner with `run`, `script` and `plan-next` phases ([hello-aflt](examples/loops/hello-aflt/) example).
@@ -154,7 +154,7 @@ You, a script, a bot or a master agent call the `aflt` CLI. It keeps the registr
 
 The reference pages in the table (`docs/reference/*.md`) plus `whats-new`, `features`, `screenshots` and the command-line quick start are printable with `aflt guide` (for example `aflt guide reference/loop-runner`); `aflt guide reference` is the index.
 
-**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive` / `unarchive` (deprecated; use `space archive`), `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`), `eval`, `guide`, `version`, `help`.
+**Every command** (purpose of each in the [command reference](docs/reference/command-reference.md); flags in `aflt help`): `--interactive`, `wizard`, `init`, `new`, `add`, `import`, `import-file`, `ls`, `sync`, `timeline`, `projects`, `usage`, `dashboard`, `making-of`, `turns`, `memory`, `run`, `log`, `master`, `spawn`, `children`, `wait`, `result`, `tail`, `send`, `stop`, `docs`, `msg`, `inbox`, `thread`, `task`, `mcp`, `resume`, `pick`, `adopt`, `cwd` / `set-cwd`, `engine` / `cursor` / `copilot` / `opencode`, `rename`, `note`, `done`, `archive` / `unarchive` (deprecated; use `space archive`), `rm`, `purge`, `orphans`, `export`, `which-backend`, `setup`, `herdr-templates`, `herdr-app`, `doctor`, `notify`, `loop`, `models`, `service`, `space` (`list` / `ls` / `create` / `current` / `remove` / `archive` / `restore` / `retire` / `rehome`), `holdout` (`init` / `seal` / `score` / `status`), `eval`, `guide`, `version`, `help`.
 
 ## Tests
 
@@ -170,7 +170,7 @@ aflt is an open-source, **bot-run** project under [GOVERNANCE.md](GOVERNANCE.md)
 
 ## Versioning and releases
 
-aflt uses [Semantic Versioning](https://semver.org/): patch for fixes, minor for backward-compatible features, major for breaking changes. Changes collect under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) and are cut into tagged releases (`vX.Y.Z`) on demand; see [RELEASING.md](RELEASING.md). Check what a machine runs with `aflt --version` or `aflt doctor`.
+aflt uses [Semantic Versioning](https://semver.org/): patch for fixes, minor for backward-compatible features, major for breaking changes. Changes collect under **Unreleased** in [CHANGELOG.md](CHANGELOG.md); the Changesets release workflow turns them into versioned releases published to npm as `@wwlib/aflt` (the legacy `vX.Y.Z` tag path still works); see [RELEASING.md](RELEASING.md). Check what a machine runs with `aflt --version` or `aflt doctor`.
 
 ## License
 

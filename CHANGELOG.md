@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Docs: sync with 0.1.1 (npm publish and version reset)** — docs-only; no code change. README version badge and *Latest* line (npm as `@wwlib/aflt`, the reset to 0.1.0, notable 0.1.0 changes) and `holdout` in the command list; `AGENTS.md` *What's new* retitled to 1.15.15 to 0.1.1 with entries for #147, #145, #146, #144, #138, #126 and #135 and `protected.pathFromPhase` in the loop definition keys; `ROADMAP.md` (latest release 0.1.1; npm publish moved to *Done*); the bug report template's version placeholder; new dated sections in `docs/whats-new.md` (1.15.14 to 1.15.16, 0.1.0, 0.1.1) and `docs/making-of-aflt.md` (13 to 21 December); the live-view quick start describes the live view grouped by space with no `A` key and installs from npm in its one-block setups; tutorial 08 marks per-session `aflt archive` deprecated (use `aflt space archive`, `S`, `aflt space rehome --archived`, or `aflt purge`); tutorials 09, 10 and 14 document eval-first loops (`eval-spec`, `protected.pathFromPhase`; the single eval milestone still works), `aflt loop continue --detach` and sealed holdout (`aflt holdout`); the command reference and features page list `aflt holdout`; the agent primer and Copilot live test lead with `npm install -g @wwlib/aflt`.
+
 ## 0.1.1
 
 - **Docs: npm registry install (#157)** — README, tutorial, reference install, SETUP, and AGENTS now treat `npm install -g @wwlib/aflt` as the primary install now that `@wwlib/aflt` is live on npm (GitHub and checkout options unchanged).

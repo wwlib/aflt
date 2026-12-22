@@ -15,7 +15,7 @@ aflt init <name> [--dir PATH] [--guidance FILE] [--engine E] [--yes] [--existing
 aflt --space tutorial loop init [--engine E] [--build-model M --plan-model M] [--dry-run] [--force] [--isolated]
 aflt --space tutorial loop validate <file.json> [--json]
 aflt --space tutorial loop run <file.json> [--dry-run] [--json] [--fresh] [--force] [--allow-existing] [--create-worktree]
-aflt --space tutorial loop continue <name|file.json> [--dry-run] [--json] [--force] [--allow-existing]
+aflt --space tutorial loop continue <name|file.json> [--dry-run] [--detach] [--json] [--force] [--allow-existing]   # --detach: background runner, returns at once
 aflt --space tutorial loop start <file.json> [--json] [--fresh] [--no-run]    # register + start a background runner (safe to repeat)
 aflt --space tutorial loop pause <name> [--json]
 aflt --space tutorial loop status [name] [--json]
@@ -36,7 +36,7 @@ running it again says "already running". Watch it with `aflt --interactive` ([li
 `aflt dashboard` as an optional viewer (Loops tab; pass `--space` so the UI
 preselects that home, or pick it in the Space dropdown / `?space=`), or run the loop inside **tmux**
 so the session survives logout. Do not use `nohup` — use `aflt loop start` or tmux.
-`loop approve`, `loop retry`, `loop budget --resume` and `loop resume --detach` start a
+`loop approve`, `loop retry`, `loop budget --resume`, `loop resume --detach` and `loop continue --detach` start a
 background runner the same way when none is running. The dashboard never starts or
 restarts loops on its own; its Start / Resume / Approve / Retry buttons start a
 background runner the same way. Nothing restarts a crashed runner by itself: press
@@ -131,6 +131,7 @@ State lives under `<space folder>/loops/<name>/` (`state.json` + runner lock). W
 | `examples/loops/hello-aflt/` | Default tile-dungeon from scratch: docs-only seed (`install.sh` or `seed/`), loop under `seed/.agentfleet/`; `seed-docs` script then agent M0 → M1–M5a → ≤3 improve rounds (`plannedPhaseGate: "none"`) |
 | `examples/loops/hello-aflt-seeded/` | Non-default: M0 script (`seed-m0.js` copies scaffold, no AI call) then same milestones |
 | `examples/loops/hello-aflt/hello-aflt-improve.json` | Continue improve-only on an existing M5a game (loop name `hello-aflt-improve`) |
+| `examples/loops/holdout-improve/` | Improving loop with a report-only sealed holdout (`aflt holdout`; see [10 — Eval](10-eval.md#sealed-holdout-evaluation) and [holdout evaluation](../how-to/holdout-evaluation.md)) |
 
 Validate (safe; no engines):
 
@@ -185,7 +186,7 @@ Before an unattended run, `aflt doctor --strict --loop <def.json>` checks that t
 
 Phase `gate: "approve"` pauses the runner **before** that phase's work: `status=waiting`, notify `loop.gate.waiting`. Review fixtures, live baseline, and **cost so far**, then release with `aflt loop approve <name>`, the Loops tab, or `POST /api/loops/:name/approve` (loopback only). Until you approve, `aflt loop resume` does not advance past the gate. `aflt loop status` shows `gate: waiting for approval before phase …` plus `cost so far: …` (Copilot credits/$ when recorded; Cursor: `cost unknown (cursor recorded no cost)`).
 
-Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): when the eval milestone sets `eval.coverage`, put **`live-eval`** (script) immediately after that milestone, then the approval gate on the **next** phase (so humans see a live baseline at the gate). With no `live-eval`, gate after the eval milestone when `eval.coverage` is present; otherwise gate after M0.
+Draft policy (`aflt loop init` / `templates/loop-guide.md` §10): in the recommended **eval-first** layout (see [Eval-first loops](#eval-first-loops-recommended) below), the approval gate is on the **first feature milestone** after `eval-spec`, so a human reviews the fixtures before feature work. In the legacy single-eval layout, when the eval milestone sets `eval.coverage`, put **`live-eval`** (script) immediately after that milestone, then the approval gate on the **next** phase (so humans see a live baseline at the gate). With no `live-eval`, gate after the eval milestone when `eval.coverage` is present; otherwise gate after M0.
 
 - Optional `escalation: { "afterFailedRounds": 3, "event": "loop.needs_human" }` — after a non-retryable phase failure (exhausted fix attempts, protected-path violation, commit-gate refusal, failed `onPass` commit/merge/push, or non-retryable engine error), the runner sets `status=needs_human` instead of `failed`, writes `<space folder>/loops/<name>/needs-human.json`, and emits `loop.needs_human` plus `loop.gate.waiting` with a diagnostic bundle. Resume with `aflt loop resume <name>` (fresh attempt on the failed phase) or `aflt loop stop <name>`. When the loop leaves `needs_human` (resume, retry, continue, stop), the runner stamps `resolvedAt` / `resolvedStatus` / `resolvedBy` into the file and renames it to `needs-human.resolved-<timestamp>.json` (the newest 5 are kept, ordered by the timestamp in the file name, then its `-2`, `-3` clash suffix, not by file time), so a check for `needs-human.json` only fires while a human is really needed; `aflt loop status` flags a leftover file as `needs-human.json is stale (status=…)` (`staleNeedsHuman: true` in `--json`). Plan-next improve loops also count consecutive failed rounds toward `afterFailedRounds`. Without `escalation`, behavior is unchanged (`failed`).
 - Failed `onPass` (`commit` / `merge` / `push`) after a green eval marks the phase **failed** (history `loop.phase.onpass_failed`); `nothing to commit` is still success. A finished loop’s `statusReport` / `/api/loops` clears live `phaseId` / `step` / `attempt` (keeps `lastPhaseId`) and shows Model from recorded `usage.models` when the definition has none. Loops **Resume** is enabled only for paused / stopped / failed / `needs_human`. `aflt loop run` prints one stderr progress line per phase (`[loop name] m1 passed (1 attempt) · phase 2m11s · loop 42m41s` — phase time is active work on that step only; loop time is cumulative active time); `--json` suppresses it.
@@ -228,6 +229,36 @@ In a pipeline of loops in **one space** (loop B consumes what loop A publishes),
 Project evaluators may print JSON like `{ "overall": 87, "mode": "live", "tiers": { ... } }`. Phase checks can use **`eval.minOverall`**, **`eval.minTiers`**, and **`eval.noRegress`** (compare to the previous live line in `eval/history.jsonl`) instead of brittle regexes; `passRegex` still works for older loops. When one of these gates fails (for example a tier missing from the JSON), the fix prompt, `aflt loop status` and the Loops tab name it (`Failed gates:` / `gateFailures`) and the phase keeps retrying; see [10 — Eval](10-eval.md).
 
 With those fields set, the check's **stdout should end with exactly one JSON score object**. Other output (a `node --test` report, progress lines) may come before it; send logs to stderr or a file. The runner reads stdout first and takes the last complete JSON object that has `overall`, `tiers` or `score` (any nesting depth, braces inside strings are fine), then falls back to stderr. If it finds none, the phase fails with `eval output contained no parseable score JSON (stdout N bytes; first 200 chars: …)` rather than a tier failure.
+
+### Eval-first loops (recommended)
+
+`aflt loop init` and the built-in wizard recipes now draft **eval-first** loops by default ([`templates/loop-guide.md`](../../templates/loop-guide.md) §9–10). The eval is split so the test cases are written before any feature code:
+
+1. **`m0`** — scaffold, test harness and an eval script.
+2. **`eval-spec`** — right after `m0` and before the first feature milestone: writes `eval/fixtures/**` from `SPEC.md` and the human guidance only (no feature code). It carries `eval.coverage` and may set its own `model`.
+3. **Feature milestones** (`m1`, …) — the first one has `"gate": "approve"`, so you review the fixtures before feature work starts. Later checks may run the mock eval when a harness exists.
+4. **`eval`** — after the features: builds `scripts/eval/**` to run the locked fixtures against the real backend. It must not edit the fixtures.
+5. **`live-eval`** — a script phase right after `eval` (with `"onPass": "commit"` when it uses `--write`).
+
+Each glob locks at its own phase with **`protected.pathFromPhase`**; a path locks for every phase **after** the phase it names:
+
+```json
+"protected": {
+  "paths": [".agentfleet/**", "eval/fixtures/**", "scripts/eval/**"],
+  "fromPhase": "eval",
+  "pathFromPhase": {
+    "eval/fixtures/**": "eval-spec",
+    "scripts/eval/**": "eval",
+    ".agentfleet/**": "eval-spec"
+  }
+}
+```
+
+`fromPhase` still applies to any path without an entry in `pathFromPhase`. If a locked fixture disagrees with the built code because the spec was ambiguous, the guide says not to "fix" it by editing fixtures: stop for a human (`gate: "approve"` or `needs_human`) to decide between a spec change, a deliberate eval-spec re-run, or a code change. `aflt loop init`'s checks enforce the order (eval-spec after m0 and before the first feature milestone, the gate on that milestone, and `pathFromPhase["eval/fixtures/**"]` pointing at eval-spec).
+
+The **legacy single eval milestone** (one phase that builds fixtures and harness together, after the backend exists, locked with one `protected.fromPhase`) is still supported, and the rest of this section describes it.
+
+### Legacy single eval milestone
 
 The **eval milestone** can set **`eval.coverage`**: `tiers`, **`minCasesPerTier`** (default **3** probes per tier in `eval/fixtures/transcript.json`, or override), optional **`command`**, **`fixture`**, and **`minUpdateChains`** (default **2** when the `updates` tier is listed — counts explicit `chain` ids with 2+ update probes, or ordered fact→correction pairs in the same session; distinct sessions alone do not count). Coverage fails with fix attempts **before** `protected.fromPhase` locks paths.
 
