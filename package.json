@@ -30,11 +30,11 @@
     "!herdr/**/gpui-kit.d.ts",
     "completions",
     "templates",
-    "docs",
+    "docs/**/*.md",
+    "!docs/images/**",
     "examples",
     "README.md",
     "AGENTS.md",
-    "assets",
     "LICENSE"
   ],
   "keywords": [
