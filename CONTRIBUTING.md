@@ -59,7 +59,7 @@ From a clone:
 ```bash
 npm install
 npm link
-# or symlink bin/af.js to ~/.local/bin/aflt (and af, agentfleet)
+# or chmod +x bin/af.js, then symlink it to ~/.local/bin/aflt (and af, agentfleet)
 ```
 
 See [README.md](README.md#install) and [docs/reference/install.md](docs/reference/install.md).

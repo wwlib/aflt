@@ -46,7 +46,7 @@ Or, for contributors, from a checkout:
 
 ```bash
 cd /path/to/aflt
-npm link                 # or: npm install -g . / symlink bin/af.js → ~/.local/bin/aflt
+npm link                 # or: npm install -g . / chmod +x bin/af.js, then symlink it → ~/.local/bin/aflt
 ```
 
 Confirm:
