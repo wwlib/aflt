@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: `aflt loop start` rejects unknown flags (#171)** — flags such as `--dry-run` were ignored and the command still registered and spawned a background runner. Unknown flags now exit non-zero with a clear message (JSON `ok: false`, `code: UNKNOWN_FLAG` with `--json`); `--dry-run` hints at `aflt loop run <file> --dry-run` and `aflt loop validate <file>`. Tests: `test/loop-runner-ensure.test.js`.
+
 - **Fixed: space restore no longer treats pre-reset 1.x archives as newer than 0.1.x (#166)** — `validateManifest` compared archive and installed versions naively, so archives from 1.15.x warned `newer_archive` on 0.1.1 after the npm version reset. Legacy 1.x archive versions are now treated as older than post-reset 0.x; genuinely newer archives (for example 0.1.2 on 0.1.1) still warn. Tests: `test/space-restore-version.test.js`.
 - **Changed: Release workflow pushes git tag and GitHub release after npm publish (#165)** — when `npm run release` actually publishes a new `@wwlib/aflt` version (not when the registry already has that version, when only the Changesets version PR is updated, or when publish fails), CI appends step outputs from the publish script, then tags `v<version>` on the release commit, pushes the tag, and runs `gh release create` with `--latest` and the matching `CHANGELOG.md` section as release notes. Tag-triggered `publish-npm-tag` uses `npm run release` so a tag pushed by the Release workflow does not fail on duplicate publish. Tests: `test/release-publish.test.js`, `test/release-github-output.test.js`, `test/release-tag-github.test.js`.
 
