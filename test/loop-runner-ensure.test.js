@@ -477,6 +477,30 @@ describe('CLI wiring (no real runner is ever started)', () => {
     return spawnSync(process.execPath, [afJs, ...args], { encoding: 'utf8', env, cwd, timeout: 60000 });
   }
 
+  it('loop start rejects unknown flags before registering (#171)', () => {
+    const file = writeDef(def());
+    const dry = af(['loop', 'start', file, '--dry-run']);
+    assert.notEqual(dry.status, 0, dry.stdout);
+    assert.match(dry.stderr, /unknown flag: --dry-run/i);
+    assert.match(dry.stderr, /aflt loop run .* --dry-run/i);
+    assert.match(dry.stderr, /aflt loop validate/i);
+    assert.equal(loop.loadState('ensure-loop'), null);
+
+    const dryJson = af(['loop', 'start', file, '--dry-run', '--json']);
+    assert.notEqual(dryJson.status, 0, dryJson.stderr);
+    const j = JSON.parse(dryJson.stdout);
+    assert.equal(j.ok, false);
+    assert.equal(j.code, 'UNKNOWN_FLAG');
+    assert.match(j.error, /--dry-run/);
+    assert.match(j.error, /loop run/i);
+    assert.equal(loop.loadState('ensure-loop'), null);
+
+    const bogus = af(['loop', 'start', file, '--force']);
+    assert.notEqual(bogus.status, 0, bogus.stdout);
+    assert.match(bogus.stderr, /unknown flag: --force/i);
+    assert.equal(loop.loadState('ensure-loop'), null);
+  });
+
   it('loop start --no-run registers and prints one line', () => {
     const file = writeDef(def());
     const out = af(['loop', 'start', file, '--no-run']);
