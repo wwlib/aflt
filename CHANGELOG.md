@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Fixed: `space current` and `doctor` honor `.agentfleet.json` space (#172)** — when cwd has a project `space` and no `--space` flag, `aflt space current`, `aflt space ls`, and `aflt doctor` now resolve the named space and fleet home the same way as `aflt ls`. Explicit `--space` and fleet-root cwd without project metadata are unchanged. Tests: `test/space-current-project-json-172.test.js`.
+
 - **Fixed: `aflt loop start` rejects unknown flags (#171)** — flags such as `--dry-run` were ignored and the command still registered and spawned a background runner. Unknown flags now exit non-zero with a clear message (JSON `ok: false`, `code: UNKNOWN_FLAG` with `--json`); `--dry-run` hints at `aflt loop run <file> --dry-run` and `aflt loop validate <file>`. Tests: `test/loop-runner-ensure.test.js`.
 
 - **Fixed: space restore no longer treats pre-reset 1.x archives as newer than 0.1.x (#166)** — `validateManifest` compared archive and installed versions naively, so archives from 1.15.x warned `newer_archive` on 0.1.1 after the npm version reset. Legacy 1.x archive versions are now treated as older than post-reset 0.x; genuinely newer archives (for example 0.1.2 on 0.1.1) still warn. Tests: `test/space-restore-version.test.js`.

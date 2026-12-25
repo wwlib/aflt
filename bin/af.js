@@ -1015,14 +1015,19 @@ function hasHelpFlag(argv) {
   return (argv || []).some((a) => a === '-h' || a === '--help');
 }
 
-/** Apply project space when allowed, then refuse the fleet root for session creators. */
-function enforceFleetSpaceForCreate(cwd, { json } = {}) {
+/** Honor `.agentfleet.json` "space" when no `--space` flag was given (same as `aflt ls`). */
+function tryApplyProjectSpaceFromCwd(cwd, { json } = {}) {
   const loopInit = require('../lib/loop-init');
   try {
-    loopInit.applyProjectSpaceIfNeeded(cwd, { throwOnError: true });
+    loopInit.applyProjectSpaceIfNeeded(cwd || process.cwd(), { throwOnError: true });
   } catch (err) {
     fail(err.message || String(err), { json });
   }
+}
+
+/** Apply project space when allowed, then refuse the fleet root for session creators. */
+function enforceFleetSpaceForCreate(cwd, { json } = {}) {
+  tryApplyProjectSpaceFromCwd(cwd, { json });
   try {
     fleetPolicy.assertFleetSpaceForMutation({ cwd, env: process.env });
   } catch (err) {
@@ -1035,12 +1040,7 @@ function enforceFleetSpaceForCreate(cwd, { json } = {}) {
  * unnamed fleet root (same hermetic exemption as create).
  */
 function enforceFleetSpaceForRead(cwd, { json } = {}) {
-  const loopInit = require('../lib/loop-init');
-  try {
-    loopInit.applyProjectSpaceIfNeeded(cwd, { throwOnError: true });
-  } catch (err) {
-    fail(err.message || String(err), { json });
-  }
+  tryApplyProjectSpaceFromCwd(cwd, { json });
   try {
     fleetPolicy.assertFleetSpaceForRead({ cwd, env: process.env });
   } catch (err) {
@@ -8818,6 +8818,7 @@ function cmpSemver(a, b) {
 async function cmdDoctor(argv) {
   const { flags } = parseArgs(argv);
   const asJson = Boolean(flags.json);
+  tryApplyProjectSpaceFromCwd(process.cwd(), { json: asJson });
   const strict = Boolean(flags.strict);
   if (flags.notify && !strict) fail('doctor: --notify requires --strict', { json: asJson });
   for (const f of ['port', 'loop']) {
@@ -10351,6 +10352,10 @@ async function cmdSpace(argv) {
   const usage = SPACE_USAGE;
   if (!sub || sub === 'help' || sub === '-h' || sub === '--help') {
     fail(usage);
+  }
+
+  if (sub === 'current' || sub === 'list' || sub === 'ls') {
+    tryApplyProjectSpaceFromCwd(process.cwd(), { json: asJson });
   }
 
   if (sub === 'list' || sub === 'ls') {
