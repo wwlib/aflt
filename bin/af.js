@@ -72,6 +72,7 @@ const {
   applySpaceSelection,
   currentSpaceName,
   spaceSelectedFromFlag,
+  rejectUnknownFlags,
 } = require('../lib/util');
 const fleetPolicy = require('../lib/fleet-home-policy');
 
@@ -9642,6 +9643,16 @@ async function cmdLoop(argv) {
   }
 
   if (sub === 'start') {
+    try {
+      rejectUnknownFlags(flags, ['json', 'fresh', 'no-run'], {
+        hints: {
+          'dry-run':
+            'loop start does not support --dry-run; preview with `aflt loop run <file> --dry-run` or check the file with `aflt loop validate <file>`.',
+        },
+      });
+    } catch (err) {
+      fail(err.message, { json: asJson, code: err.code });
+    }
     const file = args[1];
     if (!file) fail('usage: aflt loop start <file> [--json] [--fresh] [--no-run]');
     let result;
