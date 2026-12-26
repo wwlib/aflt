@@ -1839,6 +1839,8 @@ async function cmdNew(argv) {
   }
   const { code } = await engine.spawnInteractive(argvLaunch, { cwd, env: launchEnv });
   registry.bestEffortTouch(saved.id);
+  const startClear = cursor.clearCursorSessionStartPatch(saved, code || 0);
+  if (startClear) registry.bestEffortUpdate(saved.id, startClear);
   process.exitCode = code || 0;
 }
 
@@ -3683,6 +3685,8 @@ async function cmdResume(argv) {
     cwd: session.cwd,
     env: launchEnv,
   });
+  const startClear = cursor.clearCursorSessionStartPatch(session, code || 0);
+  if (startClear) registry.bestEffortUpdate(session.id, startClear);
   process.exitCode = code || 0;
 }
 
@@ -3862,6 +3866,10 @@ function reportHerdr(plan, flags = {}) {
             const sess = registry.find(cmd.id);
             const rp = sess && (sess.result || orchestrate.defaultResultPath(sess.id));
             if (rp && fs.existsSync(rp)) resultMtimeAtStart = fs.statSync(rp).mtimeMs;
+            if (sess) {
+              const startClear = cursor.clearCursorSessionStartPatch(sess, 0);
+              if (startClear) registry.bestEffortUpdate(cmd.id, startClear);
+            }
           } catch (_) {}
           registry.criticalUpdate(
             cmd.id,
