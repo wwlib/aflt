@@ -73,6 +73,16 @@ describe('classifyEngineError', () => {
     assert.doesNotMatch(r.line, /cursor-agent login/);
   });
 
+  it('hints grok login / XAI_API_KEY for unified auth failures', () => {
+    const r = classifyEngineError('Not logged in.', {
+      engine: 'cursor',
+      unifiedCursor: true,
+    });
+    assert.equal(r.kind, 'auth_required');
+    assert.match(r.message, /grok login/);
+    assert.match(r.message, /XAI_API_KEY/);
+  });
+
   it('does not repeat the hint when stderr already names cursor-agent login', () => {
     const r = classifyEngineError('Not logged in. Please log in with `cursor-agent login`.', {
       engine: 'cursor',
