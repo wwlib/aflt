@@ -1743,9 +1743,17 @@ async function cmdNew(argv) {
     }
   } else if (dryRun) {
     chatId = '00000000-0000-4000-8000-000000000000';
-    process.stderr.write(`[dry-run] would run: ${cursor.resolveCursorBin()} create-chat\n`);
+    process.stderr.write(
+      cursor.isUnifiedCursorCli()
+        ? '[dry-run] would mint a local Grok/Cursor session id\n'
+        : `[dry-run] would run: ${cursor.resolveCursorBin()} create-chat\n`
+    );
   } else {
-    process.stderr.write(`Creating chat via ${cursor.resolveCursorBin()} create-chat…\n`);
+    process.stderr.write(
+      cursor.isUnifiedCursorCli()
+        ? `Minting session id for ${cursor.resolveCursorBin()} (unified)…\n`
+        : `Creating chat via ${cursor.resolveCursorBin()} create-chat…\n`
+    );
     chatId = await cursor.createChat();
   }
 
@@ -1762,6 +1770,9 @@ async function cmdNew(argv) {
     status: 'active',
     engine: engineName,
   };
+  if (engineName === 'cursor' && cursor.isUnifiedCursorCli() && !dryRun) {
+    entry.cursorSessionStart = true;
+  }
   if (messagingFlag !== null) entry.messaging = messagingFlag;
   applyProjectField(entry, flags);
   applyAllowAllField(entry, flags);
@@ -4931,7 +4942,7 @@ function printSession(s, verb, { stream } = {}) {
 const headlessRun = require('../lib/headless-run');
 const sessionControl = require('../lib/session-control');
 const herdrLaunch = require('../lib/herdr-launch');
-const { createEngineChatId } = require('../lib/engine-chat');
+const { createEngineChatId, applyEngineChatFields } = require('../lib/engine-chat');
 
 async function executeHeadlessRun(session, opts = {}) {
   try {
@@ -5038,7 +5049,6 @@ async function cmdRun(argv) {
     const messagingFlag = messages.normalizeMessagingFlag(flags);
     const entry = {
       title: titleOrId,
-      chatId,
       cwd,
       branch: gitBranch(cwd),
       baseSha: gitHeadSha(cwd),
@@ -5048,6 +5058,8 @@ async function cmdRun(argv) {
       status: 'active',
       engine: engineName,
     };
+    if (!dryRun) applyEngineChatFields(entry, chatId);
+    else entry.chatId = typeof chatId === 'object' && chatId.chatId ? chatId.chatId : chatId;
     if (messagingFlag !== null) entry.messaging = messagingFlag;
     applyProjectField(entry, flags);
     applyAllowAllField(entry, flags);
@@ -5282,7 +5294,7 @@ async function cmdSpawn(argv) {
     return;
   }
 
-  const chatId = await createEngineChatId(engineName, { cwd, title });
+  const chatCreated = await createEngineChatId(engineName, { cwd, title });
 
   const resultsDir = path.join(fleetDir(), 'results');
   fs.mkdirSync(resultsDir, { recursive: true, mode: 0o700 });
@@ -5297,7 +5309,7 @@ async function cmdSpawn(argv) {
       : { autoTitle: { parentTitle: parent.title, parentId: parent.id } };
     const addPartial = {
       title: explicitTitle || title,
-      chatId,
+      chatId: chatCreated.chatId,
       cwd,
       branch: gitBranch(cwd),
       model: flags.model || null,
@@ -5310,6 +5322,7 @@ async function cmdSpawn(argv) {
       task,
       workerStatus: 'queued',
     };
+    if (chatCreated.cursorSessionStart) addPartial.cursorSessionStart = true;
     if (messagingFlag !== null) addPartial.messaging = messagingFlag;
     applyProjectField(addPartial, flags, { parent });
     applyAllowAllField(addPartial, flags, { parent });
@@ -5708,7 +5721,7 @@ async function cmdMaster(argv) {
     return;
   }
 
-  const chatId = await createEngineChatId(engineName, { cwd, title });
+  const chatCreated = await createEngineChatId(engineName, { cwd, title });
 
   fs.mkdirSync(resultsDir, { recursive: true, mode: 0o700 });
   const plansDir = path.join(fleetDir(), 'plans');
@@ -5718,7 +5731,7 @@ async function cmdMaster(argv) {
   try {
     const masterPartial = {
       title,
-      chatId,
+      chatId: chatCreated.chatId,
       cwd,
       branch: gitBranch(cwd),
       model: flags.model || null,
@@ -5732,6 +5745,7 @@ async function cmdMaster(argv) {
       force,
       stopRequested: false,
     };
+    if (chatCreated.cursorSessionStart) masterPartial.cursorSessionStart = true;
     if (messagingFlag !== null) masterPartial.messaging = messagingFlag;
     applyProjectField(masterPartial, flags);
     applyAllowAllField(masterPartial, flags);
@@ -6142,7 +6156,7 @@ async function runDocsForProject(projectRoot, opts = {}) {
   }
 
   if (!session) {
-    const chatId = await createEngineChatId(engineName, {
+    const chatCreated = await createEngineChatId(engineName, {
       cwd: projectRoot,
       title,
       quiet,
@@ -6150,7 +6164,7 @@ async function runDocsForProject(projectRoot, opts = {}) {
     fs.mkdirSync(path.join(fleetDir(), 'results'), { recursive: true, mode: 0o700 });
     const docsEntry = {
       title,
-      chatId,
+      chatId: chatCreated.chatId,
       cwd: projectRoot,
       branch: gitBranch(projectRoot),
       model: opts.model || null,
@@ -6165,6 +6179,7 @@ async function runDocsForProject(projectRoot, opts = {}) {
       stopRequested: false,
       project: docsProjectName,
     };
+    if (chatCreated.cursorSessionStart) docsEntry.cursorSessionStart = true;
     // When triggered from a master, set parent so the docs session joins the tree.
     if (opts.parentSession && opts.parentSession.id) {
       docsEntry.parent = opts.parentSession.id;
