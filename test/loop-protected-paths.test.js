@@ -315,6 +315,9 @@ describe('aflt loop protected paths', () => {
     const state = loop.loadState('prot-loop');
     assert.match(state.lastError, /protected path\(s\) changed/);
     assert.match(state.lastError, /scripts\/eval\/bot\.js/);
+    assert.match(state.lastError, /Protected changes since base/);
+    assert.ok(state.phases.build.protectedViolationDiff);
+    assert.match(state.phases.build.protectedViolationDiff.text, /tampered/);
     assert.equal(state.phases.build.status, 'failed');
     assert.deepEqual(state.phases.build.protectedViolation, ['scripts/eval/bot.js']);
     assert.match(state.baseSha, /^[0-9a-f]{40}$/);

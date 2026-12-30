@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Loop validate warns on stale protected eval versions; protected violations show a diff (#180)** — `aflt loop validate` and `aflt loop run <file> --dry-run` statically lint protected eval scripts when a target version can be inferred (for example compact phase ids such as `v068` → 0.6.8); mismatched semver literals in the script surface as structured warnings without changing validate exit codes for otherwise-valid definitions. When the protected-path guard fails, the existing message is unchanged as a prefix and is followed by per-file `+/-` counts and a short diff excerpt (`protectedViolationDiff` on phase state and history). Tests: `test/loop-protected-eval-lint.test.js`, `test/loop-protected-paths.test.js`.
+
 - **Grok CLI 2.x [unified] Cursor engine compatibility** — detect Grok `2.x [unified]` (including `cursor-agent` / `agent` symlinks to `agent-host`) via `--version`, mint local session UUIDs instead of `create-chat`, use `-s` on the first engine turn and `--resume` afterward, parse bulleted `models` output, discover transcripts under `~/.grok/agent-host/` as well as `~/.cursor/`, and surface `grok login` / `XAI_API_KEY` auth hints. Legacy `cursor-agent` behavior is unchanged. Tests: `test/cursor-grok-unified.test.js`, `test/engine-errors.test.js`.
 
 - **Fixed: `space current` and `doctor` honor `.agentfleet.json` space (#172)** — when cwd has a project `space` and no `--space` flag, `aflt space current`, `aflt space ls`, and `aflt doctor` now resolve the named space and fleet home the same way as `aflt ls`. Explicit `--space` and fleet-root cwd without project metadata are unchanged. Tests: `test/space-current-project-json-172.test.js`.
