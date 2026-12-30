@@ -45,7 +45,7 @@ CLI coding agents are powerful but ephemeral: chat IDs live in engine-local stor
 - **Fleet visibility** — the live view, dashboard, Herdr panel and `aflt ls` show who is working, waiting, idle or done.
 - **Reliable delegation** — `spawn` / `wait` / `result` / `send` with structured handoffs and freshness checks.
 - **Long, unattended builds** — loops with real eval checks, fix retries, approval gates, budgets and protected files.
-- **Cost transparency** — recorded tokens, credits and dollars per call, phase and loop.
+- **Cost transparency** — recorded tokens, credits and dollars per call, phase and loop; `aflt loop status` shows token budget caps versus usage (including cache reads) and when a cap was exceeded.
 - **Memory across sessions** — memory repo, Doc Bot, status notes and turn capture.
 - **Isolation** — named spaces, isolation warnings and protected paths keep experiments apart from real work.
 - **Engine neutrality** — the same workflow on Cursor, Copilot or OpenCode, with engine failover.

@@ -68,6 +68,50 @@ describe('budget.maxTokens', () => {
     assert.equal(snap.maxTokens, 9000);
     assert.equal(snap.tokensUsed, 42);
   });
+
+  it('budgetSnapshot reports maxTokens overrun and cache breakdown (#177)', () => {
+    const usage = {
+      totalTokens: 2_078_000,
+      inputTokens: 137_000,
+      outputTokens: 42_000,
+      cacheRead: 1_899_000,
+      cacheWrite: 0,
+      accuracy: 'reported',
+    };
+    const state = {
+      definition: { budget: { maxTokens: 1_500_000 } },
+      runsUsed: 2,
+      startedAt: new Date().toISOString(),
+      usage,
+    };
+    const snap = loop._test.budgetSnapshot(state, Date.now(), { usage });
+    assert.equal(snap.tokensUsed, 2_078_000);
+    assert.equal(snap.maxTokensExceeded, true);
+    assert.equal(snap.maxTokensOverBy, 578_000);
+    assert.equal(snap.maxTokensCheck, 'between-runs');
+    assert.equal(snap.maxTokensUsageKnown, true);
+    assert.deepEqual(snap.tokensBreakdown, {
+      inputTokens: 137_000,
+      outputTokens: 42_000,
+      cacheRead: 1_899_000,
+      cacheWrite: 0,
+      totalTokens: 2_078_000,
+    });
+  });
+
+  it('budgetSnapshot does not mark exceeded when usage is unknown', () => {
+    const state = {
+      definition: { budget: { maxTokens: 500 } },
+      runsUsed: 0,
+      startedAt: new Date().toISOString(),
+      usage: null,
+    };
+    const snap = loop._test.budgetSnapshot(state);
+    assert.equal(snap.tokensUsed, null);
+    assert.equal(snap.maxTokensExceeded, false);
+    assert.equal(snap.maxTokensOverBy, null);
+    assert.equal(snap.maxTokensUsageKnown, false);
+  });
 });
 describe('optional maxRuns / maxHours / maxPhases', () => {
   it('normalizes omitted, unlimited, none, and 0 as no cap', () => {
