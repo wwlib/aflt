@@ -133,4 +133,82 @@ describe('summarizeProtectedDiff', () => {
     assert.match(summary.text, /\+/);
     assert.match(summary.text, /tampered/);
   });
+
+  it('caps total bytes, file count, and long lines', () => {
+    const base = git(['rev-parse', 'HEAD']);
+    const huge = 'x'.repeat(50_000);
+    fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'huge.js'), `line1\n${huge}\n`);
+    for (let i = 0; i < 20; i++) {
+      fs.writeFileSync(path.join(repo, 'scripts', 'eval', `extra-${i}.js`), `e${i}\n`);
+    }
+    git(['add', '-A']);
+    const hits = [{ path: 'scripts/eval/huge.js', pattern: 'scripts/**' }];
+    for (let i = 0; i < 20; i++) {
+      hits.push({ path: `scripts/eval/extra-${i}.js`, pattern: 'scripts/**' });
+    }
+    const summary = pp.summarizeProtectedDiff(repo, base, hits, {
+      maxFiles: 3,
+      maxTotalBytes: 800,
+      maxLineChars: 40,
+    });
+    assert.equal(summary.truncated, true);
+    assert.ok(summary.files.length <= 3);
+    assert.ok(Buffer.byteLength(summary.text, 'utf8') <= 800);
+    const excerpt = summary.files[0].excerpt || '';
+    assert.ok(!excerpt.includes(huge.slice(0, 100)));
+    const storable = pp.compactProtectedViolationDiffForState(summary);
+    assert.ok(Buffer.byteLength(JSON.stringify(storable), 'utf8') < 20_000);
+  });
+
+  it('does not follow symlinks when reading untracked protected files', () => {
+    const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-prot-secret-'));
+    const secret = path.join(secretDir, 'secret.txt');
+    fs.writeFileSync(secret, 'OUTSIDE_REPO_LEAK_314159');
+    const link = path.join(repo, 'scripts', 'eval', 'via-symlink.js');
+    try {
+      fs.symlinkSync(secret, link);
+    } catch (e) {
+      if (e.code === 'EPERM' || e.code === 'ENOTSUP') {
+        fs.rmSync(secretDir, { recursive: true, force: true });
+        return;
+      }
+      throw e;
+    }
+    const base = git(['rev-parse', 'HEAD']);
+    const summary = pp.summarizeProtectedDiff(repo, base, [
+      { path: 'scripts/eval/via-symlink.js', pattern: 'scripts/**' },
+    ]);
+    assert.ok(summary.files[0].symlink);
+    assert.ok(!JSON.stringify(summary).includes('OUTSIDE_REPO_LEAK'));
+    fs.rmSync(secretDir, { recursive: true, force: true });
+  });
+
+  it('notes binary untracked protected files without embedding bytes', () => {
+    const base = git(['rev-parse', 'HEAD']);
+    const binPath = path.join(repo, 'scripts', 'eval', 'blob.bin');
+    fs.writeFileSync(binPath, Buffer.from([0, 1, 2, 3, 0xff, 0xfe, 0xfd]));
+    const summary = pp.summarizeProtectedDiff(repo, base, [
+      { path: 'scripts/eval/blob.bin', pattern: 'scripts/**' },
+    ]);
+    assert.equal(summary.files[0].binary, true);
+    assert.match(summary.files[0].excerpt, /binary/i);
+  });
+
+  it('uses literal git pathspecs for magic characters in filenames', () => {
+    const base = git(['rev-parse', 'HEAD']);
+    fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'a[1].js'), 'only-brackets\n');
+    fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'a1.js'), 'innocent\n');
+    git(['add', 'scripts/eval/a1.js', 'scripts/eval/a[1].js']);
+    git(['commit', '-q', '-m', 'track both']);
+    fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'a1.js'), 'innocent-changed\n');
+    fs.writeFileSync(path.join(repo, 'scripts', 'eval', 'a[1].js'), 'changed-brackets\n');
+    const summary = pp.summarizeProtectedDiff(repo, base, [
+      { path: 'scripts/eval/a[1].js', pattern: 'scripts/**' },
+    ]);
+    assert.equal(summary.files.length, 1);
+    assert.match(summary.text, /a\[1\]\.js/);
+    assert.match(summary.files[0].excerpt || summary.text, /changed-brackets/);
+    assert.ok(!summary.text.includes('innocent-changed'));
+    assert.ok(summary.files[0].insertions >= 1);
+  });
 });
