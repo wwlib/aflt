@@ -691,7 +691,12 @@ Usage:
                             calls so far ("no output for N min" after 10 min
                             of quiet; still running). A loop waiting for your
                             OK shows the cost so far (credits / $ when
-                            recorded, active time, tokens).
+                            recorded, active time, tokens). When budget.maxTokens
+                            is set, status reports the cap versus tokens used
+                            (including cache reads in the total), whether the
+                            cap was exceeded and by how much, and a breakdown
+                            of fresh input, output, and cache reads; the cap is
+                            checked between agent runs/attempts, not mid-run.
   aflt loop stop <name> [--json]
                             Request stop (sets stopRequested; signals live runner).
   aflt loop resume <name> [--detach] [--json] [--force]
@@ -709,9 +714,13 @@ Usage:
   aflt loop budget <name> [--max-tokens N|unlimited] [--max-runs N|unlimited]
                             [--max-hours N|unlimited] [--max-phases N|unlimited] [--resume] [--no-run] [--json]
                             Show or update budget caps across state + definition
-                            copies. unlimited / omit removes a cap. --resume
-                            re-queues the loop after raising a limit and starts
-                            a background runner when none is running.
+                            copies. unlimited / omit removes a cap. maxTokens
+                            compares engine-reported totalTokens (including
+                            cache reads when the engine reports them) between
+                            agent runs; a single run can exceed the cap before
+                            the next check. --resume re-queues the loop after
+                            raising a limit and starts a background runner when
+                            none is running.
   aflt loop model <name> [<id>] [--engine E] [--phase ID] [--no-check] [--json]
                             Show the loop's model, or change it from the next
                             phase on (state, definition copies, project
@@ -9846,6 +9855,9 @@ async function cmdLoop(argv) {
                 result.usage.accuracy === 'estimated' ? 'estimated' : 'engine-reported'
               }, ${result.usage.turnCount || 0} turn${result.usage.turnCount === 1 ? '' : 's'})`
             : null,
+          ...(result.budget
+            ? require('../lib/loop-status-words').budgetTokenStatusLines(result.budget)
+            : []),
           `model: ${result.model || 'engine default'} (${result.engine || 'default engine'})`,
           `cwd: ${result.cwd || '-'}`,
           `project: ${result.project || '-'}`,

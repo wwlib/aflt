@@ -47,8 +47,13 @@ pattern-kill processes). `loop pause` and `loop stop` auto-apply the project spa
 
 **Pause / stop between run and eval:** `aflt loop pause` (or stop / needs-human while the runner is in a phase) is honored only **after** the current work is recorded. When you pause right after the agent finishes a step, the runner saves that run (`lastRun`, usage, `step=eval`) and parks; `aflt loop resume` continues with the eval for that run instead of sending the prompt again. When you pause during or right after eval, scoring, pass/fail, and a passing phase’s `onPass` complete before the loop parks, so a green eval and a passed step are not thrown away.
 
-Optional `budget.maxTokens` caps total reported tokens when engines record usage;
-enforcement is skipped when usage is unknown.
+Optional `budget.maxTokens` caps total reported tokens when engines record usage
+(the cap compares `totalTokens`, **including cache reads** when the engine
+reports them). The check runs **between agent runs or fix attempts**, not
+mid-run, so one long step can exceed the cap before the runner notices.
+`aflt loop status` / `--json` show the cap, tokens used toward it, overrun amount,
+and a breakdown of fresh input, output, and cache reads. Enforcement is skipped
+when usage is unknown.
 
 **Project space:** `loop run`, `start`,
 `status`, `resume`, `approve`, `pause`, `stop`, `budget`, and `retry` read the `space` from
