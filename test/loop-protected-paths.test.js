@@ -302,6 +302,27 @@ describe('aflt loop protected paths', () => {
     assert.equal(calls.evals, 1);
   });
 
+  it('ends failed (not running) when protected diff summary would be enormous', async () => {
+    const loop = mod('../lib/loop');
+    const { opts: o, calls } = opts(() => {
+      fs.writeFileSync(
+        path.join(repo, 'scripts', 'eval', 'bot.js'),
+        `tampered\n${'z'.repeat(200_000)}\n`
+      );
+    });
+    const r = await loop.runFromFile(writeDef(def()), o);
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 'failed');
+    assert.equal(calls.prompts, 1);
+    const state = loop.loadState('prot-loop');
+    assert.equal(state.status, 'failed');
+    assert.equal(state.active, false);
+    assert.equal(state.phases.build.status, 'failed');
+    assert.ok(state.phases.build.protectedViolationDiff);
+    const blob = JSON.stringify(state.phases.build.protectedViolationDiff);
+    assert.ok(blob.length < 50_000, `state diff blob too large: ${blob.length}`);
+  });
+
   it('fails a phase that edits a protected file with no fix attempts', async () => {
     const loop = mod('../lib/loop');
     const { opts: o, calls } = opts(() => {
@@ -315,6 +336,9 @@ describe('aflt loop protected paths', () => {
     const state = loop.loadState('prot-loop');
     assert.match(state.lastError, /protected path\(s\) changed/);
     assert.match(state.lastError, /scripts\/eval\/bot\.js/);
+    assert.match(state.lastError, /Protected changes since base/);
+    assert.ok(state.phases.build.protectedViolationDiff);
+    assert.match(state.phases.build.protectedViolationDiff.text, /tampered/);
     assert.equal(state.phases.build.status, 'failed');
     assert.deepEqual(state.phases.build.protectedViolation, ['scripts/eval/bot.js']);
     assert.match(state.baseSha, /^[0-9a-f]{40}$/);
