@@ -84,6 +84,7 @@ process.exit(0);
         ...process.env,
         AGENTFLEET_HOME: home,
         AGENTFLEET_HC_BIN: stubHc,
+        AGENTFLEET_TEST_HERMETIC: '',
         PATH: `${only}${path.delimiter}${hermeticPath}`,
       };
       delete rejectedEnv.AGENTFLEET_CURSOR_BIN;
@@ -108,6 +109,7 @@ process.exit(0);
         ...process.env,
         AGENTFLEET_HOME: home,
         AGENTFLEET_HC_BIN: stubHc,
+        AGENTFLEET_TEST_HERMETIC: '',
         PATH: `${cursorOnly}${path.delimiter}${hermeticPath}`,
       };
       delete acceptedEnv.AGENTFLEET_CURSOR_BIN;

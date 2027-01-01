@@ -155,11 +155,11 @@ describe('msg dispatch', () => {
       now: over.now,
       suppressAllowAll: over.suppressAllowAll,
       spawn: over.spawn || spawnOk(calls),
-      resolveBin: (engineName) => `/fake/${engineName}`,
+      resolveBin: over.resolveBin || ((engineName) => `/fake/${engineName}`),
       notify: over.notify,
       sleep: over.sleep || (async () => {}),
       log: (line) => notes.push(line),
-      env: afEnv(),
+      env: afEnv(over.env),
     });
     return { result, calls, notes };
   }
@@ -200,6 +200,33 @@ describe('msg dispatch', () => {
     assert.match(log, /"kind":"dispatch"/);
     assert.match(log, /"status":"claimed"/);
     assert.match(log, /"status":"delivered"/);
+  });
+
+  it('does not claim wakes when unified space results trust fails', async () => {
+    const stubDir = path.join(home, 'grok-bin');
+    fs.mkdirSync(stubDir, { recursive: true });
+    const unifiedVersion = 'grok 2.0.25 (test) [unified]';
+    const launchBin = path.join(stubDir, 'grok-unified');
+    fs.writeFileSync(
+      launchBin,
+      `#!/bin/sh\ncase "$1" in --version) echo "${unifiedVersion}";; --trust) exit 0;; esac\nexit 0\n`,
+      { mode: 0o755 }
+    );
+    const outside = path.join(home, 'outside-results');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.symlinkSync(outside, path.join(home, 'results'));
+    delete require.cache[require.resolve('../lib/cursor')];
+
+    const { from, to } = seedPair();
+    post(from, to, 'wake me', 'wake');
+    const out = await run({
+      resolveBin: () => launchBin,
+    });
+    assert.equal(out.calls.length, 0);
+    const action = out.result.actions.find((a) => a.sessionId === to.id);
+    assert.equal(action.reason, 'results-trust');
+    const log = fs.readFileSync(path.join(home, 'messages', `${from.id}.jsonl`), 'utf8');
+    assert.ok(!log.includes('"status":"claimed"'));
   });
 
   it('dry-run prints the launch and writes no dispatch receipt', async () => {
