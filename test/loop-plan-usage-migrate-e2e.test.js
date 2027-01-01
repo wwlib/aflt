@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * QA5: legacy cwd stamp → by-out migration via real initLoop (stubbed engine).
+ * QA5/6: legacy cwd stamp → by-out migration via real initLoop (stubbed engine).
+ * Init sessions use main's project-scoped title: loop-init-<slug(project)>.
  */
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
@@ -13,6 +14,14 @@ const path = require('path');
 const loopLib = require('../lib/loop');
 const loopInit = require('../lib/loop-init');
 const registry = require('../lib/registry');
+
+const PROJECT = 'shared';
+
+function projectInitSessionTitle(cwd) {
+  const cfg = loopInit.readProjectConfig(cwd);
+  const projectName = cfg.project || cfg.name || path.basename(cwd);
+  return `loop-init-${loopInit.slugName(projectName)}`;
+}
 
 function goodDraft(name) {
   return {
@@ -106,6 +115,23 @@ function writeMainStyleLegacyCwdStamp(home, cwd, { out, sessionId, fingerprint }
   });
 }
 
+function registerMainStyleInitSession(home, cwd, sessionId, tokens) {
+  const title = projectInitSessionTitle(cwd);
+  registry.add(
+    {
+      id: sessionId,
+      title,
+      chatId: `chat-${sessionId}`,
+      cwd,
+      engine: 'cursor',
+      status: 'done',
+      tags: ['loop', title, 'loop-phase'],
+    },
+    { env: { AGENTFLEET_HOME: home } }
+  );
+  if (tokens != null) writeTurns(home, sessionId, Array.isArray(tokens) ? tokens : [turn('2026-01-01T09:00:00.000Z', tokens)]);
+}
+
 describe('#185 legacy stamp migration via initLoop', () => {
   let tmp;
   let home;
@@ -120,7 +146,7 @@ describe('#185 legacy stamp migration via initLoop', () => {
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(cwd, 'SPEC.md'), '# demo\n\nTiny CLI.\n');
     fs.writeFileSync(path.join(cwd, 'AGENTS.md'), '# agents\n');
-    fs.writeFileSync(path.join(cwd, '.agentfleet.json'), JSON.stringify({ project: 'shared' }) + '\n');
+    fs.writeFileSync(path.join(cwd, '.agentfleet.json'), JSON.stringify({ project: PROJECT }) + '\n');
     fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ sessions: [] }, null, 2));
     for (const k of ['HOME', 'AGENTFLEET_HOME', 'AGENTFLEET_TEST_HERMETIC', 'AFLT_HOME_INTERNAL']) prev[k] = process.env[k];
     process.env.HOME = tmp;
@@ -144,29 +170,15 @@ describe('#185 legacy stamp migration via initLoop', () => {
     };
   }
 
-  it('(1) pre-upgrade legacy a, then initLoop a-2: a keeps 2000 and a-2 gets only its delta', async () => {
+  it('(1) pre-upgrade legacy a with project init session, then initLoop a-2: a keeps 2000 and a-2 gets only its delta', async () => {
     const outA = '.agentfleet/loop-a.json';
     const outB = '.agentfleet/loop-a-2.json';
     const sess = 'sess-upgrade-1';
     writeDraft(cwd, goodDraft('loop-a'), outA);
-    registry.add(
-      {
-        id: sess,
-        title: 'loop-init-shared',
-        chatId: 'ch',
-        cwd,
-        engine: 'cursor',
-        status: 'done',
-        tags: ['loop', 'loop-init-shared', 'loop-phase'],
-      },
-      { env: { AGENTFLEET_HOME: home } }
-    );
-    writeTurns(home, sess, [turn('2026-01-01T09:00:00.000Z', 2000)]);
+    registerMainStyleInitSession(home, cwd, sess, 2000);
     writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: sess });
 
-    let draftCall = 0;
     const runAgent = async () => {
-      draftCall += 1;
       writeDraft(cwd, goodDraft('loop-a-2'), outB);
       writeTurns(home, sess, [
         turn('2026-01-01T09:00:00.000Z', 2000),
@@ -204,50 +216,16 @@ describe('#185 legacy stamp migration via initLoop', () => {
     );
   });
 
-  it('(2) two legacy loops a and b then initLoop c: both keep usage (session reconstruction)', async () => {
+  it('(2) two legacy loops a and b, stamp remembers b only: b keeps usage, a is null (unrecoverable on main)', async () => {
     const outA = '.agentfleet/loop-a.json';
     const outB = '.agentfleet/loop-b.json';
     const outC = '.agentfleet/loop-c.json';
     writeDraft(cwd, goodDraft('loop-a'), outA);
     writeDraft(cwd, goodDraft('loop-b'), outB);
-    fs.writeFileSync(path.join(cwd, '.agentfleet', 'manual.json'), '{}\n');
 
-    const sessA = 'sess-a';
-    const sessB = 'sess-b';
-    registry.add(
-      {
-        id: sessA,
-        title: 'loop-init-loop-a',
-        chatId: 'ch-a',
-        cwd,
-        engine: 'cursor',
-        status: 'done',
-        tags: ['loop', 'loop-init-loop-a', 'loop-phase'],
-      },
-      { env: { AGENTFLEET_HOME: home } }
-    );
-    registry.add(
-      {
-        id: sessB,
-        title: 'loop-init-loop-b',
-        chatId: 'ch-b',
-        cwd,
-        engine: 'cursor',
-        status: 'done',
-        tags: ['loop', 'loop-init-loop-b', 'loop-phase'],
-      },
-      { env: { AGENTFLEET_HOME: home } }
-    );
-    writeTurns(home, sessA, [turn('2026-01-01T08:00:00.000Z', 2000)]);
-    writeTurns(home, sessB, [turn('2026-01-01T08:30:00.000Z', 3000)]);
-
-    // Main-branch cwd stamp only remembers the last loop file (b).
-    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outB), sessionId: sessB });
-
-    const runAgent = async () => {
-      writeDraft(cwd, goodDraft('loop-c'), outC);
-      return { code: 0, stdout: '', sessionId: 'sess-new-c' };
-    };
+    const sess = 'sess-project-shared';
+    registerMainStyleInitSession(home, cwd, sess, [turn('2026-01-01T08:30:00.000Z', 5000)]);
+    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outB), sessionId: sess });
 
     const initC = await loopInit.initLoop({
       cwd,
@@ -258,69 +236,132 @@ describe('#185 legacy stamp migration via initLoop', () => {
       noCheck: true,
       dashboard: false,
       runAgent: async () => {
-        registry.add(
-          {
-            id: 'sess-new-c',
-            title: 'loop-init-shared',
-            chatId: 'ch-c',
-            cwd,
-            engine: 'cursor',
-            status: 'done',
-            tags: ['loop', 'loop-init-shared', 'loop-phase'],
-          },
-          { env: { AGENTFLEET_HOME: home } }
-        );
-        writeTurns(home, 'sess-new-c', [turn('2026-01-01T11:00:00.000Z', 500)]);
-        return runAgent();
+        writeDraft(cwd, goodDraft('loop-c'), outC);
+        writeTurns(home, sess, [
+          turn('2026-01-01T08:30:00.000Z', 5000),
+          turn('2026-01-01T11:00:00.000Z', 500),
+        ]);
+        return { code: 0, stdout: '', sessionId: sess };
       },
     });
     assert.equal(initC.ok, true);
 
     const o = opts();
-    assert.deepEqual(
+    assert.equal(
       loopLib.loopPlanUsage(
         { name: 'loop-a', definitionPath: path.join(cwd, outA), definition: { name: 'loop-a', cwd, phases: [] } },
         o
       ),
-      { totalTokens: 2000, runs: 1, accuracy: 'reported', sessionIds: [sessA] }
+      null
     );
     assert.deepEqual(
       loopLib.loopPlanUsage(
         { name: 'loop-b', definitionPath: path.join(cwd, outB), definition: { name: 'loop-b', cwd, phases: [] } },
         o
       ),
-      { totalTokens: 3000, runs: 1, accuracy: 'reported', sessionIds: [sessB] }
+      { totalTokens: 5000, runs: 1, accuracy: 'reported', sessionIds: [sess] }
     );
     assert.deepEqual(
       loopLib.loopPlanUsage(
         { name: 'loop-c', definitionPath: path.join(cwd, outC), definition: { name: 'loop-c', cwd, phases: [] } },
         o
       ),
-      { totalTokens: 500, runs: 1, accuracy: 'reported', sessionIds: ['sess-new-c'] }
+      { totalTokens: 500, runs: 1, accuracy: 'reported', sessionIds: [sess] }
     );
   });
 
-  it('(3) manual loop stays null after legacy migration and new draft', async () => {
+  it('(3) status-only loopPlanUsage does not migrate or null legacy stamp attribution for loop a', () => {
     const outA = '.agentfleet/loop-a.json';
     const outC = '.agentfleet/loop-c.json';
-    const outManual = '.agentfleet/manual.json';
+    writeDraft(cwd, goodDraft('loop-a'), outA);
+    const sess = 'sess-readonly';
+    registerMainStyleInitSession(home, cwd, sess, 2000);
+    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: sess });
+
+    loopInit.recordPlanDraftMapping(
+      {
+        out: path.join(cwd, outC),
+        loopName: 'loop-c',
+        sessionId: sess,
+        usage: { totalTokens: 900, turnCount: 1, accuracy: 'reported' },
+        paths: [path.join(cwd, outC)],
+        cwd,
+      },
+      { home }
+    );
+
+    const o = opts();
+    const stateA = {
+      name: 'loop-a',
+      definitionPath: path.join(cwd, outA),
+      definition: { name: 'loop-a', cwd, phases: [] },
+    };
+    assert.deepEqual(loopLib.loopPlanUsage(stateA, o), {
+      totalTokens: 2000,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [sess],
+    });
+    assert.deepEqual(loopLib.loopPlanUsage(stateA, o), {
+      totalTokens: 2000,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [sess],
+    });
+    const stampStill = loopInit.readLoopInitStamp(cwd, { home });
+    assert.equal(planDraftRealpathOr(stampStill.out), planDraftRealpathOr(path.join(cwd, outA)));
+  });
+
+  it('(4) migrated legacy stamp records definitions copy path when the copy exists', async () => {
+    const outA = '.agentfleet/loop-a.json';
+    const outB = '.agentfleet/loop-b.json';
+    writeDraft(cwd, goodDraft('loop-a'), outA);
+    const sess = 'sess-def-copy';
+    registerMainStyleInitSession(home, cwd, sess, 1500);
+    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: sess });
+
+    const copyPath = path.join(home, 'loops', 'definitions', 'loop-a.json');
+    fs.mkdirSync(path.dirname(copyPath), { recursive: true });
+    fs.copyFileSync(path.join(cwd, outA), copyPath);
+
+    await loopInit.initLoop({
+      cwd,
+      home,
+      out: outB,
+      engine: 'cursor',
+      model: 'auto',
+      noCheck: true,
+      dashboard: false,
+      runAgent: async () => {
+        writeDraft(cwd, goodDraft('loop-b'), outB);
+        return { code: 0, stdout: '', sessionId: sess };
+      },
+    });
+
+    const mapping = loopInit.findPlanDraftMappingForDefinitionPath(path.join(cwd, outA), { home });
+    assert.ok(mapping);
+    assert.ok(mapping.paths.includes(planDraftRealpathOr(copyPath)), mapping.paths);
+
+    const o = opts();
+    assert.deepEqual(
+      loopLib.loopPlanUsage(
+        { name: 'loop-a', definitionPath: copyPath, definition: { name: 'loop-a', cwd, phases: [] } },
+        o
+      ),
+      { totalTokens: 1500, runs: 1, accuracy: 'reported', sessionIds: [sess] }
+    );
+  });
+
+  it('(5) manual loop named like the project folder stays null after migration and new draft', async () => {
+    const outA = '.agentfleet/loop-a.json';
+    const outC = '.agentfleet/loop-c.json';
+    const outManual = '.agentfleet/shared.json';
     writeDraft(cwd, goodDraft('loop-a'), outA);
     fs.writeFileSync(path.join(cwd, outManual), '{}\n');
 
-    registry.add(
-      {
-        id: 'sess-m',
-        title: 'loop-init-loop-a',
-        chatId: 'ch',
-        cwd,
-        engine: 'cursor',
-        status: 'done',
-        tags: ['loop', 'loop-init-loop-a', 'loop-phase'],
-      },
-      { env: { AGENTFLEET_HOME: home } }
-    );
-    writeTurns(home, 'sess-m', [turn('2026-01-01T08:00:00.000Z', 111)]);
-    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: 'sess-m' });
+    const sess = 'sess-manual';
+    registerMainStyleInitSession(home, cwd, sess, 111);
+    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: sess });
 
     await loopInit.initLoop({
       cwd,
@@ -332,30 +373,31 @@ describe('#185 legacy stamp migration via initLoop', () => {
       dashboard: false,
       runAgent: async () => {
         writeDraft(cwd, goodDraft('loop-c'), outC);
-        registry.add(
-          {
-            id: 'sess-c',
-            title: 'loop-init-shared',
-            chatId: 'ch2',
-            cwd,
-            engine: 'cursor',
-            status: 'done',
-            tags: ['loop', 'loop-init-shared', 'loop-phase'],
-          },
-          { env: { AGENTFLEET_HOME: home } }
-        );
-        writeTurns(home, 'sess-c', [turn('2026-01-01T09:00:00.000Z', 222)]);
-        return { code: 0, stdout: '', sessionId: 'sess-c' };
+        writeTurns(home, sess, [turn('2026-01-01T09:00:00.000Z', 111), turn('2026-01-01T10:00:00.000Z', 222)]);
+        return { code: 0, stdout: '', sessionId: sess };
       },
     });
 
     const o = opts();
     assert.equal(
       loopLib.loopPlanUsage(
-        { name: 'manual', definitionPath: path.join(cwd, outManual), definition: { name: 'manual', cwd, phases: [] } },
+        {
+          name: 'shared',
+          definitionPath: path.join(cwd, outManual),
+          definition: { name: 'shared', cwd, phases: [] },
+        },
         o
       ),
       null
     );
   });
 });
+
+function planDraftRealpathOr(p) {
+  const loopInit = require('../lib/loop-init');
+  try {
+    return fs.realpathSync(p);
+  } catch (_) {
+    return path.resolve(String(p));
+  }
+}

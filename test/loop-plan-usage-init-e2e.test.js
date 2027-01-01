@@ -135,8 +135,15 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
     };
   }
 
+  function projectInitSessionTitle() {
+    const cfg = loopInit.readProjectConfig(cwd);
+    const projectName = cfg.project || cfg.name || path.basename(cwd);
+    return `loop-init-${loopInit.slugName(projectName)}`;
+  }
+
   function makeRunAgent(sessionId, tokens, loopName, outRel) {
     let registryDone = false;
+    const initTitle = projectInitSessionTitle();
     return async () => {
       writeDraft(cwd, goodDraft(loopName), outRel);
       if (!registryDone) {
@@ -144,12 +151,12 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
         registry.add(
           {
             id: sessionId,
-            title: `loop-init-${loopName}`,
+            title: initTitle,
             chatId: `chat-${sessionId}`,
             cwd,
             engine: 'cursor',
             status: 'done',
-            tags: ['loop', `loop-init-${loopName}`, 'loop-phase'],
+            tags: ['loop', initTitle, 'loop-phase'],
           },
           { env: { AGENTFLEET_HOME: home } }
         );
@@ -160,10 +167,38 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
   }
 
   it('drafts loop-a then loop-a-2 in the same folder: each loop status sees only its plan usage', async () => {
+    const sharedId = 'sess-shared-ab';
     const outA = '.agentfleet/loop-a.json';
     const outB = '.agentfleet/loop-a-2.json';
-    const pj = path.join(cwd, '.agentfleet.json');
-    if (fs.existsSync(pj)) fs.unlinkSync(pj);
+    const initTitle = projectInitSessionTitle();
+    let turnList = [];
+    let draftCall = 0;
+    const runAgent = async () => {
+      draftCall += 1;
+      const isA = draftCall === 1;
+      const loopName = isA ? 'loop-a' : 'loop-a-2';
+      const outRel = isA ? outA : outB;
+      writeDraft(cwd, goodDraft(loopName), outRel);
+      const tokens = 2000;
+      turnList.push(turn(isA ? '2026-01-01T10:00:00.000Z' : '2026-01-01T11:00:00.000Z', tokens));
+      if (turnList.length === 1) {
+        registry.add(
+          {
+            id: sharedId,
+            title: initTitle,
+            chatId: 'chat-shared',
+            cwd,
+            engine: 'cursor',
+            status: 'done',
+            tags: ['loop', initTitle, 'loop-phase'],
+          },
+          { env: { AGENTFLEET_HOME: home } }
+        );
+      }
+      writeTurns(home, sharedId, turnList);
+      return { code: 0, stdout: '', sessionId: sharedId };
+    };
+
     const initA = await loopInit.initLoop({
       cwd,
       home,
@@ -172,7 +207,7 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       model: 'auto',
       noCheck: true,
       dashboard: false,
-      runAgent: makeRunAgent('sess-a', 2000, 'loop-a', outA),
+      runAgent,
     });
     assert.equal(initA.ok, true, (initA.errors || []).join('; '));
 
@@ -184,7 +219,7 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       model: 'auto',
       noCheck: true,
       dashboard: false,
-      runAgent: makeRunAgent('sess-b', 4000, 'loop-a-2', outB),
+      runAgent,
     });
     assert.equal(initB.ok, true, (initB.errors || []).join('; '));
 
@@ -203,13 +238,13 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       totalTokens: 2000,
       runs: 1,
       accuracy: 'reported',
-      sessionIds: ['sess-a'],
+      sessionIds: [sharedId],
     });
     assert.deepEqual(loopLib.loopPlanUsage(stateB, o), {
-      totalTokens: 4000,
+      totalTokens: 2000,
       runs: 1,
       accuracy: 'reported',
-      sessionIds: ['sess-b'],
+      sessionIds: [sharedId],
     });
   });
 
@@ -391,6 +426,36 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
   it('redrafting the same out under a new loop name does not credit the old loop', async () => {
     const outRel = '.agentfleet/loop.json';
     const outAbs = path.join(cwd, outRel);
+    const sharedId = 'sess-redraft';
+    const initTitle = projectInitSessionTitle();
+    let draftCall = 0;
+    const runAgent = async () => {
+      draftCall += 1;
+      const loopName = draftCall === 1 ? 'loop-a' : 'loop-renamed';
+      writeDraft(cwd, goodDraft(loopName), outRel);
+      if (draftCall === 1) {
+        registry.add(
+          {
+            id: sharedId,
+            title: initTitle,
+            chatId: 'chat-redraft',
+            cwd,
+            engine: 'cursor',
+            status: 'done',
+            tags: ['loop', initTitle, 'loop-phase'],
+          },
+          { env: { AGENTFLEET_HOME: home } }
+        );
+        writeTurns(home, sharedId, [turn('2026-01-01T10:00:00.000Z', 111)]);
+      } else {
+        writeTurns(home, sharedId, [
+          turn('2026-01-01T10:00:00.000Z', 111),
+          turn('2026-01-01T10:05:00.000Z', 111),
+        ]);
+      }
+      return { code: 0, stdout: '', sessionId: sharedId };
+    };
+
     const first = await loopInit.initLoop({
       cwd,
       home,
@@ -399,7 +464,7 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       model: 'auto',
       noCheck: true,
       dashboard: false,
-      runAgent: makeRunAgent('sess-old', 111, 'loop-a', outRel),
+      runAgent,
     });
     assert.equal(first.ok, true);
 
@@ -413,7 +478,7 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       noCheck: true,
       force: true,
       dashboard: false,
-      runAgent: makeRunAgent('sess-new', 222, 'loop-renamed', outRel),
+      runAgent,
     });
     assert.equal(second.ok, true);
 
@@ -430,10 +495,10 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
     };
     assert.equal(loopLib.loopPlanUsage(oldState, o), null);
     assert.deepEqual(loopLib.loopPlanUsage(newState, o), {
-      totalTokens: 222,
+      totalTokens: 111,
       runs: 1,
       accuracy: 'reported',
-      sessionIds: ['sess-new'],
+      sessionIds: [sharedId],
     });
   });
 

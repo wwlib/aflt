@@ -57,7 +57,7 @@ describe('#115 live view: loop steps and plan writing', () => {
   });
 });
 
-describe('#115 loopPlanUsage reads the loop-init session of the loop project', () => {
+describe('#115 loopPlanUsage reads plan-writing usage from the definition by-out record', () => {
   let tmp;
   afterEach(() => {
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
@@ -77,15 +77,33 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
   function build() {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-'));
     const home = path.join(tmp, 'space');
-    const s = (id, title, tags) => ({ id, title, engine: 'cursor', project: 'demo', status: 'done', cwd: '/tmp/demo', tags });
+    const demoCwd = path.join(tmp, 'demo-proj');
+    fs.mkdirSync(demoCwd, { recursive: true });
+    const loopInit = require('../lib/loop-init');
+    const defPath = path.join(demoCwd, loopInit.DEFAULT_OUT);
+    fs.mkdirSync(path.dirname(defPath), { recursive: true });
+    fs.writeFileSync(defPath, '{}\n');
+    const s = (id, title, tags) => ({ id, title, engine: 'cursor', project: 'demo', status: 'done', cwd: demoCwd, tags });
+    const initTitle = `loop-init-${require('../lib/util').normalizeProjectName('demo')}`;
     const sessions = [
-      s('init', 'loop-init-demo', ['loop', 'loop-init-demo', 'loop-phase']),
+      s('init', initTitle, ['loop', initTitle, 'loop-phase']),
       s('root', 'loop-demo', ['loop', 'demo', 'loop-root']),
       s('m0', 'loop-demo-m0', ['loop', 'demo', 'loop-phase']),
       s('other', 'loop-init-other', ['loop', 'loop-init-other', 'loop-phase']),
     ];
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ sessions }, null, 2));
+    const env = { ...process.env, HOME: tmp };
+    loopInit.recordPlanDraftMapping(
+      {
+        loopName: 'demo',
+        out: defPath,
+        cwd: demoCwd,
+        sessionId: 'init',
+        usage: { totalTokens: 1500, turnCount: 2, accuracy: 'reported' },
+      },
+      { home, env }
+    );
     const turns = {
       init: [turn('2026-12-13T22:50:00.000Z', 1000), turn('2026-12-13T22:52:00.000Z', 500)],
       m0: [turn('2026-12-13T22:55:00.000Z', 100), turn('2026-12-13T22:56:00.000Z', 200)],
@@ -98,16 +116,15 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
     const state = {
       name: 'demo',
       status: 'completed',
-      definition: { name: 'demo', project: 'demo', phases: [] },
+      definition: { name: 'demo', project: 'demo', cwd: demoCwd, phases: [] },
       loopRootSessionId: 'root',
       phases: { m0: { sessionId: 'm0' } },
     };
-    return { home, state };
+    return { home, state, env };
   }
 
   it('counts only that session, and loop steps plus plan writing equal what aflt usage counts for them', () => {
-    const { home, state } = build();
-    const env = { ...process.env, HOME: tmp };
+    const { home, state, env } = build();
     const plan = loopLib.loopPlanUsage(state, { home, env });
     assert.deepEqual({ ...plan }, { totalTokens: 1500, runs: 2, accuracy: 'reported', sessionIds: ['init'] });
     const steps = loopLib.loopUsageTotals(state, { home, env });
@@ -117,9 +134,11 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
     assert.equal(records.reduce((n, r) => n + (r.tokens.total || 0), 0), steps.totalTokens + plan.totalTokens);
   });
 
-  it('no loop-init session: null', () => {
-    const { home, state } = build();
-    const noInit = { ...state, definition: { name: 'solo', project: 'solo', phases: [] } };
-    assert.equal(loopLib.loopPlanUsage(noInit, { home, env: { ...process.env, HOME: tmp } }), null);
+  it('no by-out record for the definition: null', () => {
+    const { home, state, env } = build();
+    const soloCwd = path.join(tmp, 'solo-proj');
+    fs.mkdirSync(soloCwd, { recursive: true });
+    const noInit = { ...state, name: 'solo', definition: { name: 'solo', project: 'solo', cwd: soloCwd, phases: [] } };
+    assert.equal(loopLib.loopPlanUsage(noInit, { home, env }), null);
   });
 });

@@ -259,7 +259,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     });
   });
 
-  it('no cwd on the loop: title/tag fallback still finds drafting', () => {
+  it('no stamp or by-out: loop name alone does not attribute the project init session', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');
     const initId = 'init-nocwd';
@@ -273,11 +273,10 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     writeTurns(home, initId, [turn('2026-01-01T11:00:00.000Z', 321)]);
 
     const state = { name: 'legacy', definition: { name: 'legacy', project: 'legacy', phases: [] } };
-    const plan = loopLib.loopPlanUsage(state, opts(home));
-    assert.deepEqual(plan, { totalTokens: 321, runs: 1, accuracy: 'reported', sessionIds: [initId] });
+    assert.equal(loopLib.loopPlanUsage(state, opts(home)), null);
   });
 
-  it('renamed init session is found via loop-init tag when stamp is missing but definition file unknown', () => {
+  it('renamed init session tag without a stamp out path does not attribute usage', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');
     const cwd = path.join(tmp, 'proj');
@@ -294,8 +293,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     writeTurns(home, initId, [turn('2026-01-01T11:30:00.000Z', 55)]);
 
     const state = { name: 'renamed-loop', definition: { name: 'renamed-loop', phases: [] } };
-    const plan = loopLib.loopPlanUsage(state, opts(home));
-    assert.deepEqual(plan, { totalTokens: 55, runs: 1, accuracy: 'reported', sessionIds: [initId] });
+    assert.equal(loopLib.loopPlanUsage(state, opts(home)), null);
   });
 
   it('manual loop in a project that already has by-out records gets null, not title/tag bleed', () => {
