@@ -280,7 +280,9 @@ exit 0
     assert.equal(r.ok, true);
     assert.equal(r.dryRun, true);
     assert.equal(r.resultsDir, expectedResults);
-    assert.deepEqual(r.wouldRun, { cwd: expectedResults, argv: ['--trust'] });
+    assert.equal(r.wouldRun.cwd, expectedResults);
+    assert.deepEqual(r.wouldRun.argv, ['--trust']);
+    assert.ok(r.wouldRun.bin);
     assert.equal(spawns.length, 0);
     const marker = path.join(expectedResults, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER);
     assert.equal(fs.existsSync(marker), false);

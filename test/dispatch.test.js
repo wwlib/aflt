@@ -155,7 +155,7 @@ describe('msg dispatch', () => {
       now: over.now,
       suppressAllowAll: over.suppressAllowAll,
       spawn: over.spawn || spawnOk(calls),
-      resolveBin: (engineName) => `/fake/${engineName}`,
+      resolveBin: over.resolveBin || ((engineName) => `/fake/${engineName}`),
       notify: over.notify,
       sleep: over.sleep || (async () => {}),
       log: (line) => notes.push(line),
@@ -206,9 +206,10 @@ describe('msg dispatch', () => {
     const stubDir = path.join(home, 'grok-bin');
     fs.mkdirSync(stubDir, { recursive: true });
     const unifiedVersion = 'grok 2.0.25 (test) [unified]';
+    const launchBin = path.join(stubDir, 'grok-unified');
     fs.writeFileSync(
-      path.join(stubDir, 'grok'),
-      `#!/bin/sh\ncase "$1" in --version) echo "${unifiedVersion}";; esac\nexit 0\n`,
+      launchBin,
+      `#!/bin/sh\ncase "$1" in --version) echo "${unifiedVersion}";; --trust) exit 0;; esac\nexit 0\n`,
       { mode: 0o755 }
     );
     const outside = path.join(home, 'outside-results');
@@ -219,7 +220,7 @@ describe('msg dispatch', () => {
     const { from, to } = seedPair();
     post(from, to, 'wake me', 'wake');
     const out = await run({
-      env: { AGENTFLEET_CURSOR_BIN: path.join(stubDir, 'grok') },
+      resolveBin: () => launchBin,
     });
     assert.equal(out.calls.length, 0);
     const action = out.result.actions.find((a) => a.sessionId === to.id);

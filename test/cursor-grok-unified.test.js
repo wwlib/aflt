@@ -89,6 +89,15 @@ describe('Grok 2.x unified Cursor CLI', () => {
     assert.equal(cursor.isUnifiedCursorCli(env), true);
   });
 
+  it('does not probe PATH for unified when hermetic and AGENTFLEET_CURSOR_BIN is unset', () => {
+    const bare = { ...process.env, AGENTFLEET_TEST_HERMETIC: '1' };
+    delete bare.AGENTFLEET_CURSOR_BIN;
+    const cursor = freshCursor(bare);
+    cursor.clearCursorBinaryProfileCache();
+    assert.equal(cursor.isUnifiedCursorCli(bare), false);
+    assert.equal(cursor.describeCursorBin(bare).via, 'hermetic-no-cursor-bin');
+  });
+
   it('legacy shim still uses create-chat', async () => {
     const legacyLog = path.join(stubDir, 'legacy.log');
     const legacyBin = path.join(stubDir, 'cursor-agent-legacy');
