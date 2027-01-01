@@ -15,6 +15,57 @@ function projectRoot() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'af-cmdpath-')));
 }
 
+/** Outside the project root and guaranteed not to exist on disk. */
+function missingOutside(root, ...parts) {
+  return path.join(path.dirname(root), 'af-outside-missing', String(process.pid), ...parts);
+}
+
+function buildQaRound3Regression(root) {
+  const out = (name) => missingOutside(root, name);
+  return [
+    { cmd: `sed 'r ${out('etc-x')}' f`, token: out('etc-x') },
+    { cmd: `sed 'w ${out('tmp-x')}' f`, token: out('tmp-x') },
+    { cmd: `sed '1r ${out('etc-x')}' f`, token: out('etc-x') },
+    { cmd: `sed '/re/w ${out('tmp-x')}' f`, token: out('tmp-x') },
+    { cmd: `sed 's/a/b/w ${out('tmp-x')}' f`, token: out('tmp-x') },
+    { cmd: `sed -e "r ${out('read.txt')}" in.txt`, token: out('read.txt') },
+    { cmd: "sed -e's/a/b/' ../outside", token: '../outside' },
+    { cmd: `sh -ec 'cat ${out('etc-x')}'`, token: out('etc-x') },
+    { cmd: `bash -euc 'cat ${out('outside-x')}'`, token: out('outside-x') },
+    { cmd: `sh -c -- 'cat ${out('etc-x')}'`, token: out('etc-x') },
+    { cmd: 'cat /dev/x', token: '/dev/x' },
+    { cmd: 'node /dev/x', token: '/dev/x' },
+    { cmd: 'grep -f /dev/x pat', token: '/dev/x' },
+    { cmd: 'tee /dev/x', token: '/dev/x' },
+    { cmd: 'cmd < /dev/x', token: '/dev/x' },
+  ];
+}
+
+/** One escapingTokens case per sed address/flag form (QA round 4). */
+function buildQaRound4SedForms(root) {
+  const tgt = missingOutside(root, 'sed-target');
+  const templates = [
+    '1,3w FILE',
+    '1,3W FILE',
+    '$w FILE',
+    '1,3r FILE',
+    '1!w FILE',
+    '/re/,/re2/w FILE',
+    's/a/b/gw FILE',
+    's/a/b/gpw FILE',
+    's/a/b/2w FILE',
+    's/a/b/Iw FILE',
+  ];
+  return templates.map((form) => {
+    const script = form.replace(/FILE/g, tgt);
+    return {
+      form,
+      cmd: `sed '${script}' f`,
+      token: tgt,
+    };
+  });
+}
+
 function escTokens(command, root) {
   return escapingTokens(command, root).map((e) => e.token);
 }
@@ -147,25 +198,6 @@ const FILE_OPERAND_REGRESSION = [
   { cmd: 'npm test && cat /api/ingest', token: '/api/ingest' },
 ];
 
-/** QA round 3: legacy floor ∪ smart paths; one case per required catch-up. */
-const QA_ROUND3_REGRESSION = [
-  { cmd: "sed 'r /etc/x' f", token: '/etc/x' },
-  { cmd: "sed 'w /tmp/x' f", token: '/tmp/x' },
-  { cmd: "sed '1r /etc/x' f", token: '/etc/x' },
-  { cmd: "sed '/re/w /tmp/x' f", token: '/tmp/x' },
-  { cmd: "sed 's/a/b/w /tmp/x' f", token: '/tmp/x' },
-  { cmd: 'sed -e "r /outside/read.txt" in.txt', token: '/outside/read.txt' },
-  { cmd: "sed -e's/a/b/' ../outside", token: '../outside' },
-  { cmd: "sh -ec 'cat /etc/x'", token: '/etc/x' },
-  { cmd: "bash -euc 'cat /outside/x'", token: '/outside/x' },
-  { cmd: "sh -c -- 'cat /etc/x'", token: '/etc/x' },
-  { cmd: 'cat /dev/x', token: '/dev/x' },
-  { cmd: 'node /dev/x', token: '/dev/x' },
-  { cmd: 'grep -f /dev/x pat', token: '/dev/x' },
-  { cmd: 'tee /dev/x', token: '/dev/x' },
-  { cmd: 'cmd < /dev/x', token: '/dev/x' },
-];
-
 describe('loop eval command path operands (#186)', () => {
   it('allowlist module removed', () => {
     assert.equal(
@@ -177,13 +209,34 @@ describe('loop eval command path operands (#186)', () => {
   it('architecture: legacy floor union smart paths (QA round 3 regressions)', () => {
     const root = projectRoot();
     try {
-      assert.ok(QA_ROUND3_REGRESSION.length >= 14, `cases ${QA_ROUND3_REGRESSION.length}`);
-      for (const { cmd, token } of QA_ROUND3_REGRESSION) {
+      const qa3 = buildQaRound3Regression(root);
+      assert.ok(qa3.length >= 14, `cases ${qa3.length}`);
+      for (const { cmd, token } of qa3) {
         const esc = escTokens(cmd, root);
         assert.ok(esc.includes(token), `${JSON.stringify(cmd)} => [${esc.join(', ')}]`);
       }
       assert.deepEqual(escTokens('npm test > /dev/null', root), []);
       assert.deepEqual(escTokens('echo ok 2> /dev/stderr', root), []);
+      assert.deepEqual(escTokens('cat /dev/null > /dev/null', root), []);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('QA round 4: sed address forms with r/w/W keep file targets flagged', () => {
+    const root = projectRoot();
+    try {
+      const forms = buildQaRound4SedForms(root);
+      assert.equal(forms.length, 10, `sed form count ${forms.length}`);
+      for (const { form, cmd, token } of forms) {
+        const esc = escTokens(cmd, root);
+        assert.ok(esc.includes(token), `form ${form}: ${JSON.stringify(cmd)} => [${esc.join(', ')}]`);
+      }
+      const tgt = missingOutside(root, 'sed-e');
+      assert.ok(
+        escTokens(`sed -e '1,3w ${tgt}' f`, root).includes(tgt),
+        'attached -e sed script with w'
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -335,6 +388,7 @@ describe('loop eval command path operands (#186)', () => {
         { cmd: 'grep --regexp=outsidepat /outside/file.txt', token: '/outside/file.txt' },
         { cmd: 'grep -f /outside/pat.txt /outside/file.txt', tokens: ['/outside/pat.txt', '/outside/file.txt'] },
         { cmd: 'grep -nf /outside/pat.txt', token: '/outside/pat.txt' },
+        { cmd: 'awk -W ../outside/file', token: '../outside/file' },
         { cmd: 'rg --ignore-file /outside/ignore /outside/dir', token: '/outside/ignore' },
         { cmd: 'bash /outside/script.sh', token: '/outside/script.sh' },
         {
