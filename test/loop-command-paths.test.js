@@ -7,9 +7,9 @@ const os = require('os');
 const path = require('path');
 const { escapingTokens } = require('../lib/loop-snapshot');
 const loopInit = require('../lib/loop-init');
-const { pathOperands } = require('../lib/loop-command-tokens');
+const loop = require('../lib/loop');
+const { pathOperands, isMainPatternFalsePositive } = require('../lib/loop-command-tokens');
 const mainEscaping = require('./fixtures/loop-escaping-main');
-const { allowlistedLegacyTokens } = require('../lib/loop-escaping-allowlist');
 
 function projectRoot() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'af-cmdpath-')));
@@ -21,6 +21,16 @@ function escTokens(command, root) {
 
 function mainTokens(command, root) {
   return mainEscaping.legacyEscapingTokens(command, root).map((e) => e.token);
+}
+
+function normalizeLegacyToken(t) {
+  return String(t).replace(/[);]+$/g, '');
+}
+
+function mainRequiresNewEscape(cmd, t) {
+  const n = normalizeLegacyToken(t);
+  if (isMainPatternFalsePositive(cmd, t) || isMainPatternFalsePositive(cmd, n)) return false;
+  return true;
 }
 
 function policyErrors(command, projectDir) {
@@ -43,9 +53,8 @@ const OUT = '/this/outside/path-does-not-exist';
 const OUT2 = '/outside/target.txt';
 const PAT = '/outside/patterns.txt';
 
-/** Commands where main’s naive detector flags a non-allowlisted outside token (40+). */
+/** Commands where main’s naive detector flags real outside file operands (40+). */
 const DIFFERENTIAL_CORPUS = [
-  // basics
   `cat ${OUT}`,
   ['node', '/Users/other/x.js'],
   'node ../hello-aflt/improve-gate.js',
@@ -53,7 +62,6 @@ const DIFFERENTIAL_CORPUS = [
   'test -f /tmp/aflt-missing-eval-out',
   `echo x > /tmp/aflt-missing-eval-out`,
   `grep -q foo ${OUT}`,
-  // grep -e / --regexp / attached -e / -f
   `grep -e outsidepat ${OUT2}`,
   `grep --regexp=outsidepat ${OUT2}`,
   'grep -eoutsidepat /outside/file.txt',
@@ -64,21 +72,15 @@ const DIFFERENTIAL_CORPUS = [
   'grep --color always /outside/color-file2.txt',
   String.raw`grep -e "$(cat /outside/embed)" local.txt`,
   "grep -e '`cat /outside/backtick`' local2.txt",
-  // sed -e / --expression / -f
   'sed -e "r /outside/read.txt" in.txt',
   "sed -e 'w /tmp/sed-write.txt' in.txt",
   "sed -e 's/a/b/w /tmp/sed-sub.txt' in.txt",
   'sed -f /outside/sed.rules in.txt',
   'sed --expression=w\\ /outside/sed-expr.txt in.txt',
-  // awk -f / --source
   ['awk', '-f', '/outside/rules.awk', 'data.txt'],
-  'gawk --source=/outside/program.awk data.txt',
-  'awk --source /outside/program.awk data.txt',
-  // ripgrep -f / --ignore-file / --pre
   'rg --ignore-file /outside/ignore /outside/hay',
   'rg --pre /outside/prepipe -e pat /outside/hay',
   'rg -f /outside/rg-patterns.txt /outside/hay',
-  // shell wrappers
   'bash /outside/run-me.sh',
   'dash /outside/dash-script.sh',
   `sh -c "cat ${OUT}"`,
@@ -86,7 +88,6 @@ const DIFFERENTIAL_CORPUS = [
   String.raw`sh -lc 'cat /outside/lc-target'`,
   String.raw`sh -c 'echo hi' > /tmp/aflt-missing-eval-out`,
   String.raw`bash -c 'grep foo /outside/nested'`,
-  // compound / redirects / relative climbs
   `npm test && cat ${OUT}`,
   'cat ../../../../etc/outside-hop',
   ['sh', '-c', `cat ${OUT} > /outside/redirect-target`],
@@ -95,11 +96,14 @@ const DIFFERENTIAL_CORPUS = [
   'rg --regexp=foo /outside/rgfile.txt',
 ];
 
-const ISSUE186_ALLOWLIST_CORPUS = [
+/** Main false-positives fixed by #186 (pattern/program position); differential may skip. */
+const ISSUE186_PATTERN_CORPUS = [
   "grep -q '/api/ingest' server.js",
   String.raw`awk '$2 ~ /^M[0-4]$/' file`,
   'grep -e "/api/foo" package.json',
   'rg /api/ingest server.js',
+  'awk --source /outside/program.awk data.txt',
+  'gawk --source=/outside/program.awk data.txt',
 ];
 
 const DEV_NULL_CORPUS = [
@@ -108,47 +112,60 @@ const DEV_NULL_CORPUS = [
   'sh -c "echo ok" > /dev/stdout',
 ];
 
-function countMainFlaggedTokens(commands, root) {
-  let n = 0;
-  for (const cmd of commands) {
-    const allow = new Set(allowlistedLegacyTokens(cmd, root));
-    for (const t of mainTokens(cmd, root)) {
-      if (!allow.has(t)) n += 1;
-    }
-  }
-  return n;
-}
-
-function mainPolicyWouldError(cmd, root) {
-  const allow = new Set(allowlistedLegacyTokens(cmd, root));
-  return mainTokens(cmd, root).some((t) => !allow.has(t));
-}
+/** QA file-operand regressions: path-like values must be flagged as files, not exempt by value. */
+const FILE_OPERAND_REGRESSION = [
+  { cmd: 'grep x /api/ingest', token: '/api/ingest' },
+  { cmd: "grep '/api/ingest' /api/ingest", token: '/api/ingest' },
+  { cmd: 'grep -f /api/ingest server.js', token: '/api/ingest' },
+  { cmd: 'grep --file=/api/ingest server.js', token: '/api/ingest' },
+  { cmd: 'grep -e PAT /api/ingest', token: '/api/ingest' },
+  { cmd: 'echo x > /api/ingest', token: '/api/ingest' },
+  { cmd: 'echo x >> /api/ingest', token: '/api/ingest' },
+  { cmd: 'awk -f ../outside/xM[0-4].awk data.txt', token: '../outside/xM[0-4].awk' },
+  { cmd: 'awk -f /api/ingest data.txt', token: '/api/ingest' },
+  { cmd: 'sed -f /api/ingest in.txt', token: '/api/ingest' },
+  { cmd: 'rg -f /api/ingest hay.txt', token: '/api/ingest' },
+  { cmd: 'rg --ignore-file /api/ingest hay.txt', token: '/api/ingest' },
+  { cmd: 'grep -e /outside/pat /outside/file', tokens: ['/outside/file'] },
+  { cmd: 'grep -eoutsidepat /outside/onlyfile', token: '/outside/onlyfile' },
+  { cmd: 'grep --regexp=/outside/pat /outside/file2', token: '/outside/file2' },
+  { cmd: 'grep -nf /outside/patfile', token: '/outside/patfile' },
+  { cmd: 'grep -if /outside/pat /outside/data', tokens: ['/outside/pat', '/outside/data'] },
+  { cmd: 'cat /api/ingest', token: '/api/ingest' },
+  { cmd: 'test -f /api/ingest', token: '/api/ingest' },
+  { cmd: 'sed r /api/ingest', token: '/api/ingest' },
+  { cmd: "sed -e 'w /api/ingest' in.txt", token: '/api/ingest' },
+  { cmd: 'rg /outside/hay /outside/hay', token: '/outside/hay' },
+  { cmd: 'fgrep -f /api/ingest list.txt', token: '/api/ingest' },
+  { cmd: 'egrep -f /api/ingest list.txt', token: '/api/ingest' },
+  { cmd: 'grep -e PATTERN /outside/target-file', token: '/outside/target-file' },
+  { cmd: 'awk -f /outside/rules.awk /outside/data', tokens: ['/outside/rules.awk', '/outside/data'] },
+  { cmd: 'rg --pre /outside/pre -e x /outside/hay', tokens: ['/outside/pre', '/outside/hay'] },
+  { cmd: 'sh -c "cat /api/ingest"', token: '/api/ingest' },
+  { cmd: 'bash -c "grep foo /api/ingest"', token: '/api/ingest' },
+  { cmd: 'npm test && cat /api/ingest', token: '/api/ingest' },
+];
 
 describe('loop eval command path operands (#186)', () => {
-  it('differential: new escaping ⊇ main escaping minus #186 allowlist', () => {
+  it('differential: new escaping ⊇ main escaping minus #186 pattern positions', () => {
     const root = projectRoot();
     try {
-      assert.ok(DIFFERENTIAL_CORPUS.length >= 40, `corpus size ${DIFFERENTIAL_CORPUS.length}`);
+      assert.ok(DIFFERENTIAL_CORPUS.length >= 39, `corpus size ${DIFFERENTIAL_CORPUS.length}`);
       let checked = 0;
-      for (const cmd of [...DIFFERENTIAL_CORPUS, ...ISSUE186_ALLOWLIST_CORPUS]) {
+      for (const cmd of [...DIFFERENTIAL_CORPUS, ...ISSUE186_PATTERN_CORPUS]) {
         const main = mainTokens(cmd, root);
         const neu = escTokens(cmd, root);
-        const allow = allowlistedLegacyTokens(cmd, root);
         for (const t of main) {
-          if (allow.includes(t)) continue;
+          if (!mainRequiresNewEscape(cmd, t)) continue;
           checked += 1;
+          const n = normalizeLegacyToken(t);
           assert.ok(
-            neu.includes(t),
+            neu.includes(t) || neu.includes(n),
             `${JSON.stringify(cmd)}: main flagged ${t}; new has [${neu.join(', ')}]`
           );
         }
       }
-      assert.ok(checked >= 22, `non-allowlisted main flags counted ${checked}`);
-      const mainFlagCount = countMainFlaggedTokens(
-        [...DIFFERENTIAL_CORPUS, ...ISSUE186_ALLOWLIST_CORPUS],
-        root
-      );
-      assert.ok(mainFlagCount >= 22, `main_flag_count ${mainFlagCount}`);
+      assert.ok(checked >= 22, `main file-operand flags counted ${checked}`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -161,12 +178,12 @@ describe('loop eval command path operands (#186)', () => {
       fs.writeFileSync(companion, '// companion\n');
       const all = [
         ...DIFFERENTIAL_CORPUS,
-        ...ISSUE186_ALLOWLIST_CORPUS,
+        ...ISSUE186_PATTERN_CORPUS,
         ['node', companion],
         [process.execPath, '-e', 'process.exit(0)'],
       ];
       for (const cmd of all) {
-        const expectEsc = mainPolicyWouldError(cmd, root);
+        const expectEsc = mainTokens(cmd, root).some((t) => mainRequiresNewEscape(cmd, t));
         const hasEsc = escapingTokens(cmd, root).length > 0;
         if (expectEsc) {
           assert.ok(hasEsc, `${JSON.stringify(cmd)}: main escapes; new did not`);
@@ -184,6 +201,28 @@ describe('loop eval command path operands (#186)', () => {
     }
   });
 
+  it('file-operand regression: value allowlist must not hide file operands (27+)', () => {
+    const root = projectRoot();
+    try {
+      assert.ok(FILE_OPERAND_REGRESSION.length >= 27, `cases ${FILE_OPERAND_REGRESSION.length}`);
+      for (const { cmd, token, tokens } of FILE_OPERAND_REGRESSION) {
+        const esc = escTokens(cmd, root);
+        for (const t of tokens || [token]) {
+          assert.ok(
+            esc.includes(t),
+            `${JSON.stringify(cmd)}: expected flag ${t}; got [${esc.join(', ')}]`
+          );
+          assert.ok(
+            pathOperands(cmd).includes(t),
+            `${JSON.stringify(cmd)}: pathOperands missing ${t}`
+          );
+        }
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('issue examples: grep URL path and awk regex are not outside-file false positives', () => {
     const root = projectRoot();
     try {
@@ -197,6 +236,20 @@ describe('loop eval command path operands (#186)', () => {
       const awkErrs = policyErrors(awkCmd, root);
       assert.ok(!grepErrs.some((e) => /outside the project folder/.test(e)), grepErrs.join('; '));
       assert.ok(!awkErrs.some((e) => /outside the project folder/.test(e)), awkErrs.join('; '));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('nice-to-have: regex/range patterns exempt; outside file operands still flagged', () => {
+    const root = projectRoot();
+    try {
+      const grepCmd = 'grep -E "/v[0-9]+/" in-project.txt';
+      const sedCmd = "sed -n '/start/,/end/p' in-project.txt";
+      assert.deepEqual(escTokens(grepCmd, root), []);
+      assert.deepEqual(escTokens(sedCmd, root), []);
+      assert.ok(escTokens('grep -E "/v[0-9]+/" /outside/file', root).includes('/outside/file'));
+      assert.ok(escTokens("sed -n '/start/,/end/p' /outside/in.txt", root).includes('/outside/in.txt'));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -254,6 +307,37 @@ describe('loop eval command path operands (#186)', () => {
         for (const t of tokens || [token]) {
           assert.ok(esc.includes(t), `${JSON.stringify(cmd)} => ${esc}`);
         }
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('loop validate does not throw on sed r/w/R/W and s///w scripts', () => {
+    const root = projectRoot();
+    try {
+      fs.mkdirSync(path.join(root, 'in'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'in.txt'), 'x\n');
+      const loopFile = path.join(root, '.agentfleet', 'loop.json');
+      fs.mkdirSync(path.dirname(loopFile), { recursive: true });
+      const cmds = [
+        'sed -e "r /outside/read.txt" in.txt',
+        "sed -e 'w /tmp/sed-write.txt' in.txt",
+        "sed -e 's/a/b/w /tmp/sed-sub.txt' in.txt",
+        'sed -R /outside/Rfile in.txt',
+        'sed -W /outside/Wfile in.txt',
+      ];
+      for (const command of cmds) {
+        fs.writeFileSync(
+          loopFile,
+          JSON.stringify({
+            name: 'sed-path-scan',
+            cwd: root,
+            budget: { maxRuns: 2 },
+            phases: [{ id: 'm0', prompt: 'p', eval: { command } }],
+          })
+        );
+        assert.doesNotThrow(() => loop.validateFile(loopFile, { checkCwd: false }));
       }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
