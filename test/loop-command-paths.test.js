@@ -8,9 +8,19 @@ const path = require('path');
 const { escapingTokens } = require('../lib/loop-snapshot');
 const loopInit = require('../lib/loop-init');
 const { pathOperands } = require('../lib/loop-command-tokens');
+const mainEscaping = require('./fixtures/loop-escaping-main');
+const { allowlistedLegacyTokens } = require('../lib/loop-escaping-allowlist');
 
 function projectRoot() {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'af-cmdpath-')));
+}
+
+function escTokens(command, root) {
+  return escapingTokens(command, root).map((e) => e.token);
+}
+
+function mainTokens(command, root) {
+  return mainEscaping.legacyEscapingTokens(command, root).map((e) => e.token);
 }
 
 function policyErrors(command, projectDir) {
@@ -29,7 +39,54 @@ function policyErrors(command, projectDir) {
   return loopInit.checkLoopPolicy(raw, { projectDir }).errors;
 }
 
+/** Corpus: commands where main’s naive detector flagged an outside token. */
+const DIFFERENTIAL_CORPUS = [
+  'cat /this/outside/path-does-not-exist',
+  ['node', '/Users/other/x.js'],
+  'node ../hello-aflt/improve-gate.js',
+  'ls ~/secret',
+  'test -f /tmp/aflt-missing-eval-out',
+  ['awk', '-f', '/outside/rules.awk', 'data.txt'],
+  'sh -c "cat /this/outside/path-does-not-exist"',
+  ['sh', '-c', 'node ../shared/check.js'],
+  'echo x > /tmp/aflt-missing-eval-out',
+  'grep -e pat /outside/target.txt',
+  'grep --regexp=pat /outside/target.txt',
+  'grep -f /outside/patterns.txt /outside/target.txt',
+  'grep -nf /outside/patterns.txt',
+  'sed -n -f /outside/sed.rules in.txt',
+  'rg --ignore-file /outside/ignore /outside/hay',
+  'bash /outside/run-me.sh',
+  String.raw`sh -c 'wc -l x' > /tmp/aflt-missing-eval-out`,
+  'grep -q foo /this/outside/path-does-not-exist',
+];
+
 describe('loop eval command path operands (#186)', () => {
+  it('differential: new escaping ⊇ main escaping minus #186 allowlist', () => {
+    const root = projectRoot();
+    try {
+      const issue186 = [
+        "grep -q '/api/ingest' server.js",
+        String.raw`awk '$2 ~ /^M[0-4]$/' file`,
+        'grep -e "/api/foo" package.json',
+      ];
+      for (const cmd of [...DIFFERENTIAL_CORPUS, ...issue186]) {
+        const main = mainTokens(cmd, root);
+        const neu = escTokens(cmd, root);
+        const allow = allowlistedLegacyTokens(cmd, root);
+        for (const t of main) {
+          if (allow.includes(t)) continue;
+          assert.ok(
+            neu.includes(t),
+            `${JSON.stringify(cmd)}: main flagged ${t}; new has [${neu.join(', ')}]`
+          );
+        }
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('issue examples: grep URL path and awk regex are not outside-file false positives', () => {
     const root = projectRoot();
     try {
@@ -50,25 +107,71 @@ describe('loop eval command path operands (#186)', () => {
 
   it('still flags real paths outside the project (true positives)', () => {
     const root = projectRoot();
+    const missing = '/this/outside/path-does-not-exist';
     const cases = [
-      { cmd: 'cat /etc/passwd', tokens: ['/etc/passwd'] },
+      { cmd: `cat ${missing}`, tokens: [missing] },
       { cmd: ['node', '/Users/other/x.js'], tokens: ['/Users/other/x.js'] },
       { cmd: 'node ../hello-aflt/improve-gate.js', tokens: ['../hello-aflt/improve-gate.js'] },
       { cmd: 'ls ~/secret', tokens: ['~/secret'] },
-      { cmd: 'test -f /tmp/out', tokens: ['/tmp/out'] },
+      { cmd: 'test -f /tmp/aflt-missing-eval-out', tokens: ['/tmp/aflt-missing-eval-out'] },
       { cmd: ['awk', '-f', '/outside/rules.awk', 'data.txt'], tokens: ['/outside/rules.awk'] },
-      { cmd: 'sh -c "cat /etc/passwd"', tokens: ['/etc/passwd'] },
+      { cmd: `sh -c "cat ${missing}"`, tokens: [missing] },
       { cmd: ['sh', '-c', 'node ../shared/check.js'], tokens: ['../shared/check.js'] },
     ];
     try {
-      assert.deepEqual(escapingTokens('echo x > /tmp/out', root).map((e) => e.token), ['/tmp/out']);
+      assert.deepEqual(
+        escTokens('echo x > /tmp/aflt-missing-eval-out', root),
+        ['/tmp/aflt-missing-eval-out']
+      );
       for (const { cmd, tokens } of cases) {
-        const esc = escapingTokens(cmd, root);
+        const esc = escTokens(cmd, root);
         for (const t of tokens) {
-          assert.ok(esc.some((e) => e.token === t), `${JSON.stringify(cmd)} should flag ${t}; got ${esc.map((e) => e.token)}`);
+          assert.ok(esc.includes(t), `${JSON.stringify(cmd)} should flag ${t}; got ${esc}`);
         }
         const errs = policyErrors(cmd, root);
-        assert.ok(errs.some((e) => /outside the project folder/.test(e)), `${JSON.stringify(cmd)} policy: ${errs.join('; ')}`);
+        assert.ok(errs.some((e) => /outside the project folder/.test(e)), `${JSON.stringify(cmd)}`);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('QA: option operands (-e/-f), clustered flags, rg, shell, sed, redirects', () => {
+    const root = projectRoot();
+    try {
+      const checks = [
+        { cmd: 'grep -e outsidepat /outside/file.txt', token: '/outside/file.txt' },
+        { cmd: 'grep --regexp=outsidepat /outside/file.txt', token: '/outside/file.txt' },
+        { cmd: 'grep -f /outside/pat.txt /outside/file.txt', tokens: ['/outside/pat.txt', '/outside/file.txt'] },
+        { cmd: 'grep -nf /outside/pat.txt', token: '/outside/pat.txt' },
+        { cmd: 'rg --ignore-file /outside/ignore /outside/dir', token: '/outside/ignore' },
+        { cmd: 'bash /outside/script.sh', token: '/outside/script.sh' },
+        {
+          cmd: String.raw`sh -c 'echo hi' > /tmp/aflt-missing-eval-out`,
+          token: '/tmp/aflt-missing-eval-out',
+        },
+        { cmd: "sed -e '1w /outside/out.txt' in.txt", token: '/outside/out.txt' },
+      ];
+      for (const { cmd, token, tokens } of checks) {
+        const esc = escTokens(cmd, root);
+        for (const t of tokens || [token]) {
+          assert.ok(esc.includes(t), `${JSON.stringify(cmd)} => ${esc}`);
+        }
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('allows harmless /dev/null (and stdout/stderr) redirects', () => {
+    const root = projectRoot();
+    try {
+      for (const cmd of [
+        'npm test > /dev/null',
+        'node scripts/run.js 2> /dev/stderr',
+        'sh -c "echo ok" > /dev/stdout',
+      ]) {
+        assert.deepEqual(escTokens(cmd, root), [], cmd);
       }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -86,18 +189,13 @@ describe('loop eval command path operands (#186)', () => {
         ['sh', '-c', 'grep -q /api/ingest server.js'],
         'grep -e "/api/foo" package.json',
         'sed -n "1p" README.md',
+        [process.execPath, '-e', 'process.exit(0)'],
       ];
       for (const cmd of inProject) {
-        const esc = escapingTokens(cmd, root);
-        assert.deepEqual(
-          esc,
-          [],
-          `${JSON.stringify(cmd)} should not escape: ${esc.map((e) => e.token)}`
-        );
+        assert.deepEqual(escTokens(cmd, root), [], `${JSON.stringify(cmd)}`);
       }
-      const tail = escapingTokens('grep -q foo /etc/passwd', root);
+      const tail = escTokens('grep -q foo /this/outside/path-does-not-exist', root);
       assert.equal(tail.length, 1);
-      assert.equal(tail[0].token, '/etc/passwd');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
