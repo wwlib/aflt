@@ -42,6 +42,15 @@ function freshCursor(env) {
   return require('../lib/cursor');
 }
 
+function realResultsDir(spaceHome) {
+  const p = path.join(spaceHome, 'results');
+  try {
+    return fs.realpathSync(p);
+  } catch (_) {
+    return path.resolve(p);
+  }
+}
+
 describe('Grok unified space results trust (#183)', () => {
   let tmp;
   let stubDir;
@@ -80,7 +89,7 @@ describe('Grok unified space results trust (#183)', () => {
 
   it('unified CLI runs grok --trust only inside the space results directory', () => {
     const cursor = freshCursor(env);
-    const expectedResults = path.join(spaceHome, 'results');
+    const expectedResults = realResultsDir(spaceHome);
     const r = cursor.ensureUnifiedSpaceResultsTrusted({
       spaceHome,
       env,
@@ -205,10 +214,10 @@ describe('Grok unified space results trust (#183)', () => {
     fs.mkdirSync(path.join(nested, 'results'), { recursive: true });
     const viaDotDot = path.join(spaceHome, 'inner', '..', 'inner');
     const resultsDir = cursor.resolveTrustedSpaceResultsDir(viaDotDot);
-    assert.equal(resultsDir, path.join(nested, 'results'));
+    assert.equal(resultsDir, realResultsDir(nested));
     const escapeHome = path.join(spaceHome, 'inner', '..', '..', path.basename(spaceHome), 'inner');
     const escaped = cursor.resolveTrustedSpaceResultsDir(escapeHome);
-    assert.equal(escaped, path.join(nested, 'results'));
+    assert.equal(escaped, realResultsDir(nested));
   });
 
   it('rejects a symlinked space home parent that widens results outside the link target', () => {
@@ -219,7 +228,7 @@ describe('Grok unified space results trust (#183)', () => {
     fs.mkdirSync(linkParent, { recursive: true });
     fs.symlinkSync(realSpace, path.join(linkParent, 'linked'));
     const resultsDir = cursor.resolveTrustedSpaceResultsDir(path.join(linkParent, 'linked'));
-    assert.equal(resultsDir, path.join(realSpace, 'results'));
+    assert.equal(resultsDir, realResultsDir(realSpace));
     const outside = path.join(tmp, 'other-results');
     fs.mkdirSync(outside, { recursive: true });
     fs.rmSync(path.join(realSpace, 'results'), { recursive: true, force: true });
@@ -257,13 +266,14 @@ exit 0
     const log = fs.readFileSync(interactiveLog, 'utf8');
     assert.match(log, /trust cwd=.*\/results/);
     assert.match(log, /--resume/);
-    const resultsDir = path.join(spaceHome, 'results');
-    assert.ok(fs.existsSync(path.join(resultsDir, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER)));
+    assert.ok(
+      fs.existsSync(path.join(realResultsDir(spaceHome), cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER))
+    );
   });
 
   it('dry-run does not spawn or write a marker', () => {
     const cursor = freshCursor(env);
-    const resultsDir = path.join(spaceHome, 'results');
+    const expectedResults = realResultsDir(spaceHome);
     const r = cursor.ensureUnifiedSpaceResultsTrusted({
       spaceHome,
       env,
@@ -272,10 +282,10 @@ exit 0
     });
     assert.equal(r.ok, true);
     assert.equal(r.dryRun, true);
-    assert.equal(r.resultsDir, resultsDir);
-    assert.deepEqual(r.wouldRun, { cwd: resultsDir, argv: ['--trust'] });
+    assert.equal(r.resultsDir, expectedResults);
+    assert.deepEqual(r.wouldRun, { cwd: expectedResults, argv: ['--trust'] });
     assert.equal(spawns.length, 0);
-    const marker = path.join(resultsDir, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER);
+    const marker = path.join(expectedResults, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER);
     assert.equal(fs.existsSync(marker), false);
   });
 });
