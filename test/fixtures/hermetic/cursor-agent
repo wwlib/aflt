@@ -1,0 +1,7 @@
+#!/bin/sh
+# Hermetic default: legacy Cursor-shaped version (not [unified]); never used when AGENTFLEET_CURSOR_BIN is set.
+case "$1" in
+  --version) echo "cursor-agent 0.42.0 test-stub"; exit 0 ;;
+esac
+echo "hermetic cursor-agent stub refused: $*" >&2
+exit 1
