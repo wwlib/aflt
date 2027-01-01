@@ -40,7 +40,8 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     };
   }
 
-  function writeStamp(home, cwd, sessionId, outAbs) {
+  function writeStamp(home, cwd, sessionId, outAbs, loopName) {
+    const out = path.resolve(String(outAbs));
     const hash = crypto.createHash('sha256').update(path.resolve(cwd)).digest('hex').slice(0, 16);
     const dir = path.join(home, 'loop-init');
     fs.mkdirSync(dir, { recursive: true });
@@ -49,10 +50,13 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
       JSON.stringify({
         sessionId,
         fingerprint: 'x',
-        out: path.resolve(String(outAbs)),
+        out,
         at: '2026-01-01T00:00:00.000Z',
       }) + '\n'
     );
+    if (loopName) {
+      loopInit.recordPlanDraftMapping({ out, loopName, sessionId, paths: [out] }, { home });
+    }
   }
 
   function writeTurns(home, id, list) {
@@ -107,7 +111,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
       )
     );
     writeTurns(home, initB, [turn('2026-01-01T10:00:00.000Z', 4000)]);
-    writeStamp(home, cwdB, initB, loopB);
+    writeStamp(home, cwdB, initB, loopB, 'loop-b');
 
     const stateA = {
       name: 'loop-a',
@@ -148,18 +152,11 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     );
     writeTurns(home, initA, [turn('2026-01-01T09:00:00.000Z', 2000)]);
     writeTurns(home, initB, [turn('2026-01-01T10:00:00.000Z', 4000)]);
-    const stampDir = path.join(home, 'loop-init');
-    fs.mkdirSync(stampDir, { recursive: true });
-    const hash = crypto.createHash('sha256').update(path.resolve(sharedCwd)).digest('hex').slice(0, 16);
-    const stampBody = (sessionId, outAbs) =>
-      JSON.stringify({
-        sessionId,
-        fingerprint: 'x',
-        out: path.resolve(outAbs),
-        at: '2026-01-01T00:00:00.000Z',
-      }) + '\n';
-    fs.writeFileSync(path.join(stampDir, `${hash}.json`), stampBody(initB, loopB));
-    fs.writeFileSync(path.join(stampDir, 'older-a.json'), stampBody(initA, loopA));
+    writeStamp(home, sharedCwd, initB, loopB, 'loop-b');
+    loopInit.recordPlanDraftMapping(
+      { out: loopA, loopName: 'loop-a', sessionId: initA, paths: [loopA] },
+      { home }
+    );
 
     const o = opts(home);
     const stateA = {
@@ -212,7 +209,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
       JSON.stringify({ sessions: [session(initId, 'loop-init-real-proj', linkCwd, ['loop', 'loop-init-real-proj'])] })
     );
     writeTurns(home, initId, [turn('2026-01-01T12:00:00.000Z', 777)]);
-    writeStamp(home, realCwd, initId, loopFile);
+    writeStamp(home, realCwd, initId, loopFile, 'sym-loop');
 
     const state = {
       name: 'sym-loop',
@@ -240,8 +237,8 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     fs.writeFileSync(path.join(homeB, 'sessions.json'), JSON.stringify({ sessions: [session(initB, 't', cwd, [])] }));
     writeTurns(homeA, initA, [turn('2026-01-01T08:00:00.000Z', 100)]);
     writeTurns(homeB, initB, [turn('2026-01-01T08:01:00.000Z', 200)]);
-    writeStamp(homeA, cwd, initA, loopFile);
-    writeStamp(homeB, cwd, initB, loopFile);
+    writeStamp(homeA, cwd, initA, loopFile, 'iso');
+    writeStamp(homeB, cwd, initB, loopFile, 'iso');
 
     const state = {
       name: 'iso',

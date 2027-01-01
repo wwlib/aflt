@@ -77,24 +77,12 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
   function build() {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-'));
     const home = path.join(tmp, 'space');
-    const demoCwd = path.join(tmp, 'demo');
-    const otherCwd = path.join(tmp, 'other-proj');
-    fs.mkdirSync(demoCwd, { recursive: true });
-    fs.mkdirSync(otherCwd, { recursive: true });
-    const s = (id, title, tags, cwd = demoCwd) => ({
-      id,
-      title,
-      engine: 'cursor',
-      project: 'demo',
-      status: 'done',
-      cwd,
-      tags,
-    });
+    const s = (id, title, tags) => ({ id, title, engine: 'cursor', project: 'demo', status: 'done', cwd: '/tmp/demo', tags });
     const sessions = [
       s('init', 'loop-init-demo', ['loop', 'loop-init-demo', 'loop-phase']),
       s('root', 'loop-demo', ['loop', 'demo', 'loop-root']),
       s('m0', 'loop-demo-m0', ['loop', 'demo', 'loop-phase']),
-      s('other', 'loop-init-other', ['loop', 'loop-init-other', 'loop-phase'], otherCwd),
+      s('other', 'loop-init-other', ['loop', 'loop-init-other', 'loop-phase']),
     ];
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ sessions }, null, 2));
@@ -107,20 +95,10 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
       fs.mkdirSync(path.join(home, 'runs', id), { recursive: true });
       fs.writeFileSync(path.join(home, 'runs', id, 'turns.jsonl'), list.map((t) => JSON.stringify(t)).join('\n') + '\n');
     }
-    const loopFile = path.join(demoCwd, '.agentfleet', 'loop.json');
-    fs.mkdirSync(path.dirname(loopFile), { recursive: true });
-    fs.writeFileSync(loopFile, '{}\n');
-    const hash = require('crypto').createHash('sha256').update(path.resolve(demoCwd)).digest('hex').slice(0, 16);
-    fs.mkdirSync(path.join(home, 'loop-init'), { recursive: true });
-    fs.writeFileSync(
-      path.join(home, 'loop-init', `${hash}.json`),
-      JSON.stringify({ sessionId: 'init', fingerprint: 'x', out: loopFile, at: '2026-01-01T00:00:00.000Z' }) + '\n'
-    );
     const state = {
       name: 'demo',
       status: 'completed',
-      definition: { name: 'demo', project: 'demo', cwd: demoCwd, phases: [] },
-      definitionPath: loopFile,
+      definition: { name: 'demo', project: 'demo', phases: [] },
       loopRootSessionId: 'root',
       phases: { m0: { sessionId: 'm0' } },
     };
