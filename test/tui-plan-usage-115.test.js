@@ -77,12 +77,24 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
   function build() {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-'));
     const home = path.join(tmp, 'space');
-    const s = (id, title, tags) => ({ id, title, engine: 'cursor', project: 'demo', status: 'done', cwd: '/tmp/demo', tags });
+    const demoCwd = path.join(tmp, 'demo');
+    const otherCwd = path.join(tmp, 'other-proj');
+    fs.mkdirSync(demoCwd, { recursive: true });
+    fs.mkdirSync(otherCwd, { recursive: true });
+    const s = (id, title, tags, cwd = demoCwd) => ({
+      id,
+      title,
+      engine: 'cursor',
+      project: 'demo',
+      status: 'done',
+      cwd,
+      tags,
+    });
     const sessions = [
       s('init', 'loop-init-demo', ['loop', 'loop-init-demo', 'loop-phase']),
       s('root', 'loop-demo', ['loop', 'demo', 'loop-root']),
       s('m0', 'loop-demo-m0', ['loop', 'demo', 'loop-phase']),
-      s('other', 'loop-init-other', ['loop', 'loop-init-other', 'loop-phase']),
+      s('other', 'loop-init-other', ['loop', 'loop-init-other', 'loop-phase'], otherCwd),
     ];
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ sessions }, null, 2));
@@ -98,7 +110,7 @@ describe('#115 loopPlanUsage reads the loop-init session of the loop project', (
     const state = {
       name: 'demo',
       status: 'completed',
-      definition: { name: 'demo', project: 'demo', phases: [] },
+      definition: { name: 'demo', project: 'demo', cwd: demoCwd, phases: [] },
       loopRootSessionId: 'root',
       phases: { m0: { sessionId: 'm0' } },
     };
