@@ -210,6 +210,78 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
     });
   });
 
+  it('reused init session credits each loop only its usage delta', async () => {
+    const sharedId = 'sess-shared';
+    const outA = '.agentfleet/loop-a.json';
+    const outB = '.agentfleet/loop-a-2.json';
+    let draftCall = 0;
+    let registryDone = false;
+    const runAgent = async () => {
+      draftCall += 1;
+      const loopName = draftCall === 1 ? 'loop-a' : 'loop-a-2';
+      const outRel = draftCall === 1 ? outA : outB;
+      writeDraft(cwd, goodDraft(loopName), outRel);
+      if (!registryDone) {
+        registryDone = true;
+        registry.add(
+          {
+            id: sharedId,
+            title: 'loop-init-shared',
+            chatId: `chat-${sharedId}`,
+            cwd,
+            engine: 'cursor',
+            status: 'done',
+            tags: ['loop', 'loop-init-shared', 'loop-phase'],
+          },
+          { env: { AGENTFLEET_HOME: home } }
+        );
+      }
+      if (draftCall === 1) {
+        writeTurns(home, sharedId, [turn('2026-01-01T10:00:00.000Z', 2000)]);
+      } else {
+        writeTurns(home, sharedId, [
+          turn('2026-01-01T10:00:00.000Z', 2000),
+          turn('2026-01-01T10:05:00.000Z', 4000),
+        ]);
+      }
+      return { code: 0, stdout: '', sessionId: sharedId };
+    };
+
+    const initA = await loopInit.initLoop({
+      cwd,
+      home,
+      out: outA,
+      engine: 'cursor',
+      model: 'auto',
+      noCheck: true,
+      dashboard: false,
+      runAgent,
+    });
+    assert.equal(initA.ok, true, (initA.errors || []).join('; '));
+
+    const initB = await loopInit.initLoop({
+      cwd,
+      home,
+      out: outB,
+      engine: 'cursor',
+      model: 'auto',
+      noCheck: true,
+      dashboard: false,
+      runAgent,
+    });
+    assert.equal(initB.ok, true, (initB.errors || []).join('; '));
+
+    const o = opts();
+    assert.deepEqual(loopLib.loopPlanUsage(
+      { name: 'loop-a', definitionPath: path.join(cwd, outA), definition: { name: 'loop-a', cwd, phases: [] } },
+      o
+    ), { totalTokens: 2000, runs: 1, accuracy: 'reported', sessionIds: [sharedId] });
+    assert.deepEqual(loopLib.loopPlanUsage(
+      { name: 'loop-a-2', definitionPath: path.join(cwd, outB), definition: { name: 'loop-a-2', cwd, phases: [] } },
+      o
+    ), { totalTokens: 4000, runs: 1, accuracy: 'reported', sessionIds: [sharedId] });
+  });
+
   it('redrafting the same out under a new loop name does not credit the old loop', async () => {
     const outRel = '.agentfleet/loop.json';
     const outAbs = path.join(cwd, outRel);

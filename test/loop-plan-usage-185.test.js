@@ -298,6 +298,72 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     assert.deepEqual(plan, { totalTokens: 55, runs: 1, accuracy: 'reported', sessionIds: [initId] });
   });
 
+  it('manual loop in a project that already has by-out records gets null, not title/tag bleed', () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
+    const home = path.join(tmp, 'space');
+    const sharedCwd = path.join(tmp, 'shared-proj');
+    const loopA = path.join(sharedCwd, '.agentfleet', 'loop-a.json');
+    const loopManual = path.join(sharedCwd, '.agentfleet', 'manual.json');
+    fs.mkdirSync(path.dirname(loopA), { recursive: true });
+    fs.writeFileSync(loopA, '{}\n');
+    fs.writeFileSync(loopManual, '{}\n');
+
+    const initShared = 'init-shared';
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'sessions.json'),
+      JSON.stringify({
+        sessions: [
+          session(initShared, 'loop-init-shared-proj', sharedCwd, ['loop', 'loop-init-shared-proj', 'loop-phase']),
+        ],
+      })
+    );
+    writeTurns(home, initShared, [turn('2026-01-01T10:00:00.000Z', 6000)]);
+    loopInit.recordPlanDraftMapping(
+      { out: loopA, loopName: 'loop-a', sessionId: initShared, paths: [loopA], cwd: sharedCwd },
+      { home }
+    );
+
+    const o = opts(home);
+    const stateManual = {
+      name: 'manual',
+      definitionPath: loopManual,
+      definition: { name: 'manual', cwd: sharedCwd, phases: [] },
+    };
+    assert.equal(loopLib.loopPlanUsage(stateManual, o), null);
+  });
+
+  it('definition under .agentfleet/ derives project cwd for init session matching', () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
+    const home = path.join(tmp, 'space');
+    const projectCwd = path.join(tmp, 'my-proj');
+    const loopFile = path.join(projectCwd, '.agentfleet', 'loop.json');
+    fs.mkdirSync(path.dirname(loopFile), { recursive: true });
+    fs.writeFileSync(loopFile, '{}\n');
+
+    const initId = 'init-proj';
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'sessions.json'),
+      JSON.stringify({
+        sessions: [session(initId, 'loop-init-my-proj', projectCwd, ['loop', 'loop-init-my-proj', 'loop-phase'])],
+      })
+    );
+    writeTurns(home, initId, [turn('2026-01-01T12:00:00.000Z', 880)]);
+    loopInit.recordPlanDraftMapping(
+      { out: loopFile, loopName: 'my-loop', sessionId: initId, paths: [loopFile], cwd: projectCwd, usage: { totalTokens: 880, turnCount: 1 } },
+      { home }
+    );
+
+    const state = {
+      name: 'my-loop',
+      definitionPath: loopFile,
+      definition: { name: 'my-loop', phases: [] },
+    };
+    const plan = loopLib.loopPlanUsage(state, opts(home));
+    assert.deepEqual(plan, { totalTokens: 880, runs: 1, accuracy: 'reported', sessionIds: [initId] });
+  });
+
   it('no definition file and no matching init session: null', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');
