@@ -8,7 +8,7 @@ const path = require('path');
 const { escapingTokens } = require('../lib/loop-snapshot');
 const loopInit = require('../lib/loop-init');
 const loop = require('../lib/loop');
-const { pathOperands, isMainPatternFalsePositive } = require('../lib/loop-command-tokens');
+const { pathOperands, isLegacyTokenExempt } = require('../lib/loop-command-tokens');
 const mainEscaping = require('./fixtures/loop-escaping-main');
 
 function projectRoot() {
@@ -28,8 +28,9 @@ function normalizeLegacyToken(t) {
 }
 
 function mainRequiresNewEscape(cmd, t) {
+  if (isLegacyTokenExempt(cmd, t)) return false;
   const n = normalizeLegacyToken(t);
-  if (isMainPatternFalsePositive(cmd, t) || isMainPatternFalsePositive(cmd, n)) return false;
+  if (n !== t && isLegacyTokenExempt(cmd, n)) return false;
   return true;
 }
 
@@ -146,7 +147,47 @@ const FILE_OPERAND_REGRESSION = [
   { cmd: 'npm test && cat /api/ingest', token: '/api/ingest' },
 ];
 
+/** QA round 3: legacy floor ∪ smart paths; one case per required catch-up. */
+const QA_ROUND3_REGRESSION = [
+  { cmd: "sed 'r /etc/x' f", token: '/etc/x' },
+  { cmd: "sed 'w /tmp/x' f", token: '/tmp/x' },
+  { cmd: "sed '1r /etc/x' f", token: '/etc/x' },
+  { cmd: "sed '/re/w /tmp/x' f", token: '/tmp/x' },
+  { cmd: "sed 's/a/b/w /tmp/x' f", token: '/tmp/x' },
+  { cmd: 'sed -e "r /outside/read.txt" in.txt', token: '/outside/read.txt' },
+  { cmd: "sed -e's/a/b/' ../outside", token: '../outside' },
+  { cmd: "sh -ec 'cat /etc/x'", token: '/etc/x' },
+  { cmd: "bash -euc 'cat /outside/x'", token: '/outside/x' },
+  { cmd: "sh -c -- 'cat /etc/x'", token: '/etc/x' },
+  { cmd: 'cat /dev/x', token: '/dev/x' },
+  { cmd: 'node /dev/x', token: '/dev/x' },
+  { cmd: 'grep -f /dev/x pat', token: '/dev/x' },
+  { cmd: 'tee /dev/x', token: '/dev/x' },
+  { cmd: 'cmd < /dev/x', token: '/dev/x' },
+];
+
 describe('loop eval command path operands (#186)', () => {
+  it('allowlist module removed', () => {
+    assert.equal(
+      fs.existsSync(path.join(__dirname, '../lib/loop-escaping-allowlist.js')),
+      false
+    );
+  });
+
+  it('architecture: legacy floor union smart paths (QA round 3 regressions)', () => {
+    const root = projectRoot();
+    try {
+      assert.ok(QA_ROUND3_REGRESSION.length >= 14, `cases ${QA_ROUND3_REGRESSION.length}`);
+      for (const { cmd, token } of QA_ROUND3_REGRESSION) {
+        const esc = escTokens(cmd, root);
+        assert.ok(esc.includes(token), `${JSON.stringify(cmd)} => [${esc.join(', ')}]`);
+      }
+      assert.deepEqual(escTokens('npm test > /dev/null', root), []);
+      assert.deepEqual(escTokens('echo ok 2> /dev/stderr', root), []);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('differential: new escaping ⊇ main escaping minus #186 pattern positions', () => {
     const root = projectRoot();
     try {
