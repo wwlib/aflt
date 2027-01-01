@@ -364,6 +364,125 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     assert.deepEqual(plan, { totalTokens: 880, runs: 1, accuracy: 'reported', sessionIds: [initId] });
   });
 
+  it('upgrade: legacy loop a keeps usage, manual m null, by-out a-2 gets only its delta', () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-upgrade-'));
+    const home = path.join(tmp, 'space');
+    const sharedCwd = path.join(tmp, 'shared-proj');
+    const loopA = path.join(sharedCwd, '.agentfleet', 'loop-a.json');
+    const loopB = path.join(sharedCwd, '.agentfleet', 'loop-a-2.json');
+    const loopManual = path.join(sharedCwd, '.agentfleet', 'manual.json');
+    fs.mkdirSync(path.dirname(loopA), { recursive: true });
+    for (const f of [loopA, loopB, loopManual]) fs.writeFileSync(f, '{}\n');
+
+    const sharedSession = 'init-upgrade';
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'sessions.json'),
+      JSON.stringify({
+        sessions: [
+          session(sharedSession, 'loop-init-shared-proj', sharedCwd, ['loop', 'loop-init-shared-proj', 'loop-phase']),
+        ],
+      })
+    );
+    writeTurns(home, sharedSession, [
+      turn('2026-01-01T09:00:00.000Z', 2000),
+      turn('2026-01-01T10:00:00.000Z', 4000),
+    ]);
+
+    const hash = crypto.createHash('sha256').update(path.resolve(sharedCwd)).digest('hex').slice(0, 16);
+    fs.mkdirSync(path.join(home, 'loop-init'), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, 'loop-init', `${hash}.json`),
+      JSON.stringify({
+        sessionId: sharedSession,
+        fingerprint: 'legacy',
+        out: loopA,
+        at: '2026-01-01T09:30:00.000Z',
+      }) + '\n'
+    );
+
+    loopInit.recordPlanDraftMapping(
+      {
+        out: loopB,
+        loopName: 'loop-a-2',
+        sessionId: sharedSession,
+        usage: { totalTokens: 6000, turnCount: 2, accuracy: 'reported' },
+        usageStart: { totalTokens: 2000, turnCount: 1, accuracy: 'reported' },
+        paths: [loopB],
+        cwd: sharedCwd,
+      },
+      { home }
+    );
+
+    const o = opts(home);
+    const stateA = {
+      name: 'loop-a',
+      definitionPath: loopA,
+      definition: { name: 'loop-a', cwd: sharedCwd, phases: [] },
+    };
+    const stateB = {
+      name: 'loop-a-2',
+      definitionPath: loopB,
+      definition: { name: 'loop-a-2', cwd: sharedCwd, phases: [] },
+    };
+    const stateManual = {
+      name: 'manual',
+      definitionPath: loopManual,
+      definition: { name: 'manual', cwd: sharedCwd, phases: [] },
+    };
+
+    assert.deepEqual(loopLib.loopPlanUsage(stateA, o), {
+      totalTokens: 2000,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [sharedSession],
+    });
+    assert.deepEqual(loopLib.loopPlanUsage(stateB, o), {
+      totalTokens: 4000,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [sharedSession],
+    });
+    assert.equal(loopLib.loopPlanUsage(stateManual, o), null);
+  });
+
+  it('stored draft delta carries weaker accuracy when usage mixes reported and estimated', () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-acc-'));
+    const home = path.join(tmp, 'space');
+    const cwd = path.join(tmp, 'proj');
+    const loopFile = path.join(cwd, '.agentfleet', 'loop.json');
+    fs.mkdirSync(path.dirname(loopFile), { recursive: true });
+    fs.writeFileSync(loopFile, '{}\n');
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ sessions: [] }));
+
+    loopInit.recordPlanDraftMapping(
+      {
+        out: loopFile,
+        loopName: 'acc-loop',
+        sessionId: 's-acc',
+        usage: { totalTokens: 500, turnCount: 2, accuracy: 'reported' },
+        usageStart: { totalTokens: 100, turnCount: 1, accuracy: 'estimated' },
+        paths: [loopFile],
+        cwd,
+      },
+      { home }
+    );
+
+    const state = {
+      name: 'acc-loop',
+      definitionPath: loopFile,
+      definition: { name: 'acc-loop', cwd, phases: [] },
+    };
+    const plan = loopLib.loopPlanUsage(state, opts(home));
+    assert.deepEqual(plan, {
+      totalTokens: 400,
+      runs: 1,
+      accuracy: 'estimated',
+      sessionIds: ['s-acc'],
+    });
+  });
+
   it('no definition file and no matching init session: null', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');

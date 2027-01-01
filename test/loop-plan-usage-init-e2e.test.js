@@ -110,6 +110,7 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(cwd, 'SPEC.md'), '# demo\n\nTiny CLI.\n');
     fs.writeFileSync(path.join(cwd, 'AGENTS.md'), '# agents\n');
+    fs.writeFileSync(path.join(cwd, '.agentfleet.json'), JSON.stringify({ project: 'shared' }) + '\n');
     for (const k of ['HOME', 'AGENTFLEET_HOME', 'AGENTFLEET_TEST_HERMETIC', 'AFLT_HOME_INTERNAL']) prev[k] = process.env[k];
     process.env.HOME = tmp;
     process.env.AGENTFLEET_HOME = home;
@@ -161,6 +162,8 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
   it('drafts loop-a then loop-a-2 in the same folder: each loop status sees only its plan usage', async () => {
     const outA = '.agentfleet/loop-a.json';
     const outB = '.agentfleet/loop-a-2.json';
+    const pj = path.join(cwd, '.agentfleet.json');
+    if (fs.existsSync(pj)) fs.unlinkSync(pj);
     const initA = await loopInit.initLoop({
       cwd,
       home,
@@ -280,6 +283,109 @@ describe('#185 initLoop writes per-out plan draft mappings', () => {
       { name: 'loop-a-2', definitionPath: path.join(cwd, outB), definition: { name: 'loop-a-2', cwd, phases: [] } },
       o
     ), { totalTokens: 4000, runs: 1, accuracy: 'reported', sessionIds: [sharedId] });
+  });
+
+  it('failed and aborted drafts do not inflate the next successful draft usage', async () => {
+    const sharedId = 'sess-shared-fail';
+    const outA = '.agentfleet/loop-a.json';
+    const outB = '.agentfleet/loop-a-2.json';
+    let draftCall = 0;
+    let registryDone = false;
+    const runAgent = async () => {
+      draftCall += 1;
+      if (draftCall === 1) {
+        writeDraft(cwd, goodDraft('loop-a'), outA);
+        if (!registryDone) {
+          registryDone = true;
+          registry.add(
+            {
+              id: sharedId,
+              title: 'loop-init-shared',
+              chatId: `chat-${sharedId}`,
+              cwd,
+              engine: 'cursor',
+              status: 'done',
+              tags: ['loop', 'loop-init-shared', 'loop-phase'],
+            },
+            { env: { AGENTFLEET_HOME: home } }
+          );
+        }
+        writeTurns(home, sharedId, [turn('2026-01-01T10:00:00.000Z', 2000)]);
+        return { code: 0, stdout: '', sessionId: sharedId };
+      }
+      if (draftCall === 2) {
+        writeTurns(home, sharedId, [
+          turn('2026-01-01T10:00:00.000Z', 2000),
+          turn('2026-01-01T10:02:00.000Z', 700),
+        ]);
+        return { code: 1, stdout: '', sessionId: sharedId };
+      }
+      if (draftCall === 3) {
+        writeTurns(home, sharedId, [
+          turn('2026-01-01T10:00:00.000Z', 2000),
+          turn('2026-01-01T10:02:00.000Z', 700),
+          turn('2026-01-01T10:03:00.000Z', 900),
+        ]);
+        throw new Error('aborted draft');
+      }
+      writeDraft(cwd, goodDraft('loop-a-2'), outB);
+      writeTurns(home, sharedId, [
+        turn('2026-01-01T10:00:00.000Z', 2000),
+        turn('2026-01-01T10:02:00.000Z', 700),
+        turn('2026-01-01T10:03:00.000Z', 900),
+        turn('2026-01-01T10:05:00.000Z', 4000),
+      ]);
+      return { code: 0, stdout: '', sessionId: sharedId };
+    };
+
+    assert.equal(
+      (await loopInit.initLoop({ cwd, home, out: outA, engine: 'cursor', model: 'auto', noCheck: true, dashboard: false, runAgent })).ok,
+      true
+    );
+    assert.equal(
+      (await loopInit.initLoop({ cwd, home, out: '.agentfleet/bad.json', engine: 'cursor', model: 'auto', noCheck: true, force: true, dashboard: false, runAgent })).ok,
+      false
+    );
+    await assert.rejects(
+      loopInit.initLoop({
+        cwd,
+        home,
+        out: '.agentfleet/bad2.json',
+        engine: 'cursor',
+        model: 'auto',
+        noCheck: true,
+        force: true,
+        dashboard: false,
+        runAgent,
+      })
+    );
+    const initB = await loopInit.initLoop({
+      cwd,
+      home,
+      out: outB,
+      engine: 'cursor',
+      model: 'auto',
+      noCheck: true,
+      dashboard: false,
+      runAgent,
+    });
+    assert.equal(initB.ok, true, (initB.errors || []).join('; '));
+
+    const o = opts();
+    assert.deepEqual(
+      loopLib.loopPlanUsage(
+        { name: 'loop-a', definitionPath: path.join(cwd, outA), definition: { name: 'loop-a', cwd, phases: [] } },
+        o
+      ),
+      { totalTokens: 2000, runs: 1, accuracy: 'reported', sessionIds: [sharedId] }
+    );
+    assert.deepEqual(
+      loopLib.loopPlanUsage(
+        { name: 'loop-a-2', definitionPath: path.join(cwd, outB), definition: { name: 'loop-a-2', cwd, phases: [] } },
+        o
+      ),
+      { totalTokens: 4000, runs: 1, accuracy: 'reported', sessionIds: [sharedId] }
+    );
   });
 
   it('redrafting the same out under a new loop name does not credit the old loop', async () => {
