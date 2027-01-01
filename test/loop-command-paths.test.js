@@ -9,6 +9,7 @@ const { escapingTokens } = require('../lib/loop-snapshot');
 const loopInit = require('../lib/loop-init');
 const loop = require('../lib/loop');
 const { pathOperands, isLegacyTokenExempt } = require('../lib/loop-command-tokens');
+const { sedScriptMayExempt } = require('../lib/loop-sed-script');
 const mainEscaping = require('./fixtures/loop-escaping-main');
 
 function projectRoot() {
@@ -223,7 +224,62 @@ describe('loop eval command path operands (#186)', () => {
     }
   });
 
-  it('QA round 4: sed address forms with r/w/W keep file targets flagged', () => {
+  it('QA round 5: sed parser fail-closed (must not exempt bypass programs)', () => {
+    const root = projectRoot();
+    try {
+      const tgt = () => missingOutside(root, 'sed-blocker');
+      const blocked = [
+        { script: `/a/Iw ${tgt()}`, token: tgt() },
+        { script: `s/a/b/ w ${tgt()}`, token: tgt() },
+        { script: `s/a/b/p; 2,3w ${tgt()}`, token: tgt() },
+        { script: `y/1/1/; w ${tgt()}`, token: tgt() },
+        { script: `s|/|x|; p; 1,3w ${tgt()}`, token: tgt() },
+        { script: 'e cat ../input', token: '../input' },
+        { script: 's/a/b/e', token: null },
+        { script: 'bogus!!!', token: null },
+        { script: '1{unclosed', token: null },
+        { script: 'F', token: null },
+      ];
+      for (const { script, token } of blocked) {
+        assert.equal(
+          sedScriptMayExempt(script),
+          false,
+          `must not exempt ${JSON.stringify(script)}`
+        );
+        const cmd = `sed '${script.replace(/'/g, "'\\''")}' f`;
+        const esc = escTokens(cmd, root);
+        if (token) {
+          assert.ok(esc.includes(token), `${cmd} => [${esc.join(', ')}]`);
+        }
+      }
+      const readOnly = [
+        's/a/b/g',
+        '/start/,/end/p',
+        '1d',
+        'y/abc/xyz/',
+        '$!N;P;D',
+      ];
+      for (const script of readOnly) {
+        assert.equal(sedScriptMayExempt(script), true, script);
+        assert.deepEqual(escTokens(`sed '${script}' in.txt`, root), []);
+      }
+      const appendPoison = `; w ${tgt()}`;
+      for (const script of readOnly) {
+        const poisoned = script + appendPoison;
+        assert.equal(sedScriptMayExempt(poisoned), false, poisoned);
+        assert.ok(
+          escTokens(`sed '${poisoned.replace(/'/g, "'\\''")}' f`, root).includes(tgt()),
+          poisoned
+        );
+      }
+      assert.deepEqual(escTokens(['echo', "'>'", '/dev/x'], root), ['/dev/x']);
+      assert.deepEqual(escTokens('echo \'>\' > /dev/null', root), []);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('QA round 4: sed address forms with r/W keep file targets flagged', () => {
     const root = projectRoot();
     try {
       const forms = buildQaRound4SedForms(root);
