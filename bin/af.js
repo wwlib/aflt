@@ -1846,7 +1846,7 @@ async function cmdNew(argv) {
   } catch (_) {
     /* never block launch on receipt write */
   }
-  const { code } = await engine.spawnInteractive(argvLaunch, { cwd, env: launchEnv });
+  const { code } = await engine.spawnInteractive(argvLaunch, { cwd, env: launchEnv, session: saved });
   registry.bestEffortTouch(saved.id);
   const startClear = cursor.clearCursorSessionStartPatch(saved, code || 0);
   if (startClear) registry.bestEffortUpdate(saved.id, startClear);
@@ -3693,6 +3693,7 @@ async function cmdResume(argv) {
   const { code } = await engine.spawnInteractive(argvLaunch, {
     cwd: session.cwd,
     env: launchEnv,
+    session,
   });
   const startClear = cursor.clearCursorSessionStartPatch(session, code || 0);
   if (startClear) registry.bestEffortUpdate(session.id, startClear);

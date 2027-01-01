@@ -170,6 +170,97 @@ describe('Grok unified space results trust (#183)', () => {
     assert.equal(spawns.length, 1);
   });
 
+  it('refuses a symlink trust marker pointing outside results', () => {
+    const cursor = freshCursor(env);
+    const resultsDir = path.join(spaceHome, 'results');
+    fs.mkdirSync(resultsDir, { recursive: true });
+    const outside = path.join(tmp, 'marker-outside');
+    fs.mkdirSync(outside, { recursive: true });
+    const marker = path.join(resultsDir, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER);
+    fs.symlinkSync(path.join(outside, 'leak.txt'), marker);
+    const r = cursor.ensureUnifiedSpaceResultsTrusted({
+      spaceHome,
+      env,
+      spawnSync: fakeSpawn,
+    });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /symlink|marker/i);
+    assert.equal(spawns.length, 1, 'trust CLI still runs when marker is untrusted');
+  });
+
+  it('rejects results that is a file, not a directory', () => {
+    const cursor = freshCursor(env);
+    const resultsFile = path.join(spaceHome, 'results');
+    fs.mkdirSync(spaceHome, { recursive: true });
+    fs.writeFileSync(resultsFile, 'not-a-dir');
+    assert.throws(
+      () => cursor.resolveTrustedSpaceResultsDir(spaceHome),
+      /directory named results/
+    );
+  });
+
+  it('rejects .. segments that escape the intended space layout', () => {
+    const cursor = freshCursor(env);
+    const nested = path.join(spaceHome, 'inner');
+    fs.mkdirSync(path.join(nested, 'results'), { recursive: true });
+    const viaDotDot = path.join(spaceHome, 'inner', '..', 'inner');
+    const resultsDir = cursor.resolveTrustedSpaceResultsDir(viaDotDot);
+    assert.equal(resultsDir, path.join(nested, 'results'));
+    const escapeHome = path.join(spaceHome, 'inner', '..', '..', path.basename(spaceHome), 'inner');
+    const escaped = cursor.resolveTrustedSpaceResultsDir(escapeHome);
+    assert.equal(escaped, path.join(nested, 'results'));
+  });
+
+  it('rejects a symlinked space home parent that widens results outside the link target', () => {
+    const cursor = freshCursor(env);
+    const realSpace = path.join(tmp, 'real-space');
+    const linkParent = path.join(tmp, 'link-parent');
+    fs.mkdirSync(path.join(realSpace, 'results'), { recursive: true });
+    fs.mkdirSync(linkParent, { recursive: true });
+    fs.symlinkSync(realSpace, path.join(linkParent, 'linked'));
+    const resultsDir = cursor.resolveTrustedSpaceResultsDir(path.join(linkParent, 'linked'));
+    assert.equal(resultsDir, path.join(realSpace, 'results'));
+    const outside = path.join(tmp, 'other-results');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.rmSync(path.join(realSpace, 'results'), { recursive: true, force: true });
+    fs.symlinkSync(outside, path.join(realSpace, 'results'));
+    assert.throws(
+      () => cursor.resolveTrustedSpaceResultsDir(path.join(linkParent, 'linked')),
+      /symlink escape/
+    );
+  });
+
+  it('spawnInteractive runs results trust before unified cursor resume', async () => {
+    const interactiveLog = path.join(tmp, 'interactive.log');
+    const body = `#!/usr/bin/env bash
+case "\$1" in
+  --version) echo "${UNIFIED_VERSION}"; exit 0 ;;
+  --trust) echo "trust cwd=\$(pwd)" >> "${interactiveLog}"; exit 0 ;;
+esac
+echo "\$@" >> "${interactiveLog}"
+exit 0
+`;
+    writeShim(stubDir, 'grok-interactive', body);
+    env.AGENTFLEET_CURSOR_BIN = path.join(stubDir, 'grok-interactive');
+    freshCursor(env).clearCursorBinaryProfileCache();
+    delete require.cache[require.resolve('../lib/engine')];
+    const engine = require('../lib/engine');
+    const session = {
+      engine: 'cursor',
+      chatId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      cwd: path.join(tmp, 'worker-project'),
+    };
+    fs.mkdirSync(session.cwd, { recursive: true });
+    const cursor = freshCursor(env);
+    const bin = cursor.resolveCursorBin(env);
+    await engine.spawnInteractive([bin, '--resume', session.chatId], { cwd: session.cwd, env, session });
+    const log = fs.readFileSync(interactiveLog, 'utf8');
+    assert.match(log, /trust cwd=.*\/results/);
+    assert.match(log, /--resume/);
+    const resultsDir = path.join(spaceHome, 'results');
+    assert.ok(fs.existsSync(path.join(resultsDir, cursor.GROK_UNIFIED_RESULTS_TRUST_MARKER)));
+  });
+
   it('dry-run does not spawn or write a marker', () => {
     const cursor = freshCursor(env);
     const resultsDir = path.join(spaceHome, 'results');
