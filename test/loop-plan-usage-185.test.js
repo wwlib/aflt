@@ -115,7 +115,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
 
     const stateA = {
       name: 'loop-a',
-      definition: { name: 'loop-a', project: 'proj-b', cwd: cwdA, phases: [] },
+      definition: { name: 'loop-a', project: 'proj-a', cwd: cwdA, phases: [] },
       definitionPath: loopA,
     };
 
@@ -259,7 +259,7 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     });
   });
 
-  it('no stamp or by-out: loop name alone does not attribute the project init session', () => {
+  it('untouched pre-upgrade: title/tag fallback matches main when there is no stamp or by-out', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');
     const initId = 'init-nocwd';
@@ -273,10 +273,15 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     writeTurns(home, initId, [turn('2026-01-01T11:00:00.000Z', 321)]);
 
     const state = { name: 'legacy', definition: { name: 'legacy', project: 'legacy', phases: [] } };
-    assert.equal(loopLib.loopPlanUsage(state, opts(home)), null);
+    assert.deepEqual(loopLib.loopPlanUsage(state, opts(home)), {
+      totalTokens: 321,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [initId],
+    });
   });
 
-  it('renamed init session tag without a stamp out path does not attribute usage', () => {
+  it('untouched pre-upgrade: matches init session by tag when title was renamed', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'af-plan-usage-185-'));
     const home = path.join(tmp, 'space');
     const cwd = path.join(tmp, 'proj');
@@ -293,7 +298,12 @@ describe('#185 loopPlanUsage is scoped per loop', () => {
     writeTurns(home, initId, [turn('2026-01-01T11:30:00.000Z', 55)]);
 
     const state = { name: 'renamed-loop', definition: { name: 'renamed-loop', phases: [] } };
-    assert.equal(loopLib.loopPlanUsage(state, opts(home)), null);
+    assert.deepEqual(loopLib.loopPlanUsage(state, opts(home)), {
+      totalTokens: 55,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [initId],
+    });
   });
 
   it('manual loop in a project that already has by-out records gets null, not title/tag bleed', () => {
