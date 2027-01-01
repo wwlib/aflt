@@ -115,6 +115,22 @@ function writeMainStyleLegacyCwdStamp(home, cwd, { out, sessionId, fingerprint }
   });
 }
 
+function snapshotLoopInitTree(home) {
+  const root = path.join(home, 'loop-init');
+  if (!fs.existsSync(root)) return [];
+  const files = [];
+  const walk = (dir, prefix) => {
+    for (const name of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, name);
+      const rel = prefix ? `${prefix}/${name}` : name;
+      if (fs.statSync(full).isDirectory()) walk(full, rel);
+      else files.push(rel);
+    }
+  };
+  walk(root, '');
+  return files;
+}
+
 function registerMainStyleInitSession(home, cwd, sessionId, tokens) {
   const title = projectInitSessionTitle(cwd);
   registry.add(
@@ -310,6 +326,48 @@ describe('#185 legacy stamp migration via initLoop', () => {
     });
     const stampStill = loopInit.readLoopInitStamp(cwd, { home });
     assert.equal(planDraftRealpathOr(stampStill.out), planDraftRealpathOr(path.join(cwd, outA)));
+  });
+
+  it('ensureLegacyStampsMigrated skips stamp when the stamped definition file is missing', () => {
+    writeMainStyleLegacyCwdStamp(home, cwd, {
+      out: path.join(cwd, '.agentfleet', 'gone.json'),
+      sessionId: 'sess-gone',
+    });
+    const { migrated } = loopInit.ensureLegacyStampsMigrated(cwd, { home });
+    assert.equal(migrated.length, 1);
+    assert.equal(migrated[0].skipped, true);
+    assert.equal(migrated[0].reason, 'stamped-file-missing');
+    assert.equal(fs.existsSync(path.join(home, 'loop-init', 'by-out')), false);
+  });
+
+  it('(3b) legacy loop from definitions copy: status read matches stamp without writing loop-init files', () => {
+    const outA = '.agentfleet/loop-a.json';
+    writeDraft(cwd, goodDraft('loop-a'), outA);
+    const sess = 'sess-copy-readonly';
+    registerMainStyleInitSession(home, cwd, sess, 2000);
+    writeMainStyleLegacyCwdStamp(home, cwd, { out: path.join(cwd, outA), sessionId: sess });
+
+    const copyPath = path.join(home, 'loops', 'definitions', 'loop-a.json');
+    fs.mkdirSync(path.dirname(copyPath), { recursive: true });
+    const draft = JSON.parse(fs.readFileSync(path.join(cwd, outA), 'utf8'));
+    draft.cwd = cwd;
+    fs.writeFileSync(copyPath, JSON.stringify(draft, null, 2) + '\n');
+
+    const before = snapshotLoopInitTree(home);
+    const o = opts();
+    const state = {
+      name: 'loop-a',
+      definitionPath: copyPath,
+      definition: { name: 'loop-a', cwd, phases: [] },
+    };
+    assert.deepEqual(loopLib.loopPlanUsage(state, o), {
+      totalTokens: 2000,
+      runs: 1,
+      accuracy: 'reported',
+      sessionIds: [sess],
+    });
+    assert.deepEqual(snapshotLoopInitTree(home), before);
+    assert.equal(loopInit.findPlanDraftMappingForDefinitionPath(copyPath, { home }), null);
   });
 
   it('(4) migrated legacy stamp records definitions copy path when the copy exists', async () => {
