@@ -88,7 +88,10 @@ while True:
             break
         out += d
     t = time.time() - start
-    if not sent and t > 3.0:
+    if not sent and b'BYTES handoff' in out and t > 0.2:
+        os.write(fd, b'q' if keys[1] == 'q' else b'abc')
+        sent = True
+    if not sent and t > 15.0:
         os.write(fd, b'q' if keys[1] == 'q' else b'abc')
         sent = True
     if t > 12:
