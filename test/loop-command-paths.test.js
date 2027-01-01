@@ -39,51 +39,148 @@ function policyErrors(command, projectDir) {
   return loopInit.checkLoopPolicy(raw, { projectDir }).errors;
 }
 
-/** Corpus: commands where main’s naive detector flagged an outside token. */
+const OUT = '/this/outside/path-does-not-exist';
+const OUT2 = '/outside/target.txt';
+const PAT = '/outside/patterns.txt';
+
+/** Commands where main’s naive detector flags a non-allowlisted outside token (40+). */
 const DIFFERENTIAL_CORPUS = [
-  'cat /this/outside/path-does-not-exist',
+  // basics
+  `cat ${OUT}`,
   ['node', '/Users/other/x.js'],
   'node ../hello-aflt/improve-gate.js',
   'ls ~/secret',
   'test -f /tmp/aflt-missing-eval-out',
+  `echo x > /tmp/aflt-missing-eval-out`,
+  `grep -q foo ${OUT}`,
+  // grep -e / --regexp / attached -e / -f
+  `grep -e outsidepat ${OUT2}`,
+  `grep --regexp=outsidepat ${OUT2}`,
+  'grep -eoutsidepat /outside/file.txt',
+  `grep -f ${PAT} ${OUT2}`,
+  `grep -nf ${PAT}`,
+  'grep -if /outside/patfile /outside/data.txt',
+  'grep --color=always /outside/color-file.txt',
+  'grep --color always /outside/color-file2.txt',
+  String.raw`grep -e "$(cat /outside/embed)" local.txt`,
+  "grep -e '`cat /outside/backtick`' local2.txt",
+  // sed -e / --expression / -f
+  'sed -e "r /outside/read.txt" in.txt',
+  "sed -e 'w /tmp/sed-write.txt' in.txt",
+  "sed -e 's/a/b/w /tmp/sed-sub.txt' in.txt",
+  'sed -f /outside/sed.rules in.txt',
+  'sed --expression=w\\ /outside/sed-expr.txt in.txt',
+  // awk -f / --source
   ['awk', '-f', '/outside/rules.awk', 'data.txt'],
-  'sh -c "cat /this/outside/path-does-not-exist"',
-  ['sh', '-c', 'node ../shared/check.js'],
-  'echo x > /tmp/aflt-missing-eval-out',
-  'grep -e pat /outside/target.txt',
-  'grep --regexp=pat /outside/target.txt',
-  'grep -f /outside/patterns.txt /outside/target.txt',
-  'grep -nf /outside/patterns.txt',
-  'sed -n -f /outside/sed.rules in.txt',
+  'gawk --source=/outside/program.awk data.txt',
+  'awk --source /outside/program.awk data.txt',
+  // ripgrep -f / --ignore-file / --pre
   'rg --ignore-file /outside/ignore /outside/hay',
+  'rg --pre /outside/prepipe -e pat /outside/hay',
+  'rg -f /outside/rg-patterns.txt /outside/hay',
+  // shell wrappers
   'bash /outside/run-me.sh',
-  String.raw`sh -c 'wc -l x' > /tmp/aflt-missing-eval-out`,
-  'grep -q foo /this/outside/path-does-not-exist',
+  'dash /outside/dash-script.sh',
+  `sh -c "cat ${OUT}"`,
+  ['sh', '-c', 'node ../shared/check.js'],
+  String.raw`sh -lc 'cat /outside/lc-target'`,
+  String.raw`sh -c 'echo hi' > /tmp/aflt-missing-eval-out`,
+  String.raw`bash -c 'grep foo /outside/nested'`,
+  // compound / redirects / relative climbs
+  `npm test && cat ${OUT}`,
+  'cat ../../../../etc/outside-hop',
+  ['sh', '-c', `cat ${OUT} > /outside/redirect-target`],
+  'grep -v foo /outside/vfile.txt',
+  'sed --file=/outside/sed2.rules in.txt',
+  'rg --regexp=foo /outside/rgfile.txt',
 ];
+
+const ISSUE186_ALLOWLIST_CORPUS = [
+  "grep -q '/api/ingest' server.js",
+  String.raw`awk '$2 ~ /^M[0-4]$/' file`,
+  'grep -e "/api/foo" package.json',
+  'rg /api/ingest server.js',
+];
+
+const DEV_NULL_CORPUS = [
+  'npm test > /dev/null',
+  'node scripts/run.js 2> /dev/stderr',
+  'sh -c "echo ok" > /dev/stdout',
+];
+
+function countMainFlaggedTokens(commands, root) {
+  let n = 0;
+  for (const cmd of commands) {
+    const allow = new Set(allowlistedLegacyTokens(cmd, root));
+    for (const t of mainTokens(cmd, root)) {
+      if (!allow.has(t)) n += 1;
+    }
+  }
+  return n;
+}
+
+function mainPolicyWouldError(cmd, root) {
+  const allow = new Set(allowlistedLegacyTokens(cmd, root));
+  return mainTokens(cmd, root).some((t) => !allow.has(t));
+}
 
 describe('loop eval command path operands (#186)', () => {
   it('differential: new escaping ⊇ main escaping minus #186 allowlist', () => {
     const root = projectRoot();
     try {
-      const issue186 = [
-        "grep -q '/api/ingest' server.js",
-        String.raw`awk '$2 ~ /^M[0-4]$/' file`,
-        'grep -e "/api/foo" package.json',
-      ];
-      for (const cmd of [...DIFFERENTIAL_CORPUS, ...issue186]) {
+      assert.ok(DIFFERENTIAL_CORPUS.length >= 40, `corpus size ${DIFFERENTIAL_CORPUS.length}`);
+      let checked = 0;
+      for (const cmd of [...DIFFERENTIAL_CORPUS, ...ISSUE186_ALLOWLIST_CORPUS]) {
         const main = mainTokens(cmd, root);
         const neu = escTokens(cmd, root);
         const allow = allowlistedLegacyTokens(cmd, root);
         for (const t of main) {
           if (allow.includes(t)) continue;
+          checked += 1;
           assert.ok(
             neu.includes(t),
             `${JSON.stringify(cmd)}: main flagged ${t}; new has [${neu.join(', ')}]`
           );
         }
       }
+      assert.ok(checked >= 22, `non-allowlisted main flags counted ${checked}`);
+      const mainFlagCount = countMainFlaggedTokens(
+        [...DIFFERENTIAL_CORPUS, ...ISSUE186_ALLOWLIST_CORPUS],
+        root
+      );
+      assert.ok(mainFlagCount >= 22, `main_flag_count ${mainFlagCount}`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('differential: never under-flag vs main; existing absolutes are not new errors', () => {
+    const root = projectRoot();
+    const companion = path.join(os.tmpdir(), `af-companion-${process.pid}.js`);
+    try {
+      fs.writeFileSync(companion, '// companion\n');
+      const all = [
+        ...DIFFERENTIAL_CORPUS,
+        ...ISSUE186_ALLOWLIST_CORPUS,
+        ['node', companion],
+        [process.execPath, '-e', 'process.exit(0)'],
+      ];
+      for (const cmd of all) {
+        const expectEsc = mainPolicyWouldError(cmd, root);
+        const hasEsc = escapingTokens(cmd, root).length > 0;
+        if (expectEsc) {
+          assert.ok(hasEsc, `${JSON.stringify(cmd)}: main escapes; new did not`);
+        }
+      }
+      assert.equal(escapingTokens([process.execPath, '-e', '0'], root).length, 0);
+      assert.equal(escapingTokens(['node', companion], root).length, 0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      try {
+        fs.unlinkSync(companion);
+      } catch (_) {
+        /* ignore */
+      }
     }
   });
 
@@ -166,11 +263,7 @@ describe('loop eval command path operands (#186)', () => {
   it('allows harmless /dev/null (and stdout/stderr) redirects', () => {
     const root = projectRoot();
     try {
-      for (const cmd of [
-        'npm test > /dev/null',
-        'node scripts/run.js 2> /dev/stderr',
-        'sh -c "echo ok" > /dev/stdout',
-      ]) {
+      for (const cmd of DEV_NULL_CORPUS) {
         assert.deepEqual(escTokens(cmd, root), [], cmd);
       }
     } finally {
