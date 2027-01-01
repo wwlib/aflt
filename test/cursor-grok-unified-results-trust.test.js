@@ -44,11 +44,8 @@ function freshCursor(env) {
 
 function realResultsDir(spaceHome) {
   const p = path.join(spaceHome, 'results');
-  try {
-    return fs.realpathSync(p);
-  } catch (_) {
-    return path.resolve(p);
-  }
+  fs.mkdirSync(p, { recursive: true });
+  return fs.realpathSync(p);
 }
 
 describe('Grok unified space results trust (#183)', () => {
