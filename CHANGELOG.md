@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](R
 
 ## Unreleased
 
+- **Docs: agent-first direction in ROADMAP (#189)** — [ROADMAP.md](ROADMAP.md) states that aflt is primarily a tool for agents (prompt-to-agent interface, `aflt guide start` → AGENTS.md onboarding, `--json` / exit-code goals, actionable errors, aflti for human supervision); latest release mention updated to 0.1.2.
+
 ## 0.1.2
 
 - **Fixed: loop checks no longer treat grep/awk/sed patterns as outside paths (#186)** — `escapingTokens` is `legacyTokens(cmd) \ exemptPatternTokens(cmd) ∪ newOutsidePaths(cmd)`: the frozen main-branch lexer in `lib/loop-escaping-legacy.js` stays the floor, subtracting only argv **position** exemptions (grep/rg patterns and `-e`/`--regexp` values; sed/awk program text only when `lib/loop-sed-script.js` **fail-closed** parses the whole script as read-only—`p`/`d`/`n`/`s` without `w`/`e`, `y`, addresses, `!`, `{ }`, `a`/`i`/`c` one-liners, labels/`b`/`t`, and no trailing tokens; anything else including `r`/`R`/`w`/`W`/`e`/`F`/`v`, unknown syntax, or `s…e`/`s…w` is never exempt); `/dev/null`/`stdout`/`stderr`/`fd/N` only on an unquoted shell redirect token instance) and unioning smart file-operand paths the legacy splitter missed (`awk -W` argv is a path operand again). No value-based allowlist (`lib/loop-escaping-allowlist.js` removed). Differential tests assert every main flag still fires except exempt positions. Tests: `test/loop-command-paths.test.js`.

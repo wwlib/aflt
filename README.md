@@ -17,7 +17,7 @@
 <p align="center">
   <img alt="Made with Grok Bot" src="https://img.shields.io/badge/Made%20with-Grok%20Bot-black"/>
   <img alt="Node 20.10+" src="https://img.shields.io/badge/node-%3E%3D20.10-brightgreen?logo=node.js&logoColor=white"/>
-  <img alt="version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-blue"/>
+  <img alt="version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-blue"/>
   <img alt="2151 tests passing" src="https://img.shields.io/badge/tests-2151%20passing-success"/>
   <img alt="macOS | Linux untested" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20untested-lightgrey"/>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-yellow"/>
@@ -25,7 +25,7 @@
 
 `aflt` is the main command; `af` and `agentfleet` are aliases that run the same CLI.
 
-**Latest (0.1.1):** aflt is on npm as [`@wwlib/aflt`](https://www.npmjs.com/package/@wwlib/aflt) (`npm install -g @wwlib/aflt`). The version was reset to 0.1.0 for that first publish; the earlier 1.15.x releases stay in the changelog. 0.1.0 also brought a live view grouped by space, with loops and chats nested under each space (#147); eval-first loop recipes that write the eval fixtures (`eval-spec`) before feature work (#146); sealed holdout evaluation (`aflt holdout`, #144); `aflt loop continue --detach` (#138); shared loop prompts and prompt-file approval in `aflt loop reload` (#149, #150); and the deprecation of per-session `aflt archive` in favor of `aflt space archive` zips (#145) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
+**Latest (0.1.2):** aflt is on npm as [`@wwlib/aflt`](https://www.npmjs.com/package/@wwlib/aflt) (`npm install -g @wwlib/aflt`). The version was reset to 0.1.0 for that first publish; the earlier 1.15.x releases stay in the changelog. 0.1.0 also brought a live view grouped by space, with loops and chats nested under each space (#147); eval-first loop recipes that write the eval fixtures (`eval-spec`) before feature work (#146); sealed holdout evaluation (`aflt holdout`, #144); `aflt loop continue --detach` (#138); shared loop prompts and prompt-file approval in `aflt loop reload` (#149, #150); and the deprecation of per-session `aflt archive` in favor of `aflt space archive` zips (#145) — [what's new](docs/whats-new.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Quick start
 
