@@ -1,37 +1,11 @@
 # Changelog
 
-## 0.1.2
-
-### Patch Changes
-
-- [#188](https://github.com/wwlib/aflt/pull/188) [`d945523`](https://github.com/wwlib/aflt/commit/d945523f2d7f732d6e32cfc228c09b9721ee58cf) Thanks [@wwlib](https://github.com/wwlib)! - Fix loop check commands falsely flagged as reading paths outside the project when grep, awk, or sed patterns contain slash paths or regexes (#186).
-
-- [#187](https://github.com/wwlib/aflt/pull/187) [`e0b9729`](https://github.com/wwlib/aflt/commit/e0b9729eb49d0bdfdc67d96607574a5a0207d416) Thanks [@wwlib](https://github.com/wwlib)! - Fix `aflt loop status` attributing another loop's plan-writing (`loop init`) usage as this loop's `planUsage` when a space holds multiple loops. Per-definition by-out records (project path plus definitions copy in `paths[]`) store start-of-draft deltas; legacy cwd stamps migrate into by-out on the next `loop init` when `out` still exists. Read-only status never migrates or clears stamps. Attribution is definition-tied only (no loop/project name match); shared `loop-init-<project>` sessions cannot split usage across loops without per-definition records.
-
-- [#174](https://github.com/wwlib/aflt/pull/174) [`3281778`](https://github.com/wwlib/aflt/commit/32817784260dacc7e79de714e9e314e946e599f8) Thanks [@wwlib](https://github.com/wwlib)! - `aflt loop start` now rejects unknown flags (including `--dry-run`) with a clear error and hint toward `loop run --dry-run` or `loop validate`, instead of silently starting a background runner (#171).
-
-- [#168](https://github.com/wwlib/aflt/pull/168) [`b023dd3`](https://github.com/wwlib/aflt/commit/b023dd3ca40a5418e2016bc9a49511fecc1456e5) Thanks [@wwlib](https://github.com/wwlib)! - Fix two hermetic tests that failed on macOS with Node 24 when global git sets `safe.bareRepository=explicit` or when cleanup removed a dangling `results` symlink target before unlinking the link (#167).
-
-- [#175](https://github.com/wwlib/aflt/pull/175) [`cee2dcf`](https://github.com/wwlib/aflt/commit/cee2dcfc7d5169d359ebca8b022fe68b614f917a) Thanks [@wwlib](https://github.com/wwlib)! - Fix `aflt space current` and `aflt doctor` so they honor a project's `.agentfleet.json` `space` the same way as `aflt ls`, without changing `--space` precedence or behavior when no project space is recorded.
-
-- [#169](https://github.com/wwlib/aflt/pull/169) [`69b11d3`](https://github.com/wwlib/aflt/commit/69b11d34eb5b4f10cb201a3e55ae800c765ae685) Thanks [@wwlib](https://github.com/wwlib)! - Fix `aflt space restore` so pre–0.1.0 space archives (1.15.x and other legacy 1.x versions) no longer warn `newer_archive` when restored with 0.1.x aflt.
-
-- [#176](https://github.com/wwlib/aflt/pull/176) [`d4950f1`](https://github.com/wwlib/aflt/commit/d4950f166096e9fe05eb44889b691bdd15d89e1c) Thanks [@wwlib](https://github.com/wwlib)! - Grok CLI 2.x `[unified]` compatibility for the Cursor engine: local session IDs and `-s` / `--resume` session flags, Grok transcript paths, bulleted `models` parsing, and auth hints — legacy `cursor-agent` unchanged.
-
-- [#184](https://github.com/wwlib/aflt/pull/184) [`298904c`](https://github.com/wwlib/aflt/commit/298904c0ea1bf1d83bb8ca2985b276df8584d16c) Thanks [@wwlib](https://github.com/wwlib)! - Grok CLI 2.x `[unified]`: auto-trust only the fleet space `results/` directory (via `grok --trust` with cwd set to that folder) so headless Cursor-engine sessions work in new spaces without trusting `--add-dir` paths. Legacy `cursor-agent` unchanged. Fixes #183.
-
-- [#181](https://github.com/wwlib/aflt/pull/181) [`c4fdf85`](https://github.com/wwlib/aflt/commit/c4fdf8521e368d1f09098d4ed5e905f6e706a172) Thanks [@wwlib](https://github.com/wwlib)! - `aflt loop status` reports `budget.maxTokens` honestly in `--json` and text: cap versus used, overrun amount, cache-read versus fresh input/output breakdown, and that the cap is checked between agent runs (#177).
-
-- [#182](https://github.com/wwlib/aflt/pull/182) [`edf085e`](https://github.com/wwlib/aflt/commit/edf085e14374b296d7b2bcc7a9b1f90951b876f4) Thanks [@wwlib](https://github.com/wwlib)! - `aflt loop validate` and `aflt loop run --dry-run` warn when protected eval scripts reference semver literals that do not match the loop's inferred target version (from phase ids, goal, or script names) without executing those scripts. Protected-path guard failures append a short diff summary (line deltas and a capped excerpt) to the failure message, status, and history (#180).
-
-- [#162](https://github.com/wwlib/aflt/pull/162) [`85ccb2e`](https://github.com/wwlib/aflt/commit/85ccb2e0aa100818d40736a8803714e5a0c3b490) Thanks [@wwlib](https://github.com/wwlib)! - Fix Release workflow so merges to `main` with no pending changeset skip npm publish when `package.json` version is already on the registry (avoids OIDC publish failing on duplicate version).
-
-- [#170](https://github.com/wwlib/aflt/pull/170) [`6361474`](https://github.com/wwlib/aflt/commit/63614744543f21141d6b6c86c18806e7c8b07f55) Thanks [@wwlib](https://github.com/wwlib)! - After a successful npm publish from the Release workflow, push the matching `v*` git tag and create a GitHub release marked Latest (skipped when publish was skipped or only a version PR was opened).
-
 All notable changes to **aflt** / AgentFleet are documented here.
 Versions follow [Semantic Versioning](https://semver.org/); see [RELEASING.md](RELEASING.md).
 
 ## Unreleased
+
+## 0.1.2
 
 - **Fixed: loop checks no longer treat grep/awk/sed patterns as outside paths (#186)** — `escapingTokens` is `legacyTokens(cmd) \ exemptPatternTokens(cmd) ∪ newOutsidePaths(cmd)`: the frozen main-branch lexer in `lib/loop-escaping-legacy.js` stays the floor, subtracting only argv **position** exemptions (grep/rg patterns and `-e`/`--regexp` values; sed/awk program text only when `lib/loop-sed-script.js` **fail-closed** parses the whole script as read-only—`p`/`d`/`n`/`s` without `w`/`e`, `y`, addresses, `!`, `{ }`, `a`/`i`/`c` one-liners, labels/`b`/`t`, and no trailing tokens; anything else including `r`/`R`/`w`/`W`/`e`/`F`/`v`, unknown syntax, or `s…e`/`s…w` is never exempt); `/dev/null`/`stdout`/`stderr`/`fd/N` only on an unquoted shell redirect token instance) and unioning smart file-operand paths the legacy splitter missed (`awk -W` argv is a path operand again). No value-based allowlist (`lib/loop-escaping-allowlist.js` removed). Differential tests assert every main flag still fires except exempt positions. Tests: `test/loop-command-paths.test.js`.
 
